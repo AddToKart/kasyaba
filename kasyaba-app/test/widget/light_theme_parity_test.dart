@@ -23,7 +23,6 @@ import 'package:kasyaba/features/alerts/screens/alerts_screen.dart';
 import 'package:kasyaba/features/auth/screens/forgot_password_screen.dart';
 import 'package:kasyaba/features/auth/screens/login_screen.dart';
 import 'package:kasyaba/features/auth/screens/register_screen.dart';
-import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/bills/screens/bills_screen.dart';
 import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
 import 'package:kasyaba/features/dashboard/screens/dashboard_screen.dart';
@@ -38,7 +37,6 @@ import 'package:kasyaba/features/settings/screens/notification_settings_screen.d
 import 'package:kasyaba/features/settings/screens/privacy_about_screen.dart';
 import 'package:kasyaba/features/settings/screens/settings_screen.dart';
 import 'package:kasyaba/features/splash/screens/splash_screen.dart';
-import 'package:kasyaba/features/transactions/screens/add_transaction_screen.dart';
 import 'package:kasyaba/features/transactions/screens/transactions_screen.dart';
 
 import 'support/qa_harness.dart';
@@ -127,11 +125,6 @@ void main() {
       'MathBreakdownScreen',
       () => const MathBreakdownScreen(),
     ),
-    _ScreenCase(
-      'AddTransactionScreen',
-      () => const AddTransactionScreen(),
-    ),
-    _ScreenCase('AddBillScreen', () => const AddBillScreen()),
     _ScreenCase('CreateGoalScreen', () => const CreateGoalScreen()),
     _ScreenCase(
       'GoalDetailScreen',

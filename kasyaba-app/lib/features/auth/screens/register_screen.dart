@@ -6,6 +6,7 @@ import 'package:reactive_forms/reactive_forms.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/auth/auth_provider.dart';
+import '../../../core/providers/onboarding_provider.dart';
 import '../../settings/screens/privacy_about_screen.dart';
 import '../widgets/auth_widgets.dart';
 
@@ -25,7 +26,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
         validators: [Validators.required, Validators.email],
       ),
       'password': FormControl<String>(
-        validators: [Validators.required, Validators.minLength(8)],
+        validators: [Validators.required, Validators.minLength(8), Validators.pattern(r'\d')],
       ),
       'confirmPassword': FormControl<String>(validators: [Validators.required]),
       'agreeToTerms': FormControl<bool>(
@@ -70,20 +71,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     super.dispose();
   }
 
-  double _passwordStrength(String password) {
-    if (password.isEmpty) return 0;
-    var score = 0;
-    if (password.length >= 8) score++;
-    if (password.length >= 12) score++;
-    if (RegExp(r'[a-z]').hasMatch(password) &&
-        RegExp(r'[A-Z]').hasMatch(password)) {
-      score++;
-    }
-    if (RegExp(r'\d').hasMatch(password)) score++;
-    if (RegExp(r'[^A-Za-z0-9]').hasMatch(password)) score++;
-    return (score / 5).clamp(0.0, 1.0).toDouble();
-  }
-
   Future<void> _handleRegister() async {
     if (ref.read(authProvider).isLoading) return;
     formGroup.markAllAsTouched();
@@ -91,7 +78,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       AppHaptics.heavyImpact();
       return;
     }
+    // Read first: a successful sign-up replaces this screen.
+    final onboarding = ref.read(onboardingProvider.notifier);
     try {
+      onboarding.begin();
       await ref
           .read(authProvider.notifier)
           .register(
@@ -99,8 +89,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
             formGroup.control('password').value as String,
             displayName: formGroup.control('name').value as String,
           );
-      if (mounted) context.go('/dashboard');
-    } catch (_) {}
+      if (mounted) context.go('/onboarding');
+    } catch (_) {
+      onboarding.abort();
+    }
   }
 
   @override
@@ -144,9 +136,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                             const SizedBox(height: 12),
 
                             // ── Top Navigation (Node 11:741-746) ──
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: AuthBackButton(
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                              AuthBackButton(
                                 onPressed: () {
                                   if (context.canPop()) {
                                     context.pop();
@@ -164,6 +157,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                     : colors.cardBorder,
                                 hasBlur: true,
                               ),
+                              Text(
+                                'STEP 1 OF 2',
+                                style: GoogleFonts.dmSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1,
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                              ],
                             ),
                             const SizedBox(height: 28),
 
@@ -244,6 +247,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                           'Password is required',
                                       ValidationMessage.minLength: (_) =>
                                           'At least 8 characters required',
+                                      ValidationMessage.pattern: (_) =>
+                                          'Add at least one number',
                                     },
                                   ),
                                   ReactiveFormConsumer(
@@ -252,9 +257,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                           (form.control('password').value
                                               as String?) ??
                                           '';
-                                      return PasswordStrengthBar(
-                                        strength: _passwordStrength(password),
-                                      );
+                                      return PasswordStrengthBar(password: password);
                                     },
                                   ),
                                   const SizedBox(height: 14),
@@ -284,9 +287,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                           (form.control('confirmPassword').value
                                               as String?) ??
                                           '';
+                                      // The field shows its own error once
+                                      // checked; this line then steps aside.
+                                      final field = form.control(
+                                        'confirmPassword',
+                                      );
                                       return PasswordMatchIndicator(
                                         isMatching: password == confirm,
-                                        hasConfirmText: confirm.isNotEmpty,
+                                        hasConfirmText:
+                                            confirm.isNotEmpty &&
+                                            !(field.touched && field.hasErrors),
                                       );
                                     },
                                   ),

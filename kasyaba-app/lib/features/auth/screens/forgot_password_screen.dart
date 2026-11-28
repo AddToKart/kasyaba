@@ -112,7 +112,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
                               // ── Subtitle (Node 11:3040) ──
                               Text(
-                                'Enter the email you signed up with. We will send you a link to choose a new password.',
+                                'Enter the email you signed up with. We will send you a 6-digit code to choose a new password.',
                                 style: GoogleFonts.dmSans(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w400,
@@ -293,7 +293,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                                   ),
                                 )
                               : Text(
-                                  'Send reset link',
+                                  'Send code',
                                   style: GoogleFonts.dmSans(
                                     color: colors.onPrimaryButton,
                                     fontSize: 16,

@@ -23,6 +23,8 @@ void invalidateFinanceData(Ref ref) {
   ref.invalidate(goalDetailProvider);
   ref.invalidate(billsProvider);
   ref.invalidate(userProfileProvider);
+  ref.invalidate(plannedTransactionsProvider);
+  ref.invalidate(forecastInsightsProvider);
   ref.read(transactionFilterProvider.notifier).state =
       const TransactionQueryFilter(page: 1, limit: 50);
 }

@@ -1,0 +1,1383 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+
+import '../../../app/theme/app_motion.dart';
+import '../../../app/theme/kasyaba_color_scheme.dart';
+import '../../../core/connectivity/connectivity_service.dart';
+import '../../../core/errors/error_messages.dart';
+import '../../../core/notifications/notification_service.dart';
+import '../../../core/providers/api_providers.dart';
+import '../../../core/providers/preference_providers.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/deterministic_math.dart';
+import '../../../core/utils/kasya_verdict.dart';
+import '../../../core/utils/next_payday_estimate.dart';
+import '../../../shared/widgets/account_picker_sheet.dart';
+import '../../../shared/widgets/amount_keypad.dart';
+import '../../../shared/widgets/kasyaba_background.dart';
+import '../../../shared/widgets/kasyaba_date_picker.dart';
+import '../../../shared/widgets/kasyaba_toast.dart';
+import '../../../shared/widgets/motion_components.dart';
+import '../../../shared/widgets/pill_button.dart';
+import '../../dashboard/widgets/dashboard_tokens.dart';
+import '../../savings/screens/create_goal_screen.dart';
+import '../widgets/kasya_calculation_dialog.dart';
+
+const String kasyaCheckRoute = '/planning/check';
+
+/// Opens the KasyaBa? purchase check.
+void openKasyaCheck(BuildContext context) => context.push(kasyaCheckRoute);
+
+const List<int> _tenureOptions = [3, 6, 12, 24];
+
+enum _Stage { input, checking, result }
+
+/// KasyaBa?: type a price, then see whether it fits in today's safe cash.
+/// Everything is calculated on the device from the same inputs as the daily
+/// safe-to-spend figure.
+class KasyaCheckScreen extends ConsumerStatefulWidget {
+  const KasyaCheckScreen({super.key});
+
+  @override
+  ConsumerState<KasyaCheckScreen> createState() => _KasyaCheckScreenState();
+}
+
+class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
+    with SingleTickerProviderStateMixin {
+  final _itemController = TextEditingController();
+  final _interestController = TextEditingController();
+  late final AnimationController _checking;
+
+  _Stage _stage = _Stage.input;
+  String _rawAmount = '';
+  bool _installment = false;
+  int _tenureMonths = 3;
+  String? _accountId;
+  bool _isSavingPlanned = false;
+  bool _plannedSaved = false;
+
+  /// The figures shown when the planned expense was saved. Saving it reserves
+  /// that money, which must not count the same purchase twice on this result.
+  DailySafeSpendCalculation? _heldCalc;
+  NextPaydayEstimate? _heldEstimate;
+
+  /// The result's date menu: false is today, true the next payday.
+  bool _onPayday = false;
+
+  /// Goal delays and a safer date, from the server's spending-habit math.
+  Future<PurchaseCheckResult?>? _outlook;
+
+  @override
+  void initState() {
+    super.initState();
+    _checking = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    )..addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        setState(() => _stage = _Stage.result);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _checking.dispose();
+    _itemController.dispose();
+    _interestController.dispose();
+    super.dispose();
+  }
+
+  double get _price => double.tryParse(_rawAmount) ?? 0;
+
+  double get _interestRate =>
+      double.tryParse(_interestController.text.trim()) ?? 0;
+
+  String get _itemName {
+    final text = _itemController.text.trim();
+    return text.isEmpty ? 'This purchase' : text;
+  }
+
+  InstallmentComparison _installmentFor(
+    int months,
+    DailySafeSpendCalculation calc,
+  ) => calculateInstallmentComparison(
+    purchaseAmount: _price,
+    tenureMonths: months,
+    monthlyInterestRatePercent: _interestRate,
+    currentBalance: calc.totalLiquidBalance,
+    daysUntilPayday: calc.daysUntilPayday,
+  );
+
+  KasyaCheck _checkFor(
+    double costToday,
+    DailySafeSpendCalculation calc,
+    double buffer,
+  ) => KasyaCheck(
+    costToday: costToday,
+    safeCash: calc.numerator,
+    daysUntilPayday: calc.daysUntilPayday,
+    safetyBuffer: buffer,
+  );
+
+  void _startCheck() {
+    AppHaptics.mediumImpact();
+    FocusScope.of(context).unfocus();
+    _plannedSaved = false;
+    _heldCalc = null;
+    _heldEstimate = null;
+    _onPayday = false;
+    _outlook = _loadOutlook();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _stage = _Stage.result);
+      return;
+    }
+    setState(() => _stage = _Stage.checking);
+    _checking.forward(from: 0);
+  }
+
+  Future<PurchaseCheckResult?> _loadOutlook() async {
+    if (!ref.read(isOnlineProvider)) return null;
+    try {
+      return await ref
+          .read(transactionMutatorProvider)
+          .evaluatePurchaseCheck(
+            itemTitle: _itemName,
+            amount: (_price * 100).round() / 100,
+          );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _backToInput() {
+    _heldCalc = null;
+    _checking.stop();
+    setState(() => _stage = _Stage.input);
+  }
+
+  void _leave() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/planning');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    final dashboardAsync = ref.watch(dashboardProvider);
+    final balancesAsync = ref.watch(accountBalancesProvider);
+    final billsAsync = ref.watch(billsProvider);
+    final goalsAsync = ref.watch(goalsProvider);
+    final profileAsync = ref.watch(userProfileProvider);
+    final plannedAsync = ref.watch(plannedTransactionsProvider);
+    final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
+    final excluded = ref.watch(excludedAccountsProvider);
+
+    final inputs = <AsyncValue<Object?>>[
+      dashboardAsync,
+      balancesAsync,
+      billsAsync,
+      goalsAsync,
+      profileAsync,
+      plannedAsync,
+    ];
+    // A verdict built on missing data would treat it as ₱0, so every input
+    // must be present before a check can run.
+    final hasError = inputs.any((v) => v.hasError && !v.hasValue);
+    final isReady = !hasError && inputs.every((v) => v.hasValue);
+
+    DailySafeSpendCalculation? calc;
+    if (isReady) {
+      calc = calculateDailySafeSpend(
+        totalLiquidBalance: adjustedLiquidBalance(
+          dashboardTotalBalance: dashboardAsync.requireValue.totalBalance,
+          accountBalances: balancesAsync.requireValue,
+          excludedAccountIds: excluded,
+        ),
+        bills: billsAsync.requireValue,
+        goals: goalsAsync.requireValue,
+        profile: profileAsync.requireValue,
+        planned: plannedAsync.requireValue,
+        excludedAccountIds: excluded,
+      );
+    }
+    final buffer = profileAsync.valueOrNull?.minimumBalanceThreshold ?? 0;
+    final estimate = calc == null
+        ? null
+        : estimateNextPayday(
+            current: calc,
+            profile: profileAsync.requireValue,
+            bills: billsAsync.requireValue,
+            planned: plannedAsync.requireValue,
+            excludedAccountIds: excluded,
+          );
+    final account = accounts.isEmpty
+        ? null
+        : accounts.firstWhere(
+            (a) => a.id == _accountId,
+            orElse: () => accounts.first,
+          );
+
+    final Widget body;
+    if (_stage == _Stage.checking) {
+      body = _buildChecking(calc);
+    } else if (_stage == _Stage.result && (_heldCalc ?? calc) != null) {
+      body = _buildResult(
+        (_heldCalc ?? calc)!,
+        _heldCalc == null ? estimate : _heldEstimate,
+        buffer,
+        account,
+      );
+    } else {
+      body = _buildInput(calc, buffer, account, accounts, hasError);
+    }
+
+    return PopScope(
+      canPop: _stage == _Stage.input,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _backToInput();
+      },
+      child: Scaffold(
+        backgroundColor: colors.canvas,
+        body: KasyabaBackground(
+          child: SafeArea(bottom: false, child: body),
+        ),
+      ),
+    );
+  }
+
+  // ── Input ──────────────────────────────────────────────────────────
+
+  Widget _buildInput(
+    DailySafeSpendCalculation? calc,
+    double buffer,
+    Account? account,
+    List<Account> accounts,
+    bool hasError,
+  ) {
+    final colors = context.kColors;
+    final price = _price;
+
+    KasyaCheck? preview;
+    if (calc != null && price > 0) {
+      final cost = _installment
+          ? _installmentFor(_tenureMonths, calc).monthlyInstallment
+          : price;
+      preview = _checkFor(cost, calc, buffer);
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        20,
+        16,
+        20,
+        DashboardTokens.dockClearance,
+      ),
+      children: [
+        Row(
+          children: [
+            _CircleButton(
+              icon: Icons.arrow_back_rounded,
+              label: 'Back',
+              onTap: _leave,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('KasyaBa?', style: _display(24)),
+                  Text('Check a purchase before you spend.', style: _muted(13)),
+                ],
+              ),
+            ),
+            _CircleButton(
+              icon: Icons.info_outline_rounded,
+              label: 'How we calculate',
+              onTap: calc == null
+                  ? null
+                  : () => showKasyaCalculationDialog(context, calc: calc),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'How much is it?',
+          textAlign: TextAlign.center,
+          style: _muted(13),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '₱ ${formatAmountInput(_rawAmount)}',
+            key: const ValueKey('kasya-amount'),
+            style: _display(46).copyWith(
+              color: _rawAmount.isEmpty
+                  ? colors.textSecondary
+                  : colors.textPrimary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 20,
+          child: preview == null
+              ? null
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.circle,
+                        size: 9,
+                        color: _verdictColor(preview.verdict),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        preview.shareUsed == null
+                            ? '${_verdictShort(preview.verdict)} · no safe cash left'
+                            : '${_verdictShort(preview.verdict)} · uses ${(preview.shareUsed! * 100).round()}% of your safe money',
+                        style: _muted(13),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+        if (hasError) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Live account data is unavailable. Reconnect and try again.',
+            textAlign: TextAlign.center,
+            style: _muted(13).copyWith(color: colors.danger),
+          ),
+        ],
+        const SizedBox(height: 10),
+        _fieldShell(
+          label: 'Item',
+          child: TextField(
+            key: const ValueKey('kasya-item'),
+            controller: _itemController,
+            onChanged: (_) => setState(() {}),
+            textCapitalization: TextCapitalization.sentences,
+            maxLength: 60,
+            style: _strong(15),
+            decoration: InputDecoration(
+              isDense: true,
+              filled: false,
+              counterText: '',
+              hintText: 'e.g. New phone',
+              hintStyle: _muted(15),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+          trailing: Icon(
+            Icons.edit_outlined,
+            size: 18,
+            color: colors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        _fieldShell(
+          label: 'From',
+          onTap: accounts.isEmpty
+              ? null
+              : () async {
+                  final picked = await showKasyabaAccountPicker(
+                    context: context,
+                    accounts: accounts,
+                    selectedId: account?.id,
+                    balances: ref.read(accountBalancesProvider).valueOrNull,
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _accountId = picked.id);
+                  }
+                },
+          child: Text(account?.name ?? 'No wallet yet', style: _strong(15)),
+          trailing: Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: colors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        _Segments(
+          labels: const ['Pay in full', 'Installment'],
+          selected: _installment ? 1 : 0,
+          onSelected: (i) => setState(() => _installment = i == 1),
+        ),
+        if (_installment) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (final months in _tenureOptions)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text('${months}m'),
+                    selected: _tenureMonths == months,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _tenureMonths = months),
+                  ),
+                ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('kasya-interest'),
+                  controller: _interestController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                  style: _strong(14),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: 'Interest %/mo',
+                    hintText: '0',
+                    labelStyle: _muted(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        AmountKeypad(
+          onKey: (key) =>
+              setState(() => _rawAmount = applyAmountKey(_rawAmount, key)),
+        ),
+        const SizedBox(height: 4),
+        PillButton(
+          label: 'Check it',
+          onPressed: calc != null && price > 0 ? _startCheck : null,
+          height: 54,
+        ),
+      ],
+    );
+  }
+
+  // ── Checking ───────────────────────────────────────────────────────
+
+  Widget _buildChecking(DailySafeSpendCalculation? calc) {
+    final colors = context.kColors;
+    final payday = calc == null
+        ? 'payday'
+        : DateFormat('MMM d').format(calc.nextPayday);
+    final steps = [
+      'Your balance and accounts',
+      'Bills due before $payday',
+      'Your safety buffer',
+      'Goals and set-asides',
+      'Comparing ways to pay',
+    ];
+
+    return AnimatedBuilder(
+      animation: _checking,
+      builder: (context, _) {
+        final done = (_checking.value * steps.length).floor();
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(
+            20,
+            24,
+            20,
+            DashboardTokens.dockClearance,
+          ),
+          children: [
+            Center(
+              child: SizedBox(
+                width: 230,
+                height: 230,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    for (final (size, strength) in const [
+                      (230.0, 0.35),
+                      (186.0, 0.65),
+                      (140.0, 1.0),
+                    ])
+                      Container(
+                        width: size,
+                        height: size,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: colors.cardBorder.withValues(
+                              alpha: colors.cardBorder.a * strength,
+                            ),
+                          ),
+                        ),
+                      ),
+                    SizedBox(
+                      width: 88,
+                      height: 88,
+                      child: CircularProgressIndicator(
+                        value: _checking.value,
+                        strokeWidth: 3,
+                        color: colors.primaryButton,
+                        backgroundColor: colors.cardBorder,
+                      ),
+                    ),
+                    Icon(
+                      Icons.calculate_outlined,
+                      size: 38,
+                      color: colors.textPrimary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            Text(
+              'Checking ${CurrencyFormatter.format(_price)}',
+              textAlign: TextAlign.center,
+              style: _display(26),
+            ),
+            Text(
+              '$_itemName · today',
+              textAlign: TextAlign.center,
+              style: _muted(14),
+            ),
+            const SizedBox(height: 20),
+            _Panel(
+              child: Column(
+                children: [
+                  for (var i = 0; i < steps.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      child: Row(
+                        children: [
+                          Icon(
+                            i < done
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 24,
+                            color: i <= done
+                                ? colors.textPrimary
+                                : colors.textMuted,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              steps[i],
+                              style: i <= done ? _strong(14) : _muted(14),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              ref.read(isOnlineProvider)
+                  ? 'Your verdict is calculated on your device. The item name and price also go to our server to estimate goal timing.'
+                  : 'Your verdict is calculated on your device.',
+              textAlign: TextAlign.center,
+              style: _muted(12),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // ── Result ─────────────────────────────────────────────────────────
+
+  Widget _buildResult(
+    DailySafeSpendCalculation calc,
+    NextPaydayEstimate? estimate,
+    double buffer,
+    Account? account,
+  ) {
+    final colors = context.kColors;
+    final price = _price;
+    final plan = _installment ? _installmentFor(_tenureMonths, calc) : null;
+    final cost = plan?.monthlyInstallment ?? price;
+    // The chosen date decides which safe money the price is compared with.
+    final later = _onPayday ? estimate : null;
+    KasyaCheck checkOn(double amount) => later == null
+        ? _checkFor(amount, calc, buffer)
+        : KasyaCheck(
+            costToday: amount,
+            safeCash: later.safeCash,
+            daysUntilPayday: later.days,
+            safetyBuffer: buffer,
+          );
+    final check = checkOn(cost);
+    final verdictColor = _verdictColor(check.verdict);
+    final payday = DateFormat('MMM d').format(calc.nextPayday);
+    final paidOn = later == null ? 'today' : 'on $payday';
+
+    // The shortest installment plan that would turn a stretch into "Kasya".
+    int? tipMonths;
+    double? tipMonthly;
+    if (plan == null && check.verdict != KasyaVerdict.kasya) {
+      for (final months in _tenureOptions) {
+        final monthly = _installmentFor(months, calc).monthlyInstallment;
+        if (checkOn(monthly).verdict == KasyaVerdict.kasya) {
+          tipMonths = months;
+          tipMonthly = monthly;
+          break;
+        }
+      }
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        20,
+        16,
+        20,
+        DashboardTokens.dockClearance,
+      ),
+      children: [
+        Row(
+          children: [
+            _CircleButton(
+              icon: Icons.arrow_back_rounded,
+              label: 'Back',
+              onTap: _backToInput,
+            ),
+            Expanded(
+              child: Text(
+                'Result',
+                textAlign: TextAlign.center,
+                style: _strong(17),
+              ),
+            ),
+            const SizedBox(width: 48),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _Panel(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_itemName, style: _strong(16)),
+                    if (account != null)
+                      Text('From ${account.name}', style: _muted(13)),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(CurrencyFormatter.format(price), style: _strong(16)),
+                  _buildDateMenu(estimate, later != null, payday),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _Panel(
+          borderColor: verdictColor,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _verdictTitle(check.verdict),
+                      style: _display(28).copyWith(color: verdictColor),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: verdictColor.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      _verdictBadge(check.verdict),
+                      style: _strong(12),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(_verdictMessage(check, plan, later), style: _muted(14)),
+              Divider(height: 24, color: colors.divider),
+              _line(
+                later == null
+                    ? 'Safe money until $payday'
+                    : 'Estimated safe money from $payday',
+                check.safeCash > 0 ? check.safeCash : 0,
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: (check.shareUsed ?? 1).clamp(0.0, 1.0),
+                  minHeight: 12,
+                  color: verdictColor,
+                  backgroundColor: colors.textSecondary.withValues(alpha: 0.25),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    'This costs ${CurrencyFormatter.format(check.costToday)}',
+                    style: _muted(12.5),
+                  ),
+                  Text(
+                    check.verdict == KasyaVerdict.hindiKasya
+                        ? 'Short by ${CurrencyFormatter.format(check.shortBy)}'
+                        : 'You keep ${CurrencyFormatter.format(check.safeCashLeft)}',
+                    style: _muted(12.5),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        // The payday estimate leaves out money already held, so it cannot
+        // say whether the buffer would be touched.
+        if (later == null && check.dipsIntoBuffer) ...[
+          const SizedBox(height: 10),
+          _Panel(
+            borderColor: colors.warning,
+            child: Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: colors.warning),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'This leaves less than your ${CurrencyFormatter.format(buffer)} safety buffer.',
+                    style: _muted(13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (later != null) ...[
+          const SizedBox(height: 10),
+          _buildEstimatePanel(later),
+        ],
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(child: Text('Payment details', style: _strong(17))),
+            if (later == null)
+              _CircleButton(
+              icon: Icons.info_outline_rounded,
+              label: 'How we calculate',
+              onTap: () => showKasyaCalculationDialog(
+                context,
+                calc: calc,
+                check: check,
+                purchaseLabel: plan == null
+                    ? '$_itemName · pay in full'
+                    : '$_itemName · 1st of $_tenureMonths',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _Panel(
+          child: Column(
+            children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  plan == null
+                      ? 'PAY IN FULL'
+                      : 'PAY IN INSTALLMENT ($_tenureMonths MONTHS)',
+                  style: _muted(12).copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              _line(
+                plan == null
+                    ? 'Paid $paidOn'
+                    : 'Paid $paidOn (1st of $_tenureMonths)',
+                -check.costToday,
+              ),
+              if (plan != null) ...[
+                _textLine(
+                  'Then each month',
+                  '${CurrencyFormatter.format(plan.monthlyInstallment)} × ${_tenureMonths - 1}',
+                ),
+                if (plan.totalInterest > 0)
+                  _line('Total interest', plan.totalInterest),
+              ],
+              _line('Safe money left', check.safeCashLeft),
+              _textLine(
+                'Safe per day',
+                '${CurrencyFormatter.format(check.safePerDayBefore)} → ${CurrencyFormatter.format(check.safePerDayAfter)}',
+              ),
+            ],
+          ),
+        ),
+        if (tipMonths != null) ...[
+          const SizedBox(height: 10),
+          _Panel(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Tip: pay in $tipMonths months (${CurrencyFormatter.format(tipMonthly!)} a month) and this becomes Kasya.',
+                    style: _muted(13),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _installment = true;
+                    _tenureMonths = tipMonths!;
+                    _plannedSaved = false;
+                  }),
+                  child: Text('Try', style: _strong(14)),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (_outlook != null) _buildOutlook(check),
+        const SizedBox(height: 16),
+        PillButton(
+          label: _plannedSaved
+              ? 'Added as planned expense'
+              : 'Add as planned expense',
+          height: 54,
+          onPressed: account == null || _isSavingPlanned || _plannedSaved
+              ? null
+              : () => _addPlannedExpense(
+                  calc,
+                  estimate,
+                  account,
+                  check.costToday,
+                ),
+        ),
+        const SizedBox(height: 10),
+        PillButton(
+          label: 'Save for it as a goal',
+          variant: PillButtonVariant.secondary,
+          height: 48,
+          onPressed: () => context.push(
+            '/goals/new',
+            extra: GoalDraft(name: _itemController.text.trim(), amount: price),
+          ),
+        ),
+        const SizedBox(height: 10),
+        PillButton(
+          label: 'Remind me on $payday',
+          variant: PillButtonVariant.secondary,
+          height: 48,
+          onPressed: () => _remindOnPayday(calc),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOutlook(KasyaCheck check) {
+    return FutureBuilder<PurchaseCheckResult?>(
+      future: _outlook,
+      builder: (context, snapshot) {
+        final result = snapshot.data;
+        final List<Widget> lines;
+        if (snapshot.connectionState != ConnectionState.done) {
+          lines = [Text('Checking your goals and timing…', style: _muted(13))];
+        } else if (result == null) {
+          lines = [
+            Text(
+              'Goal delays and a safer date need a connection.',
+              style: _muted(13),
+            ),
+          ];
+        } else if (result.dailySurplus <= 0) {
+          lines = [
+            Text(
+              'Goal delays and a safer date cannot be estimated yet: your records show no regular surplus.',
+              style: _muted(13),
+            ),
+          ];
+        } else {
+          final safeDate = DateTime.tryParse(result.earliestSafeBuyDate ?? '');
+          final delayed = result.goalImpacts
+              .where((goal) => goal.delayDays > 0)
+              .toList();
+          lines = [
+            if (delayed.isEmpty)
+              Text('No active savings goals to delay.', style: _muted(13)),
+            for (final goal in delayed)
+              Text(
+                '${goal.goalName}: about ${goal.delayDays} ${goal.delayDays == 1 ? 'day' : 'days'} later'
+                '${_newDate(goal.delayedTargetDate)}',
+                style: _muted(13),
+              ),
+            // The server's date follows its own rule, so it is shown only
+            // beside today's verdict.
+            if (safeDate != null &&
+                !_onPayday &&
+                check.verdict != KasyaVerdict.kasya)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'A safer date to buy: about ${DateFormat('MMM d, yyyy').format(safeDate)}, keeping your bills and safety buffer.',
+                  style: _strong(13),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Estimates for paying the full price, from your recent saving rate of ${CurrencyFormatter.format(result.dailySurplus)} a day.',
+                style: _muted(11.5),
+              ),
+            ),
+          ];
+        }
+
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: _Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('If you buy it', style: _strong(14.5)),
+                const SizedBox(height: 6),
+                ...lines,
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _newDate(String? raw) {
+    final date = DateTime.tryParse(raw ?? '');
+    return date == null ? '' : ' (about ${DateFormat('MMM d, yyyy').format(date)})';
+  }
+
+  /// A planned expense is future-dated, so it never changes today's balance.
+  Future<void> _addPlannedExpense(
+    DailySafeSpendCalculation calc,
+    NextPaydayEstimate? estimate,
+    Account account,
+    double amount,
+  ) async {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    final payday = calc.nextPayday.isBefore(tomorrow)
+        ? tomorrow
+        : calc.nextPayday;
+    final date = await showDatePicker(
+      context: context,
+      helpText: 'When do you plan to buy it?',
+      initialDate: payday,
+      firstDate: tomorrow,
+      lastDate: DateTime(now.year + 2, 12, 31),
+      builder: (ctx, child) => Theme(
+        data: kasyabaDatePickerTheme(ctx),
+        child: child ?? const SizedBox.shrink(),
+      ),
+    );
+    if (date == null || !mounted) return;
+
+    setState(() {
+      _isSavingPlanned = true;
+      _heldCalc = calc;
+      _heldEstimate = estimate;
+    });
+    try {
+      final categories =
+          ref.read(categoriesProvider).valueOrNull ?? defaultCategoriesList;
+      final category = categories.firstWhere(
+        (c) => c.name.toLowerCase() == 'shopping',
+        orElse: () => categories.first,
+      );
+      final status = await ref
+          .read(transactionMutatorProvider)
+          .addExpense(
+            accountId: account.id,
+            categoryId: category.id,
+            categoryName: category.name,
+            // Round to centavos: an installment is rarely a whole amount.
+            amount: (amount * 100).round() / 100,
+            description: _installment
+                ? '$_itemName (1 of $_tenureMonths)'
+                : _itemName,
+            spentAt: date,
+          );
+      if (!mounted) return;
+      setState(() {
+        _isSavingPlanned = false;
+        _plannedSaved = true;
+      });
+      KasyabaToast.showSuccess(
+        context,
+        status == TransactionSaveStatus.queued
+            ? 'Saved on this device. It will sync later.'
+            : 'Planned for ${DateFormat('MMM d').format(date)}',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSavingPlanned = false;
+        _heldCalc = null;
+      });
+      KasyabaToast.showError(
+        context,
+        friendlyErrorMessage(e, fallback: 'Could not add the planned expense.'),
+      );
+    }
+  }
+
+  Future<void> _remindOnPayday(DailySafeSpendCalculation calc) async {
+    final day = calc.nextPayday;
+    final when = DateTime(day.year, day.month, day.day, 9);
+    final label = DateFormat('MMM d').format(day);
+    final scheduled = await NotificationService.instance.scheduleOneOff(
+      id: NotificationService.notificationIdFor(
+        'kasya_check_${_itemName.toLowerCase()}',
+      ),
+      title: 'KasyaBa? check again',
+      body: '$_itemName · ${CurrencyFormatter.format(_price)}',
+      when: when,
+    );
+    if (!mounted) return;
+    if (scheduled) {
+      KasyabaToast.showSuccess(context, 'Reminder set for $label, 9:00 AM');
+    } else {
+      KasyabaToast.showError(
+        context,
+        'Could not set a reminder. Check that notifications are allowed.',
+      );
+    }
+  }
+
+  // ── Shared pieces ──────────────────────────────────────────────────
+
+  TextStyle _display(double size) => GoogleFonts.bricolageGrotesque(
+    fontSize: size,
+    fontWeight: FontWeight.w700,
+    color: context.kColors.textPrimary,
+  );
+
+  TextStyle _strong(double size) => GoogleFonts.dmSans(
+    fontSize: size,
+    fontWeight: FontWeight.w700,
+    color: context.kColors.textPrimary,
+    fontFeatures: CurrencyFormatter.tabularFigures,
+  );
+
+  TextStyle _muted(double size) => GoogleFonts.dmSans(
+    fontSize: size,
+    height: 1.4,
+    color: context.kColors.textSecondary,
+  );
+
+  Color _verdictColor(KasyaVerdict verdict) => switch (verdict) {
+    KasyaVerdict.kasya => context.kColors.success,
+    KasyaVerdict.medyoKasya => context.kColors.warning,
+    KasyaVerdict.hindiKasya => context.kColors.danger,
+  };
+
+  String _verdictShort(KasyaVerdict verdict) => switch (verdict) {
+    KasyaVerdict.kasya => 'Kasya',
+    KasyaVerdict.medyoKasya => 'Medyo kasya',
+    KasyaVerdict.hindiKasya => 'Hindi kasya',
+  };
+
+  String _verdictTitle(KasyaVerdict verdict) => switch (verdict) {
+    KasyaVerdict.kasya => 'Kasya.',
+    KasyaVerdict.medyoKasya => 'Medyo Kasya.',
+    KasyaVerdict.hindiKasya => 'Hindi Kasya.',
+  };
+
+  String _verdictBadge(KasyaVerdict verdict) => switch (verdict) {
+    KasyaVerdict.kasya => 'Yes',
+    KasyaVerdict.medyoKasya => 'Tight',
+    KasyaVerdict.hindiKasya => 'Not yet',
+  };
+
+  String _verdictMessage(
+    KasyaCheck check,
+    InstallmentComparison? plan,
+    NextPaydayEstimate? later,
+  ) {
+    final when = later == null
+        ? 'today'
+        : 'on ${DateFormat('MMM d').format(later.payday)}';
+    final money = later == null
+        ? 'your safe money until payday'
+        : 'the estimated safe money from that paycheck';
+    final firstPayment = plan == null
+        ? ''
+        : ' Your first payment $when is ${CurrencyFormatter.format(check.costToday)}.';
+    return switch (check.verdict) {
+      KasyaVerdict.kasya =>
+        'It takes no more than half of $money.$firstPayment',
+      KasyaVerdict.medyoKasya =>
+        'You can buy it, but it takes more than half of $money.$firstPayment',
+      KasyaVerdict.hindiKasya =>
+        'This is more than $money, so you would run short.$firstPayment',
+    };
+  }
+
+  /// Figma's "Today" chip: check the price today or on the next payday.
+  Widget _buildDateMenu(
+    NextPaydayEstimate? estimate,
+    bool onPayday,
+    String payday,
+  ) {
+    final colors = context.kColors;
+    return PopupMenuButton<bool>(
+      tooltip: 'Choose when to buy',
+      color: colors.card,
+      initialValue: onPayday,
+      onSelected: (value) => setState(() {
+        _onPayday = value;
+        _plannedSaved = false;
+      }),
+      itemBuilder: (_) => [
+        PopupMenuItem(value: false, child: Text('Today', style: _strong(14))),
+        PopupMenuItem(
+          value: true,
+          enabled: estimate != null,
+          child: Text(
+            estimate == null
+                ? 'Next payday: set up your pay in Profile'
+                : 'Next payday · ${DateFormat('MMM d').format(estimate.payday)}',
+            style: estimate == null ? _muted(13) : _strong(14),
+          ),
+        ),
+      ],
+      child: Container(
+        margin: const EdgeInsets.only(top: 4),
+        padding: const EdgeInsets.fromLTRB(12, 5, 8, 5),
+        decoration: BoxDecoration(
+          color: colors.textSecondary.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(onPayday ? payday : 'Today', style: _strong(12)),
+            const SizedBox(width: 2),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 16,
+              color: colors.textPrimary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEstimatePanel(NextPaydayEstimate estimate) {
+    final following = DateFormat('MMM d').format(estimate.followingPayday);
+    return _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Estimate for your next paycheck', style: _strong(14.5)),
+          _line('Expected paycheck', estimate.paycheck),
+          _line('Bills after it, to $following', -estimate.bills),
+          if (estimate.plannedExpenses > 0)
+            _line('Planned expenses', -estimate.plannedExpenses),
+          _line('Goal savings', -estimate.goalSavings),
+          if (estimate.shortfall > 0)
+            _line('Shortfall before payday', -estimate.shortfall),
+          _line('Estimated safe money', estimate.safeCash),
+          const SizedBox(height: 4),
+          Text(
+            'This assumes you are paid as expected. Money left over from before payday is not counted, and your spending can still change.',
+            style: _muted(12),
+          ),
+          if (estimate.billsMayBeIncomplete)
+            Text(
+              'Bills near the end of this period may not be listed yet.',
+              style: _muted(12).copyWith(color: context.kColors.warning),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _line(String label, double amount) =>
+      _textLine(label, CurrencyFormatter.format(amount));
+
+  Widget _textLine(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 7),
+    child: Row(
+      children: [
+        // A long label wraps; the amount keeps its place on the right.
+        Expanded(child: Text(label, style: _muted(13.5))),
+        const SizedBox(width: 12),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 170),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(value, style: _strong(14)),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _fieldShell({
+    required String label,
+    required Widget child,
+    required Widget trailing,
+    VoidCallback? onTap,
+  }) {
+    final colors = context.kColors;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+        decoration: BoxDecoration(
+          color: colors.card,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: colors.cardBorder),
+        ),
+        child: Row(
+          children: [
+            SizedBox(width: 48, child: Text(label, style: _muted(13))),
+            const SizedBox(width: 8),
+            Expanded(child: child),
+            trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Panel extends StatelessWidget {
+  final Widget child;
+  final Color? borderColor;
+
+  const _Panel({required this.child, this.borderColor});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: borderColor ?? colors.cardBorder),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _CircleButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  const _CircleButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    return Semantics(
+      button: true,
+      label: label,
+      child: SpringTouch(
+        scaleDown: 0.9,
+        onTap: onTap,
+        child: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: colors.card,
+            shape: BoxShape.circle,
+            border: Border.all(color: colors.cardBorder),
+          ),
+          child: Icon(icon, size: 22, color: colors.textPrimary),
+        ),
+      ),
+    );
+  }
+}
+
+class _Segments extends StatelessWidget {
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onSelected;
+
+  const _Segments({
+    required this.labels,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    return Container(
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: colors.cardBorder),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  AppHaptics.selectionClick();
+                  onSelected(i);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: i == selected
+                        ? colors.primaryButton
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    labels[i],
+                    style: GoogleFonts.dmSans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: i == selected
+                          ? colors.onPrimaryButton
+                          : colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

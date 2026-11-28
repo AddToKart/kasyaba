@@ -365,7 +365,9 @@ class _NotificationItemRow extends StatelessWidget {
     );
   }
 
-  static String _formatNotificationTime(DateTime date) {
+  static String _formatNotificationTime(DateTime value) {
+    // The server sends UTC; show it on the phone's clock.
+    final date = value.toLocal();
     final now = DateTime.now();
     final diff = now.difference(date);
 

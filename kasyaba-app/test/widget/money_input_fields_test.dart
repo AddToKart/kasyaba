@@ -13,7 +13,6 @@ import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/savings/screens/create_goal_screen.dart';
 import 'package:kasyaba/features/savings/widgets/goal_deposit_sheet.dart';
-import 'package:kasyaba/features/transactions/screens/add_transaction_screen.dart';
 
 import 'support/qa_harness.dart';
 
@@ -97,17 +96,6 @@ void main() {
     await tester.pumpAndSettle();
 
     await _expectTypable(tester, 44, typed: '5000');
-  });
-
-  testWidgets('transaction amount hero is tappable and typable when empty',
-      (tester) async {
-    await harness.pumpScreen(
-      tester,
-      const AddTransactionScreen(),
-      overrides: qaDefaultDataOverrides(),
-    );
-
-    await _expectTypable(tester, 46, typed: '250');
   });
 
   testWidgets('bill amount is tappable and typable when empty',

@@ -5,8 +5,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../../shared/widgets/motion_components.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/calendar_day.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
+import '../../tour/tour.dart';
 
 class HeroSafeSpendCard extends StatelessWidget {
   final double totalBalance;
@@ -17,7 +19,11 @@ class HeroSafeSpendCard extends StatelessWidget {
   final VoidCallback onIncome;
   final VoidCallback onTapBreakdown;
 
+  /// Today's limit and everyday spending; the whole limit is left when null.
+  final TodayAllowance? today;
+
   const HeroSafeSpendCard({
+    this.today,
     super.key,
     required this.totalBalance,
     required this.safeSpendCalc,
@@ -40,6 +46,9 @@ class HeroSafeSpendCard extends StatelessWidget {
     final formattedPayday = DateFormat(
       'MMM d',
     ).format(safeSpendCalc.nextPayday);
+    final allowance =
+        today ??
+        TodayAllowance(limit: safeSpendCalc.dailySafeSpend, spent: 0);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
@@ -55,105 +64,72 @@ class HeroSafeSpendCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header Row: Label & Eye visibility toggle & Breakdown
+              // Label, visibility toggle and the breakdown link
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.successTint,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: colors.success.withValues(alpha: 0.4),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: Text(
-                          'KASYA BA TODAY?',
-                          style: GoogleFonts.dmSans(
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.6,
-                            color: colors.success,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'DAILY SAFE SPEND',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.8,
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      // Breakdown link
-                      GestureDetector(
-                        onTap: onTapBreakdown,
-                        behavior: HitTestBehavior.opaque,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.card,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: colors.cardBorder,
-                              width: 0.8,
+                  // Takes all the room beside "Breakdown"; on narrow phones the
+                  // label moves to a second line instead of being cut off.
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'SAFE TO SPEND TODAY',
+                            maxLines: 2,
+                            style: GoogleFonts.dmSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.0,
+                              color: colors.textSecondary,
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Breakdown',
-                                style: GoogleFonts.dmSans(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(width: 3),
-                              Icon(
-                                Icons.info_outline_rounded,
-                                size: 12,
-                                color: colors.textSecondary,
-                              ),
-                            ],
-                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  // Eye Toggle (19x19, r=15)
                   SpringTouch(
                     scaleDown: 0.85,
                     onTap: onToggleVisibility,
-                    child: Container(
+                    child: SizedBox(
                       width: 36,
                       height: 36,
-                      alignment: Alignment.center,
-                      child: ColorFiltered(
-                        colorFilter: ColorFilter.mode(
-                          colors.textSecondary,
-                          BlendMode.srcIn,
+                      child: Center(
+                        child: ColorFiltered(
+                          colorFilter: ColorFilter.mode(
+                            colors.textSecondary,
+                            BlendMode.srcIn,
+                          ),
+                          child: SvgPicture.asset(
+                            'assets/images/dashboard_eye.svg',
+                            width: 18,
+                            height: 18,
+                          ),
                         ),
-                        child: SvgPicture.asset(
-                          'assets/images/dashboard_eye.svg',
-                          width: 19,
-                          height: 19,
-                        ),
+                      ),
+                    ),
+                  ),
+                      ],
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: onTapBreakdown,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Breakdown',
+                            style: GoogleFonts.dmSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: colors.textPrimary,
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -201,14 +177,55 @@ class HeroSafeSpendCard extends StatelessWidget {
 
               // Subtext: For the next X days, until [date] payday
               Text(
-                'For the next ${safeSpendCalc.daysUntilPayday} days, until $formattedPayday payday',
+                'For the next ${daysPhrase(safeSpendCalc.daysUntilPayday)}, until $formattedPayday payday',
                 style: GoogleFonts.dmSans(
                   fontSize: 15,
                   fontWeight: FontWeight.normal,
                   color: colors.textSecondary,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: allowance.limit > 0
+                      ? (allowance.spent / allowance.limit).clamp(0.0, 1.0)
+                      : (allowance.spent > 0 ? 1.0 : 0.0),
+                  minHeight: 8,
+                  backgroundColor: colors.textSecondary.withValues(alpha: 0.2),
+                  color: allowance.left < -0.005
+                      ? colors.danger
+                      : colors.primaryButton,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      isVisible
+                          ? 'Spent today ${CurrencyFormatter.format(allowance.spent)}'
+                          : 'Spent today ••••',
+                      style: GoogleFonts.dmSans(
+                        fontSize: 12.5,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    !isVisible
+                        ? '•••• left'
+                        : allowance.left < -0.005
+                        ? '${CurrencyFormatter.format(-allowance.left)} over'
+                        : '${CurrencyFormatter.format(allowance.left.abs())} left',
+                    style: GoogleFonts.dmSans(
+                      fontSize: 12.5,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
 
               // 1px Divider (Polo Blue 22%)
               Container(height: 1, color: colors.cardBorder),
@@ -242,7 +259,9 @@ class HeroSafeSpendCard extends StatelessWidget {
               const SizedBox(height: 14),
 
               // Quick Actions Row (ONLY Expense and Income - strictly no transfer)
-              Row(
+              TourAnchor(
+                id: TourTargets.actions,
+                child: Row(
                 children: [
                   // Button 1: Expense (border: Kashmir Blue, height: 54, r=27)
                   Expanded(
@@ -328,6 +347,7 @@ class HeroSafeSpendCard extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
               ),
             ],
           ),

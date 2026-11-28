@@ -18,15 +18,15 @@ export function registerRoutes(router: Router) {
         'Privacy Policy',
         `
         <h1>KASYABA Privacy Policy</h1>
-        <p class="updated">Last updated: November 6, 2026 &middot; Policy version 2.0</p>
+        <p class="updated">Last updated: November 28, 2026 &middot; Policy version 2.2</p>
         <p>KASYABA is developed and operated by <strong>Jelo Abihay</strong> (the &ldquo;KASYABA&rdquo; developer account published on Google Play). KASYABA is an online-first personal finance tracker. Your ledger is stored on our server, which is the source of truth for your account. The app adds on-device math for instant feedback and a local cache for continuity when connectivity is limited. This policy explains what we collect, where it is processed and stored, how long we keep it, and your rights under the <strong>Philippine Data Privacy Act of 2012 (Republic Act No. 10173)</strong>. KASYABA is strictly a personal budgeting, financial tracking, and forecasting utility: it is <strong>not a bank, financial institution, or lender</strong>, and it does not facilitate real-world money transfers, credit issuance, or loan disbursements. We do not sell your personal or financial data.</p>
 
         <h2>Architecture Summary</h2>
         <ul>
           <li><strong>Server (PostgreSQL) &mdash; source of truth:</strong> accounts and wallets; posted and planned transactions; bills, bill templates, and generated bill instances; budgets; goals and contributions; financial snapshots; and alerts.</li>
-          <li><strong>Server-run:</strong> the 30-day planning horizon and pressure levels; financial health score and grade; month-to-date and predicted month-end figures; the daily snapshot job at 00:10 Asia/Manila; and hourly bill-instance generation up to two months ahead, including overdue status updates.</li>
-          <li><strong>Device-run (deterministic, instant):</strong> daily safe-to-spend (with your excluded wallets), payday countdown for all supported schedules, PH statutory deductions (SSS, PhilHealth, Pag-IBIG, and income tax), the interactive affordability simulator math (cash versus installment, interest and amortization, cash preserved, and work-hours equivalent), allocation proportions, and goal progress. The final affordability verdict, cash-after-bills figure, and earliest safe buy date are computed by the server at <code>/forecasting/purchase-check</code>.</li>
-          <li><strong>Device storage:</strong> authentication tokens and app preferences (theme, notification preferences, and safe-to-spend excluded accounts) are kept in encrypted secure storage. An offline snapshot cache and an offline queue are kept in a plaintext local database on the device.</li>
+          <li><strong>Server-run:</strong> the 30-day planning horizon and pressure levels; financial health score and grade; month-to-date and predicted month-end figures; rule-based spending patterns and recovery suggestions; the daily snapshot job at 00:10 Asia/Manila; and hourly bill-instance generation up to two months ahead, including overdue status updates.</li>
+          <li><strong>Device-run (deterministic, instant):</strong> daily safe-to-spend (with your excluded wallets), payday countdown for all supported schedules, PH statutory deductions (SSS, PhilHealth, Pag-IBIG, and income tax), the KasyaBa? purchase check (verdict, cash versus installment, interest, and safe money left), allocation proportions, and goal progress. Newer versions also request an outlook (savings goal delays and a possible safer purchase date) from the server at <code>/forecasting/purchase-check</code>, which receives the item name and price. App versions up to 0.2.0 (build 5) instead request the affordability verdict, cash-after-bills figure, and earliest safe buy date from the same address.</li>
+          <li><strong>Device storage:</strong> authentication tokens, app preferences (theme, notification preferences, and safe-to-spend excluded accounts), recent Activity searches, and some setup answers (chosen bills, and a copy of your income type, which is also saved to your account) are kept in encrypted secure storage. An offline snapshot cache and an offline queue are kept in a plaintext local database on the device.</li>
         </ul>
         <p>In short, KASYABA is <strong>online-first, with on-device math for instant feedback</strong>. The server remains the authoritative record; device calculations are a fast local layer over the last data you loaded.</p>
 
@@ -41,8 +41,8 @@ export function registerRoutes(router: Router) {
         <h2>1. Data We Collect</h2>
         <ul>
           <li><strong>Account Information:</strong> email address, display name, and a salted password hash produced with Argon2id. We do not store your password in cleartext.</li>
-          <li><strong>Financial Records You Enter:</strong> accounts and wallets, salary and other income sources, expenses, categories, transfers, monthly budgets, savings goals and contributions, bills (including bill templates and generated bill instances), and notes.</li>
-          <li><strong>Server-Computed Analytics:</strong> financial health scores and grades, month-to-date and predicted month-end figures, 30-day planning views, daily financial snapshots, and alert records calculated from your ledger.</li>
+          <li><strong>Financial Records You Enter:</strong> accounts and wallets, salary or allowance, how your money comes in (salary, allowance or other), other income sources, expenses, categories, transfers, monthly budgets, savings goals and contributions, bills (including bill templates and generated bill instances), and notes.</li>
+          <li><strong>Server-Computed Analytics:</strong> financial health scores and grades, month-to-date and predicted month-end figures, spending patterns and recovery suggestions, 30-day planning views, daily financial snapshots, and alert records calculated from your ledger.</li>
           <li><strong>Technical Session Data:</strong> session records containing SHA-256 hashes of refresh tokens, timestamps, and IP addresses used only for rate limiting. We do not store cleartext refresh tokens. We do not use third-party analytics SDKs, advertising cookies, or behavioral trackers.</li>
           <li><strong>Device-Local Data:</strong> encrypted authentication tokens and app preferences, plus the plaintext snapshot cache and offline queue described in section 4.</li>
         </ul>
@@ -52,6 +52,7 @@ export function registerRoutes(router: Router) {
           <li>To provide core personal budgeting, multi-wallet balance tracking, and your transaction history.</li>
           <li>To synchronize your ledger across your authenticated devices.</li>
           <li>To compute server-side planning (30-day horizon and pressure levels), financial health scores and grades, month-to-date and predicted month-end figures, daily snapshots, and alerts.</li>
+          <li>To show you spending patterns, forecasts and recovery suggestions, worked out from your own records by fixed rules.</li>
           <li>To generate bill instances up to two months ahead and update overdue bill statuses on a schedule.</li>
           <li>To authenticate your sessions, rotate tokens securely, rate-limit requests, and prevent credential abuse.</li>
           <li>To respond to support requests and data-subject requests under RA 10173.</li>
@@ -60,19 +61,19 @@ export function registerRoutes(router: Router) {
         <h2>3. Online-First Processing &mdash; What Runs Where</h2>
         <p>KASYABA is <strong>online-first, with on-device math for instant feedback</strong>. Some calculations run on our server and require an internet connection; others run on your device immediately from the last data you loaded.</p>
         <ul>
-          <li><strong>Server-run (requires a connection):</strong> the 30-day planning horizon and pressure levels; financial health score and grade; month-to-date and predicted month-end figures; daily snapshots; hourly bill-instance generation and overdue flips; and the final affordability verdict, cash-after-bills figure, and earliest safe buy date at <code>/forecasting/purchase-check</code>.</li>
-          <li><strong>Device-run (deterministic, instant):</strong> daily safe-to-spend with your excluded wallets, payday countdown for all supported schedules, PH statutory deductions, the interactive affordability simulator math (cash versus installment, interest and amortization, cash preserved, and work-hours equivalent), allocation proportions, and goal progress.</li>
+          <li><strong>Server-run (requires a connection):</strong> the 30-day planning horizon and pressure levels; financial health score and grade; month-to-date and predicted month-end figures; daily snapshots; hourly bill-instance generation and overdue flips; and, for app versions up to 0.2.0 (build 5), the affordability verdict, cash-after-bills figure, and earliest safe buy date at <code>/forecasting/purchase-check</code>.</li>
+          <li><strong>Device-run (deterministic, instant):</strong> daily safe-to-spend with your excluded wallets, payday countdown for all supported schedules, PH statutory deductions, the KasyaBa? purchase check (verdict, cash versus installment, interest, and safe money left), allocation proportions, and goal progress.</li>
         </ul>
         <p>Device results are a fast local layer; server results remain the authoritative record for planning, health, and forecast decisions.</p>
 
         <h2>4. Device Storage &amp; Offline Behavior</h2>
         <p>We disclose the device layer plainly:</p>
         <ul>
-          <li><strong>Encrypted secure storage:</strong> authentication tokens and app preferences (theme, notification preferences, and safe-to-spend excluded accounts).</li>
+          <li><strong>Encrypted secure storage:</strong> authentication tokens, app preferences (theme, notification preferences, and safe-to-spend excluded accounts), recent Activity searches, and some setup answers.</li>
           <li><strong>Plaintext local database (Drift/SQLite):</strong> an offline snapshot cache of your dashboard, wallets, recent transactions, bills, goals, budgets, alerts, and categories. This database is not encrypted at the database level. It is protected by your device&rsquo;s operating-system sandbox and lock screen; anyone with access to an unlocked or rooted device may be able to read it.</li>
           <li><strong>Offline queue:</strong> expense, income, transfer, and goal-deposit entries you create while offline are stored in the same plaintext local database and replayed to the server when connectivity returns. Each entry is retried up to five times; entries that still fail are shown in the app with the failure reason so you can review them.</li>
         </ul>
-        <p>Signing out clears your authentication tokens and read caches from the device. The offline queue is tagged to your unique account ID and retained across sign-out to avoid losing unsynced entries; it is only re-attached if the same account signs back in, and it is never shown to a different account. App preferences remain until you clear the app&rsquo;s storage or uninstall the app. Deleting your account through the app wipes tokens, read caches, and the queue. If deletion is completed through the web portal while the app is offline, the device clears its read caches the next time the app signs out or its session is revoked; because the offline queue is intentionally retained across sign-out, unsynced entries may remain on that device &mdash; uninstall the app or clear its storage to remove them.</p>
+        <p>Signing out clears your authentication tokens and read caches from the device. The offline queue is tagged to your unique account ID and retained across sign-out to avoid losing unsynced entries; it is only re-attached if the same account signs back in, and it is never shown to a different account. App preferences remain until you clear the app&rsquo;s storage or uninstall the app. Deleting your account through the app wipes tokens, read caches, and the queue. If we delete your account after an email request, the device clears its read caches the next time the app signs out or its session is revoked; because the offline queue is intentionally retained across sign-out, unsynced entries may remain on that device &mdash; uninstall the app or clear its storage to remove them.</p>
 
         <h2>5. Storage, Encryption &amp; Security</h2>
         <p>Data is encrypted in transit using HTTPS/TLS. Passwords are salted and hashed with Argon2id; we never store cleartext passwords. Refresh tokens are stored only as SHA-256 hashes; cleartext refresh tokens are never persisted on the server. IP addresses are used only for rate limiting.</p>
@@ -85,8 +86,8 @@ export function registerRoutes(router: Router) {
         <h2>7. Data Retention, Portability &amp; Deletion</h2>
         <p>We retain your records while your account is active. Session records have a fixed expiry; expired sessions are pruned. When you delete your account, we delete your profile and financial records from the live production database and revoke all sessions.</p>
         <ul>
-          <li><strong>Export:</strong> download a full account snapshot in JSON, or export your transaction history in CSV, via <em>Settings &rarr; Export &amp; Backup</em>. JSON contains your account snapshot; CSV contains transactions only and does not include budgets, goals, bills, or account settings.</li>
-          <li><strong>Deletion:</strong> irreversibly delete your account and associated ledger records directly in the app via <em>Settings &rarr; Delete Account and Data</em>, or online via <a href="https://api.kasyaba.site/account-deletion">https://api.kasyaba.site/account-deletion</a>.</li>
+          <li><strong>Export:</strong> download a full account snapshot in JSON, or export your transaction history in CSV, via <em>Profile &rarr; Backup and export</em>. JSON contains your account snapshot; CSV contains transactions only and does not include budgets, goals, bills, or account settings.</li>
+          <li><strong>Deletion:</strong> irreversibly delete your account and associated ledger records directly in the app via <em>Profile &rarr; Delete account and data</em>, or by email request as described at <a href="https://api.kasyaba.site/account-deletion">https://api.kasyaba.site/account-deletion</a>.</li>
         </ul>
         <p>We do not keep a separate archive of your ledger after deletion. Infrastructure backups, where configured, are automatically overwritten within 30 days and are never used to restore deleted accounts.</p>
 
@@ -100,6 +101,7 @@ export function registerRoutes(router: Router) {
         <p>KASYABA is developed and operated by <strong>Jelo Abihay</strong>. For inquiries regarding data privacy, or to exercise your rights under RA 10173, contact our support team at: <a href="mailto:${escapeHtml(env.SUPPORT_EMAIL)}">${escapeHtml(env.SUPPORT_EMAIL)}</a></p>
 
         <h2>11. Policy Version &amp; Changelog</h2>
+        <p><strong>Version 2.2 &mdash; November 28, 2026:</strong> described spending patterns and recovery suggestions, what KasyaBa? sends to the server, and the additional items kept on the device; noted that your income type is now saved to your account; corrected the in-app menu names and how deletion by email works.</p>
         <p><strong>Version 2.1 &mdash; November 6, 2026:</strong> added the developer identity, a not-a-bank / not-a-lender scope statement, a concrete 30-day infrastructure-backup bound, absolute legal-page URLs, and clarified that the offline queue is account-tagged and never shown to a different account.</p>
         <p><strong>Version 2.0 &mdash; November 6, 2026:</strong> rewritten for the online-first architecture. Clarified which calculations run on the server and which run on-device; disclosed the plaintext device cache and offline queue; corrected the export scope, encryption wording, retention statement, and breach-notification commitment.</p>
         `,
@@ -113,7 +115,7 @@ export function registerRoutes(router: Router) {
         'Terms of Service',
         `
         <h1>KASYABA Terms of Service</h1>
-        <p class="updated">Last updated: November 6, 2026</p>
+        <p class="updated">Last updated: November 28, 2026</p>
         <p>By creating an account or using KASYABA, you agree to these Terms of Service. Please review them before continuing.</p>
 
         <h2>1. Purpose &amp; Scope</h2>
@@ -128,8 +130,8 @@ export function registerRoutes(router: Router) {
         <h2>4. Online-First Architecture &amp; Privacy</h2>
         <p>KASYABA is <strong>online-first, with on-device math for instant feedback</strong>. Day-to-day math runs on-device; server-side planning, health, and forecast calculations are online-only. Specifically:</p>
         <ul>
-          <li><strong>On-device:</strong> daily safe-to-spend (including excluded wallets), payday countdown, PH statutory deductions, the interactive affordability simulator math (cash versus installment, interest and amortization, cash preserved, and work-hours equivalent), allocation proportions, and goal progress.</li>
-          <li><strong>Server-side (requires a connection):</strong> the 30-day planning horizon and pressure levels, financial health score and grade, month-to-date and predicted month-end figures, daily snapshots, bill generation and overdue updates, and the final affordability verdict, cash-after-bills figure, and earliest safe buy date.</li>
+          <li><strong>On-device:</strong> daily safe-to-spend (including excluded wallets), payday countdown, PH statutory deductions, the KasyaBa? purchase check (verdict, cash versus installment, interest, and safe money left), allocation proportions, and goal progress.</li>
+          <li><strong>Server-side (requires a connection):</strong> the 30-day planning horizon and pressure levels, financial health score and grade, month-to-date and predicted month-end figures, daily snapshots, bill generation and overdue updates, and, for app versions up to 0.2.0 (build 5), the affordability verdict, cash-after-bills figure, and earliest safe buy date.</li>
         </ul>
         <p>Your ledger is stored on our server as the source of truth. The device keeps encrypted authentication tokens and app preferences, a plaintext snapshot cache (dashboard, wallets, recent transactions, bills, goals, budgets, alerts, and categories), and a plaintext offline queue for expense, income, transfer, and goal-deposit entries. Queued entries replay when connectivity returns; each is retried up to five times, and failed entries are surfaced in the app. Signing out clears read caches but keeps the offline queue; deleting your account wipes tokens, caches, and the queue.</p>
         <p>We do not sell your data, use third-party behavioral trackers, or feed your numbers into third-party AI models.</p>
@@ -138,10 +140,10 @@ export function registerRoutes(router: Router) {
         <p>You are responsible for maintaining the confidentiality of your login credentials. If you detect unauthorized activity on your account, please change your password immediately and notify support.</p>
 
         <h2>6. Availability &amp; Offline Use</h2>
-        <p>Online-only features &mdash; including the 30-day planning horizon, health score, month-to-date and predicted month-end figures, bill generation, and the final affordability verdict &mdash; require an internet connection. When you are offline, the app can show the last cached snapshot and queue certain entries for replay. Cached data may be stale, and queued entries may be delayed or fail after repeated attempts. Do not rely on KASYABA as the sole record of a payment, bill, or transfer.</p>
+        <p>Online-only features &mdash; including the 30-day planning horizon, health score, month-to-date and predicted month-end figures, bill generation, and, for app versions up to 0.2.0 (build 5), the affordability verdict &mdash; require an internet connection. When you are offline, the app can show the last cached snapshot and queue certain entries for replay. Cached data may be stale, and queued entries may be delayed or fail after repeated attempts. Do not rely on KASYABA as the sole record of a payment, bill, or transfer.</p>
 
         <h2>7. Termination &amp; Deletion</h2>
-        <p>You may terminate your account at any time. When you trigger account deletion via <em>Settings &rarr; Delete Account and Data</em> or via our online <a href="https://api.kasyaba.site/account-deletion">Account Deletion Portal</a>, your profile and financial records are deleted from the live production database and all sessions are revoked. The app also wipes tokens, caches, and the offline queue on that device. Any queued entries that have not yet synced are discarded. We do not keep a separate archive of your ledger after deletion; infrastructure backups, where configured, are automatically overwritten within 30 days and are never used to restore deleted accounts.</p>
+        <p>You may terminate your account at any time. When you delete your account via <em>Profile &rarr; Delete account and data</em>, or we process an email request made as described on our <a href="https://api.kasyaba.site/account-deletion">Account Deletion page</a>, your profile and financial records are deleted from the live production database and all sessions are revoked. The app also wipes tokens, caches, and the offline queue on that device. Any queued entries that have not yet synced are discarded. We do not keep a separate archive of your ledger after deletion; infrastructure backups, where configured, are automatically overwritten within 30 days and are never used to restore deleted accounts.</p>
 
         <h2>8. Contact Support</h2>
         <p>For questions or assistance regarding these terms, please contact: <a href="mailto:${escapeHtml(env.SUPPORT_EMAIL)}">${escapeHtml(env.SUPPORT_EMAIL)}</a></p>
@@ -156,14 +158,14 @@ export function registerRoutes(router: Router) {
         'Delete Your KASYABA Account',
         `
         <h1>Delete Your KASYABA Account</h1>
-        <p class="updated">Last updated: November 6, 2026</p>
+        <p class="updated">Last updated: November 28, 2026</p>
         <p>You can permanently delete your KASYABA account and all associated records at any time. Your account and financial records are stored on our server, so deletion removes them from the live production database. Deletion is irreversible.</p>
 
         <h2>Option 1 &mdash; In the App (Instant)</h2>
         <ol>
           <li>Open KASYABA on your device and sign in.</li>
-          <li>Go to <strong>Settings &rarr; Delete Account and Data</strong>.</li>
-          <li>Review the notice and tap <strong>Delete Permanently</strong>.</li>
+          <li>Go to <strong>Profile &rarr; Delete account and data</strong>.</li>
+          <li>Review the notice, confirm with your password if asked, and tap <strong>Delete account and data</strong>.</li>
         </ol>
 
         <h2>Option 2 &mdash; Online Request</h2>
@@ -172,7 +174,7 @@ export function registerRoutes(router: Router) {
         from the email address registered with your KASYABA account with the subject line <em>&ldquo;Account Deletion Request&rdquo;</em>. We will verify identity and process the deletion within 30 days.</p>
 
         <h2>Before You Delete</h2>
-        <p>If you want a copy of your data, export it first via <em>Settings &rarr; Export &amp; Backup</em>. JSON gives you a full account snapshot; CSV gives you transaction history only. Sync any pending offline entries before deleting, because deletion discards the offline queue on your device.</p>
+        <p>If you want a copy of your data, export it first via <em>Profile &rarr; Backup and export</em>. JSON gives you a full account snapshot; CSV gives you transaction history only. Sync any pending offline entries before deleting, because deletion discards the offline queue on your device.</p>
 
         <h2>What Gets Permanently Deleted</h2>
         <ul>
@@ -180,7 +182,7 @@ export function registerRoutes(router: Router) {
           <li><strong>Server ledger:</strong> accounts and wallets, posted and planned transactions, transfers, income entries, expenses, categories, budgets, savings goals and contributions, and bills (including templates and generated instances).</li>
           <li><strong>Server analytics:</strong> financial snapshots (including health score and grade records) and alerts. Planning views are derived from your ledger and are removed with it; they are not kept as a separate record.</li>
           <li><strong>Sessions:</strong> all authentication sessions and refresh-token hashes are invalidated and removed.</li>
-          <li><strong>Device data:</strong> authentication tokens, read caches, and the offline queue. In-app deletion wipes these immediately. If you delete through the web portal, the app clears read caches when its session is next revoked; unsynced queue entries are retained across sign-out by design, so uninstall the app or clear its storage to remove them.</li>
+          <li><strong>Device data:</strong> authentication tokens, read caches, and the offline queue. In-app deletion wipes these immediately. If we delete your account after an email request, the app clears read caches when its session is next revoked; unsynced queue entries are retained across sign-out by design, so uninstall the app or clear its storage to remove them.</li>
         </ul>
 
         <h2>Retention After Deletion</h2>

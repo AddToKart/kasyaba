@@ -14,11 +14,13 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/preference_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/calendar_day.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
-import '../../dashboard/widgets/kasyaba_affordability_sheet.dart';
+import '../widgets/forecast_insights_section.dart';
+import '../../kasyaba/screens/kasya_check_screen.dart';
 import '../../dashboard/widgets/kasyaba_safe_spend_breakdown_sheet.dart';
 
 /// ─────────────────────────────────────────────────────────────
@@ -92,6 +94,9 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                     bills: bills,
                     goals: goals,
                     profile: userProfile,
+                    planned:
+                        ref.watch(plannedTransactionsProvider).valueOrNull ?? const [],
+                    excludedAccountIds: excludedAccountIds,
                   );
                   showSafeSpendBreakdownSheet(context, calc);
                 },
@@ -126,6 +131,9 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                     bills: bills,
                     goals: goals,
                     profile: userProfile,
+                    planned:
+                        ref.watch(plannedTransactionsProvider).valueOrNull ?? const [],
+                    excludedAccountIds: excludedAccountIds,
                   );
 
                   return Column(
@@ -151,7 +159,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                             totalBalance: adjustedBalance,
                             onTestPurchaseTap: () {
                               AppHaptics.selectionClick();
-                              showKasyaBaAffordabilitySheet(context);
+                              openKasyaCheck(context);
                             },
                           ),
                         ),
@@ -191,6 +199,8 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                           );
                         },
                       ),
+                      const SizedBox(height: 16),
+                      const ForecastInsightsSection(),
                     ],
                   );
                 },
@@ -220,7 +230,7 @@ class _ForecastingHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Affordability Forecasting',
+                'KasyaBa?',
                 style: GoogleFonts.bricolageGrotesque(
                   color: context.kColors.textPrimary,
                   fontSize: 24,
@@ -332,7 +342,7 @@ class _SafeSpendHeroCard extends StatelessWidget {
 
               // Payday horizon
               Text(
-                'For the next ${safeSpendCalc.daysUntilPayday} days, until $paydayDateStr payday',
+                'For the next ${daysPhrase(safeSpendCalc.daysUntilPayday)}, until $paydayDateStr payday',
                 style: GoogleFonts.dmSans(
                   color: context.kColors.textSecondary,
                   fontSize: 15,

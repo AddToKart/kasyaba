@@ -74,8 +74,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1000));
 
-    // No onboarding step copy (single-step registration)
-    expect(find.text('STEP 1 OF 2'), findsNothing);
+    // Onboarding is step two.
+    expect(find.text('STEP 1 OF 2'), findsOneWidget);
 
     // Screen Title and Subtitle
     expect(find.text('Create your account.'), findsOneWidget);
@@ -103,7 +103,9 @@ void main() {
     await tester.pump();
 
     // Password strength and match indicators are wired to the form
-    expect(find.text('Strong password'), findsOneWidget);
+    expect(find.text('8+ characters'), findsOneWidget);
+    expect(find.text('A number'), findsOneWidget);
+    expect(find.text('Strong'), findsOneWidget);
     expect(find.text('Passwords match'), findsOneWidget);
 
     // Terms & Conditions checkbox rendered
@@ -133,6 +135,46 @@ void main() {
     );
   });
 
+  test('password strength follows the two requirements', () {
+    expect(passwordStrengthLevel(''), 0);
+    expect(passwordStrengthLevel('abc1'), 1);
+    expect(passwordStrengthLevel('abcdefgh'), 2);
+    // Figma's filled example: ten characters with a number reads "Good".
+    expect(passwordStrengthLevel('abcdefgh12'), 3);
+    expect(passwordStrengthLevel('Password123!'), 4);
+  });
+
+  testWidgets('sign-up needs a number and ticks each requirement', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: RegisterScreen())),
+    );
+    await tester.pump(const Duration(milliseconds: 1000));
+    final fields = find.byType(TextField);
+
+    await tester.enterText(fields.at(2), 'abcdefgh');
+    await tester.pump();
+    expect(find.text('Fair'), findsOneWidget);
+    // Only the length is ticked so far.
+    expect(find.byIcon(Icons.circle_outlined), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Continue'));
+    await tester.tap(find.text('Continue'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Add at least one number'), findsOneWidget);
+
+    await tester.enterText(fields.at(2), 'abcdefgh12');
+    await tester.pump();
+    expect(find.text('Good'), findsOneWidget);
+    expect(find.byIcon(Icons.circle_outlined), findsNothing);
+    expect(find.text('Add at least one number'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('ForgotPasswordScreen renders exact Figma elements, back button, inline field, and action button',
       (tester) async {
     await tester.pumpWidget(
@@ -159,7 +201,7 @@ void main() {
     expect(find.text('Sign in'), findsOneWidget);
 
     // Primary Action Button
-    expect(find.text('Send reset link'), findsOneWidget);
+    expect(find.text('Send code'), findsOneWidget);
   });
 
   testWidgets('OtpVerificationScreen renders verification code title, cells, expiry, and action button',

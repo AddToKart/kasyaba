@@ -36,3 +36,15 @@ export const createTransferSchema = z.object({
 });
 
 export type CreateTransferInput = z.infer<typeof createTransferSchema>;
+
+/** Confirming, rescheduling or cancelling a planned transfer. */
+export const updateTransferSchema = z
+  .object({
+    status: z.enum(['planned', 'posted', 'cancelled']).optional(),
+    transferredAt: z.string().refine(isValidTransactionDate, 'Invalid transfer date').optional(),
+  })
+  .refine((value) => value.status !== undefined || value.transferredAt !== undefined, {
+    message: 'Provide a status or a date',
+  });
+
+export type UpdateTransferInput = z.infer<typeof updateTransferSchema>;

@@ -8,8 +8,8 @@ class QuickStatsRow extends StatelessWidget {
   final double savings;
   final double budgetPercent;
 
-  /// Null means the runway cannot be derived (e.g. no spending history yet).
-  final int? runwayDays;
+  /// The user's safety buffer; zero means none is set.
+  final double safetyBuffer;
   final VoidCallback onSavedTap;
   final VoidCallback onBudgetTap;
   final VoidCallback onBufferTap;
@@ -18,7 +18,7 @@ class QuickStatsRow extends StatelessWidget {
     super.key,
     required this.savings,
     required this.budgetPercent,
-    required this.runwayDays,
+    required this.safetyBuffer,
     required this.onSavedTap,
     required this.onBudgetTap,
     required this.onBufferTap,
@@ -29,11 +29,12 @@ class QuickStatsRow extends StatelessWidget {
     final colors = context.kColors;
     final formattedSaved = CurrencyFormatter.formatCompact(savings);
     final formattedBudget = '${budgetPercent.toStringAsFixed(0)}%';
-    final days = runwayDays;
-    final formattedBuffer = days == null
-        ? '—'
-        : (days >= 90 ? '90+ days' : '$days days');
-    final bufferColor = days == null ? colors.textSecondary : colors.success;
+    final formattedBuffer = safetyBuffer > 0
+        ? CurrencyFormatter.formatCompact(safetyBuffer)
+        : 'Not set';
+    final bufferColor = safetyBuffer > 0
+        ? colors.textPrimary
+        : colors.textSecondary;
 
     final budgetColor = budgetPercent >= 100
         ? colors.danger

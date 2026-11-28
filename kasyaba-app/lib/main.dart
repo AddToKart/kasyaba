@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +31,9 @@ Future<void> main() async {
   }
 
   runApp(const ProviderScope(child: KasyabaApp()));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(NotificationService.instance.requestPermission());
+  });
 }
 
 class _ConfigurationErrorApp extends StatelessWidget {

@@ -39,7 +39,12 @@ class DailySafeSpendCalculation {
   final String paydaySchedule;
   final String paydayFrequency;
 
+  /// Planned expenses dated before payday, including unconfirmed ones. Planned
+  /// income is not counted until it actually arrives.
+  final double plannedExpensesDue;
+
   const DailySafeSpendCalculation({
+    this.plannedExpensesDue = 0,
     required this.totalLiquidBalance,
     required this.unpaidBillsDue,
     required this.unpaidBillsCount,
@@ -69,11 +74,33 @@ DateTime computeNextPayday(
   final today = DateTime(now.year, now.month, now.day);
   final normalizedFrequency = (frequency ?? '').trim().toLowerCase();
 
-  if (normalizedFrequency == 'weekly') {
-    return today.add(const Duration(days: 7));
+  // `from 2026-11-17` is a known payday saved by onboarding.
+  final anchorMatch = RegExp(
+    r'^from (\d{4}-\d{2}-\d{2})$',
+  ).firstMatch((schedule ?? '').trim());
+  final anchor = anchorMatch == null
+      ? null
+      : DateTime.tryParse(anchorMatch.group(1)!);
+
+  final int? periodDays = switch (normalizedFrequency) {
+    'weekly' => 7,
+    'bi-weekly' || 'biweekly' => 14,
+    _ => null,
+  };
+  if (periodDays != null) {
+    if (anchor == null) return today.add(Duration(days: periodDays));
+    // UTC keeps the day count exact across daylight-saving changes.
+    final elapsed = DateTime.utc(today.year, today.month, today.day)
+        .difference(DateTime.utc(anchor.year, anchor.month, anchor.day))
+        .inDays;
+    final untilNext = elapsed < 0
+        ? -elapsed
+        : periodDays - (elapsed % periodDays);
+    return DateTime(today.year, today.month, today.day + untilNext);
   }
-  if (normalizedFrequency == 'bi-weekly' || normalizedFrequency == 'biweekly') {
-    return today.add(const Duration(days: 14));
+  // A dated schedule left over after switching to monthly keeps its day.
+  if (anchor != null) {
+    return _nextOccurrenceForDays(today, <int>[anchor.day]);
   }
 
   final sched = (schedule ?? '15th & 30th').trim();
@@ -169,7 +196,13 @@ double goalMonthlyNeed(SavingsGoal goal) {
       ? DateTime.tryParse(goal.targetDate!)
       : null;
   if (targetDate != null && targetDate.isAfter(now)) {
-    final daysUntilTarget = math.max(1, targetDate.difference(now).inDays);
+    // Whole calendar days, the same count the server uses.
+    final daysUntilTarget = math.max(
+      1,
+      DateTime.utc(targetDate.year, targetDate.month, targetDate.day)
+          .difference(DateTime.utc(now.year, now.month, now.day))
+          .inDays,
+    );
     return remaining / daysUntilTarget * 30;
   }
 
@@ -208,6 +241,8 @@ DailySafeSpendCalculation calculateDailySafeSpend({
   required List<SavingsGoal> goals,
   UserProfile? profile,
   DateTime? now,
+  List<TransactionEntry> planned = const [],
+  Set<String> excludedAccountIds = const {},
 }) {
   final current = now ?? DateTime.now();
   final today = DateTime(current.year, current.month, current.day);
@@ -279,11 +314,28 @@ DailySafeSpendCalculation calculateDailySafeSpend({
     }
   }
 
+  final plannedExpensesDue = planned
+      .where(
+        (entry) =>
+            entry.isExpense &&
+            entry.status == 'planned' &&
+            // On payday itself it is paid from the new paycheck.
+            entry.date.isBefore(
+              DateTime(nextPayday.year, nextPayday.month, nextPayday.day),
+            ) &&
+            !excludedAccountIds.contains(entry.accountId),
+      )
+      .fold(0.0, (sum, entry) => sum + entry.amount);
+
   final numerator =
-      totalLiquidBalance - unpaidBillsDue - scheduledGoalContributions;
+      totalLiquidBalance -
+      unpaidBillsDue -
+      scheduledGoalContributions -
+      plannedExpensesDue;
   final dailySafeSpend = math.max(0.0, numerator / daysUntilPayday);
 
   return DailySafeSpendCalculation(
+    plannedExpensesDue: plannedExpensesDue,
     totalLiquidBalance: totalLiquidBalance,
     unpaidBillsDue: unpaidBillsDue,
     unpaidBillsCount: unpaidBills.length,
@@ -296,6 +348,48 @@ DailySafeSpendCalculation calculateDailySafeSpend({
     dailySafeSpend: dailySafeSpend,
     paydaySchedule: sched,
     paydayFrequency: freq,
+  );
+}
+
+/// Today's limit and how much of it is left.
+class TodayAllowance {
+  final double limit;
+  final double spent;
+
+  const TodayAllowance({required this.limit, required this.spent});
+
+  double get left => limit - spent;
+}
+
+/// The balance already includes what was spent today, so the limit for today is
+/// worked out as if that spending had not happened yet; it is then taken off
+/// once. Bill payments and expenses planned ahead are left out because their
+/// money had already been set aside.
+TodayAllowance calculateTodayAllowance(
+  DailySafeSpendCalculation calc,
+  List<TransactionEntry> transactions, {
+  Set<String> excludedAccountIds = const {},
+  DateTime? now,
+}) {
+  final current = now ?? DateTime.now();
+  final spent = transactions
+      .where(
+        (t) =>
+            t.isExpense &&
+            !t.isBill &&
+            !t.plannedAhead &&
+            t.status != 'planned' &&
+            t.status != 'cancelled' &&
+            t.status != 'sync_failed' &&
+            !excludedAccountIds.contains(t.accountId) &&
+            t.date.year == current.year &&
+            t.date.month == current.month &&
+            t.date.day == current.day,
+      )
+      .fold(0.0, (sum, t) => sum + t.amount);
+  return TodayAllowance(
+    limit: math.max(0.0, (calc.numerator + spent) / calc.daysUntilPayday),
+    spent: spent,
   );
 }
 

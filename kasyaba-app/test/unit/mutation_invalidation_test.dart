@@ -14,7 +14,8 @@ typedef _MutationRunner = Future<void> Function(TransactionMutator mutator);
 
 const Map<String, int> _fullHubEndpoints = <String, int>{
   'GET /dashboard': 1,
-  'GET /transactions': 1,
+  // The activity list, plus the planned entries.
+  'GET /transactions': 2,
   'GET /alerts': 1,
   'GET /accounts': 1,
   'GET /accounts/acct-1/balance': 1,
@@ -502,7 +503,8 @@ void main() {
           alerts,
         ],
         [userProfile, categories, goalOne, goalTwo],
-        endpoints: _fullHubEndpoints,
+        // A bill does not change planned entries: only the list reloads.
+        endpoints: <String, int>{..._fullHubEndpoints, 'GET /transactions': 1},
       );
     });
 
@@ -527,7 +529,8 @@ void main() {
           alerts,
         ],
         [userProfile, categories, goalOne, goalTwo],
-        endpoints: _fullHubEndpoints,
+        // A bill does not change planned entries: only the list reloads.
+        endpoints: <String, int>{..._fullHubEndpoints, 'GET /transactions': 1},
       );
     });
 

@@ -52,6 +52,7 @@ class _KasyabaAppState extends ConsumerState<KasyabaApp>
     ref.watch(alertNotificationSyncProvider);
     ref.watch(goalMilestoneSyncProvider);
     ref.watch(weeklySummarySyncProvider);
+    ref.watch(habitReminderSyncProvider);
     ref.watch(accountBootstrapProvider);
     ref.watch(sessionDataResetProvider);
 

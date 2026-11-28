@@ -2,6 +2,7 @@ import { prisma } from '../../config/database';
 import { NotFoundError, ValidationError } from '../../lib/errors';
 import { toDecimal } from '../../lib/decimal';
 import type { CreateAccountInput, UpdateAccountInput } from './validation';
+import { ledgerNow } from '../../lib/ledger-time';
 
 /**
  * Multi-currency accounts are not supported yet: balances and forecasts sum
@@ -72,7 +73,7 @@ export async function archiveAccount(userId: string, accountId: string) {
 
 export async function getAccountBalance(userId: string, accountId: string) {
   const account = await getAccount(userId, accountId);
-  const now = new Date();
+  const now = ledgerNow();
 
   const incomeSum = await prisma.incomeEntry.aggregate({
     where: { accountId, userId, status: 'posted', receivedAt: { lte: now } },

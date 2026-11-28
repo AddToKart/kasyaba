@@ -18,14 +18,24 @@ import '../../../shared/widgets/motion_components.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
+import '../../transactions/widgets/category_picker_sheet.dart';
 
 /// ─────────────────────────────────────────────────────────────
 ///  Create / Edit Goal Screen (Figma Node 42:6654)
 /// ─────────────────────────────────────────────────────────────
+/// Values that pre-fill a new goal, e.g. from a KasyaBa? check.
+class GoalDraft {
+  final String name;
+  final double amount;
+
+  const GoalDraft({required this.name, required this.amount});
+}
+
 class CreateGoalScreen extends ConsumerStatefulWidget {
   final SavingsGoal? existingGoal;
+  final GoalDraft? draft;
 
-  const CreateGoalScreen({super.key, this.existingGoal});
+  const CreateGoalScreen({super.key, this.existingGoal, this.draft});
 
   @override
   ConsumerState<CreateGoalScreen> createState() => _CreateGoalScreenState();
@@ -36,6 +46,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
   late final TextEditingController _amountController;
   late final TextEditingController _alreadySavedController;
   DateTime? _targetDate;
+  String? _category;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -43,13 +54,16 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
   void initState() {
     super.initState();
     final g = widget.existingGoal;
-    _nameController = TextEditingController(text: g?.name ?? '');
+    final draft = widget.draft;
+    _nameController = TextEditingController(text: g?.name ?? draft?.name ?? '');
+    final target = g?.targetAmount ?? draft?.amount;
     _amountController = TextEditingController(
-      text: g != null ? g.targetAmount.toStringAsFixed(0) : '',
+      text: target != null ? target.toStringAsFixed(0) : '',
     );
     _alreadySavedController = TextEditingController(
       text: g != null ? g.currentAmount.toStringAsFixed(0) : '',
     );
+    _category = g?.category;
     if (g?.targetDate != null) {
       _targetDate = DateTime.tryParse(g!.targetDate!);
     }
@@ -102,6 +116,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
   /// For horizons under a month, a "per month" run-rate reads absurd (it can
   /// exceed the goal itself), so the preview switches to an honest per-day pace.
   String get _previewPaceLabel {
+    if (_targetAmount <= 0) return 'Enter a target amount';
     final remainingPreview =
         (_targetAmount - _alreadySaved).clamp(0.0, double.infinity);
     if (remainingPreview <= 0) return 'Goal already funded';
@@ -139,6 +154,66 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
     }
   }
 
+  /// Optional category pills. Tapping the chosen one again clears it.
+  Widget _buildCategoryPicker() {
+    final fetched = ref.watch(categoriesProvider).valueOrNull;
+    final categories = (fetched == null || fetched.isEmpty)
+        ? defaultCategoriesList
+        : fetched;
+    final names = [
+      for (final category in categories.take(8)) category.name,
+    ];
+    // A category chosen from "More" stays visible.
+    final chosen = _category;
+    if (chosen != null && !names.contains(chosen)) names.insert(0, chosen);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'CATEGORY (OPTIONAL)',
+            style: GoogleFonts.dmSans(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1,
+              color: context.kColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 10,
+            children: [
+              for (final name in names)
+                CategoryChoicePill(
+                  label: name,
+                  isSelected: name == _category,
+                  onTap: () => setState(
+                    () => _category = name == _category ? null : name,
+                  ),
+                ),
+              CategoryChoicePill(
+                label: 'More',
+                isSelected: false,
+                onTap: () async {
+                  final picked = await showCategoryPickerSheet(
+                    context,
+                    selectedName: _category,
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _category = picked.name);
+                  }
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _handleSubmit() async {
     if (!ref.read(isOnlineProvider)) {
       setState(
@@ -174,12 +249,15 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
           name: name,
           targetAmount: target,
           targetDate: _targetDate,
+          category: _category,
+          changeCategory: _category != widget.existingGoal!.category,
         );
       } else {
         final created = await repo.addGoal(
           name: name,
           targetAmount: target,
           targetDate: _targetDate,
+          category: _category,
         );
 
         if (created != null && initialSaved > 0) {
@@ -288,7 +366,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                         ),
                         const SizedBox(width: 14),
                         Text(
-                          isEditing ? 'Edit goal' : 'New goal',
+                          isEditing ? 'Edit goal' : 'Add a new goal',
                           style: GoogleFonts.bricolageGrotesque(
                             color: context.kColors.textPrimary,
                             fontSize: 24,
@@ -366,6 +444,8 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                           ),
                         ),
                         const SizedBox(height: 14),
+
+                        _buildCategoryPicker(),
 
                         // ── Target Amount Hero Box (Node 11:1836) ────────────────
                         Container(
@@ -637,7 +717,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                   FadeSlideEntrance.staggered(
                     index: 3,
                     child: PillButton(
-                      label: isEditing ? 'Save changes' : 'Create goal',
+                      label: isEditing ? 'Save changes' : 'Create Goal',
                       onPressed: _isSubmitting || !isOnline
                           ? null
                           : _handleSubmit,

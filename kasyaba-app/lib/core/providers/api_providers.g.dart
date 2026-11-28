@@ -48,6 +48,8 @@ _$TransactionEntryImpl _$$TransactionEntryImplFromJson(
   accountId: json['accountId'] as String?,
   categoryId: json['categoryId'] as String?,
   notes: json['notes'] as String?,
+  isBill: json['isBill'] as bool? ?? false,
+  plannedAhead: json['plannedAhead'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$$TransactionEntryImplToJson(
@@ -64,6 +66,8 @@ Map<String, dynamic> _$$TransactionEntryImplToJson(
   'accountId': instance.accountId,
   'categoryId': instance.categoryId,
   'notes': instance.notes,
+  'isBill': instance.isBill,
+  'plannedAhead': instance.plannedAhead,
 };
 
 _$AlertItemImpl _$$AlertItemImplFromJson(Map<String, dynamic> json) =>

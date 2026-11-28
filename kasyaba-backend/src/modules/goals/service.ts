@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { toDecimalOrZero } from '../../lib/decimal';
 import { NotFoundError } from '../../lib/errors';
+import { ledgerDay } from '../../lib/ledger-time';
 import { calculateDailySurplus } from '../forecasting/surplus';
 import type { CreateGoalInput, UpdateGoalInput, CreateContributionInput } from './validation';
 
@@ -49,7 +50,8 @@ export async function listGoals(userId: string) {
 
       if (goal.targetDate) {
         const targetTime = new Date(goal.targetDate).getTime();
-        daysRemaining = Math.max(1, Math.ceil((targetTime - now.getTime()) / 86400000));
+        // Whole calendar days from today, the same count the app uses.
+        daysRemaining = Math.max(1, Math.round((targetTime - ledgerDay(now).getTime()) / 86400000));
         monthlySavingsRequired = remaining
           .div(daysRemaining)
           .times(30)
@@ -72,6 +74,7 @@ export async function listGoals(userId: string) {
       targetAmount: targetAmount.toNumber(),
       currentAmount: currentAmount.toNumber(),
       targetDate: goal.targetDate ? goal.targetDate.toISOString().split('T')[0] : null,
+      category: goal.category,
       status: goal.status,
       createdAt: goal.createdAt.toISOString(),
       updatedAt: goal.updatedAt.toISOString(),
@@ -106,6 +109,7 @@ export async function createGoal(userId: string, input: CreateGoalInput) {
       name: input.name,
       targetAmount: input.targetAmount,
       targetDate: input.targetDate ? new Date(input.targetDate) : null,
+      category: input.category ?? null,
     },
   });
 }
@@ -150,7 +154,8 @@ export async function addContribution(userId: string, goalId: string, input: Cre
         userId,
         accountId: input.accountId || null,
         amount: input.amount,
-        contributedAt: input.contributedAt ? new Date(input.contributedAt) : new Date(),
+        // Older app versions send the exact moment; only the day is kept.
+        contributedAt: ledgerDay(input.contributedAt ? new Date(input.contributedAt) : new Date()),
         notes: input.notes,
         clientMutationId: input.clientMutationId ?? null,
       },
@@ -210,9 +215,10 @@ export async function getProgress(userId: string, goalId: string) {
   let monthlySavingsRequired: number | null = null;
 
   if (goal.targetDate) {
+    // The same whole calendar days as the goal list.
     const daysUntilTarget = Math.max(
       1,
-      Math.ceil((new Date(goal.targetDate).getTime() - now.getTime()) / 86400000),
+      Math.round((new Date(goal.targetDate).getTime() - ledgerDay(now).getTime()) / 86400000),
     );
     const projectedSavings = totalContributed.plus(dailySurplus.times(daysUntilTarget));
     canAffordByTargetDate = projectedSavings.gte(targetAmount);

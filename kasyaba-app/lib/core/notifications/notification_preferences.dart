@@ -17,6 +17,8 @@ class NotificationPreferences {
     this.paydayReminder = true,
     this.goalMilestones = true,
     this.weeklySummary = false,
+    this.dailySpendingReminder = true,
+    this.savingsPrompt = true,
     this.reminderTime = const TimeOfDay(hour: 9, minute: 0),
   }) : remindDaysBefore = remindDaysBefore.clamp(0, 30).toInt();
 
@@ -26,6 +28,12 @@ class NotificationPreferences {
   final bool paydayReminder;
   final bool goalMilestones;
   final bool weeklySummary;
+
+  /// "Ano ang ginastos mo today?", every evening.
+  final bool dailySpendingReminder;
+
+  /// "Do you want to save money?", once a week.
+  final bool savingsPrompt;
   final TimeOfDay reminderTime;
 
   NotificationPreferences copyWith({
@@ -35,6 +43,8 @@ class NotificationPreferences {
     bool? paydayReminder,
     bool? goalMilestones,
     bool? weeklySummary,
+    bool? dailySpendingReminder,
+    bool? savingsPrompt,
     TimeOfDay? reminderTime,
   }) {
     return NotificationPreferences(
@@ -44,6 +54,9 @@ class NotificationPreferences {
       paydayReminder: paydayReminder ?? this.paydayReminder,
       goalMilestones: goalMilestones ?? this.goalMilestones,
       weeklySummary: weeklySummary ?? this.weeklySummary,
+      dailySpendingReminder:
+          dailySpendingReminder ?? this.dailySpendingReminder,
+      savingsPrompt: savingsPrompt ?? this.savingsPrompt,
       reminderTime: reminderTime ?? this.reminderTime,
     );
   }
@@ -71,6 +84,8 @@ class NotificationPreferencesNotifier
   static const goalMilestonesKey = 'notif_goal_milestones';
   static const weeklySummaryKey = 'notif_weekly_summary';
   static const reminderTimeKey = 'notif_reminder_time';
+  static const dailySpendingKey = 'notif_daily_spending';
+  static const savingsPromptKey = 'notif_savings_prompt';
 
   final SecureStorageService _storage;
   final Set<String> _locallyModified = <String>{};
@@ -85,10 +100,18 @@ class NotificationPreferencesNotifier
         _storage.readRaw(goalMilestonesKey),
         _storage.readRaw(weeklySummaryKey),
         _storage.readRaw(reminderTimeKey),
+        _storage.readRaw(dailySpendingKey),
+        _storage.readRaw(savingsPromptKey),
       ]);
 
       final current = state;
       state = current.copyWith(
+        dailySpendingReminder: _locallyModified.contains(dailySpendingKey)
+            ? current.dailySpendingReminder
+            : _parseBool(values[7], current.dailySpendingReminder),
+        savingsPrompt: _locallyModified.contains(savingsPromptKey)
+            ? current.savingsPrompt
+            : _parseBool(values[8], current.savingsPrompt),
         billReminders: _locallyModified.contains(billRemindersKey)
             ? current.billReminders
             : _parseBool(values[0], current.billReminders),
@@ -151,6 +174,18 @@ class NotificationPreferencesNotifier
     _locallyModified.add(weeklySummaryKey);
     state = state.copyWith(weeklySummary: value);
     _persist(weeklySummaryKey, value ? 'true' : 'false');
+  }
+
+  void setDailySpendingReminder(bool value) {
+    _locallyModified.add(dailySpendingKey);
+    state = state.copyWith(dailySpendingReminder: value);
+    _persist(dailySpendingKey, value ? 'true' : 'false');
+  }
+
+  void setSavingsPrompt(bool value) {
+    _locallyModified.add(savingsPromptKey);
+    state = state.copyWith(savingsPrompt: value);
+    _persist(savingsPromptKey, value ? 'true' : 'false');
   }
 
   void setReminderTime(TimeOfDay value) {

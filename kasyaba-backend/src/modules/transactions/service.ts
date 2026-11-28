@@ -3,7 +3,8 @@ import { prisma } from '../../config/database';
 import { parseDateOnlyEnd, parseDateOnlyStart, parseTransactionDate } from '../../lib/transaction-dates';
 import { inferTransactionStatus } from '../../lib/transaction-status';
 import { ConflictError, NotFoundError } from '../../lib/errors';
-import type { CreateTransferInput, TransactionQuery } from './validation';
+import { ledgerNow } from '../../lib/ledger-time';
+import type { CreateTransferInput, TransactionQuery, UpdateTransferInput } from './validation';
 
 export interface UnifiedTransaction {
   id: string;
@@ -16,6 +17,13 @@ export interface UnifiedTransaction {
   status: 'planned' | 'posted' | 'cancelled';
   categoryName: string;
   notes: string | null;
+  isBill: boolean;
+  createdAt: Date;
+}
+
+/** Keeps `%` and `_` typed by the user from acting as wildcards. */
+export function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
 }
 
 function buildConditions(
@@ -46,17 +54,24 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
     expenseConditions.push(Prisma.sql`e."categoryId" = ${query.categoryId}`);
   }
   if (query.search) {
-    expenseConditions.push(Prisma.sql`e."description" ILIKE ${`%${query.search}%`}`);
+    const like = `%${escapeLike(query.search)}%`;
+    expenseConditions.push(
+      Prisma.sql`(e."description" ILIKE ${like} OR e."notes" ILIKE ${like} OR c."name" ILIKE ${like})`,
+    );
   }
 
   const incomeConditions = buildConditions('i', 'receivedAt', query, userId);
   if (query.search) {
-    incomeConditions.push(Prisma.sql`i."source" ILIKE ${`%${query.search}%`}`);
+    const like = `%${escapeLike(query.search)}%`;
+    incomeConditions.push(Prisma.sql`(i."source" ILIKE ${like} OR i."notes" ILIKE ${like})`);
   }
 
   const transferConditions = buildConditions('t', 'transferredAt', query, userId);
   if (query.search) {
-    transferConditions.push(Prisma.sql`t."notes" ILIKE ${`%${query.search}%`}`);
+    const like = `%${escapeLike(query.search)}%`;
+    transferConditions.push(
+      Prisma.sql`(t."notes" ILIKE ${like} OR to_account."name" ILIKE ${like})`,
+    );
   }
 
   return Prisma.sql`
@@ -70,7 +85,12 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
       'expense'::text AS "type",
       e."status"::text AS "status",
       c."name" AS "categoryName",
-      e."notes"
+      e."notes",
+      EXISTS (
+        SELECT 1 FROM "bill_instances" b
+        WHERE b."userId" = e."userId" AND b."expenseEntryId" = e."id"
+      ) AS "isBill",
+      e."createdAt"
     FROM "expense_entries" e
     JOIN "expense_categories" c ON c."id" = e."categoryId"
     WHERE ${Prisma.join(expenseConditions, ' AND ')}
@@ -87,7 +107,9 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
       'income'::text AS "type",
       i."status"::text AS "status",
       'Income'::text AS "categoryName",
-      i."notes"
+      i."notes",
+      FALSE AS "isBill",
+      i."createdAt"
     FROM "income_entries" i
     WHERE ${Prisma.join(incomeConditions, ' AND ')}
 
@@ -103,7 +125,9 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
       'transfer'::text AS "type",
       t."status"::text AS "status",
       'Transfer'::text AS "categoryName",
-      t."notes"
+      t."notes",
+      FALSE AS "isBill",
+      t."createdAt"
     FROM "account_transfers" t
     JOIN "financial_accounts" to_account ON to_account."id" = t."toAccountId"
     WHERE ${Prisma.join(transferConditions, ' AND ')}
@@ -192,6 +216,23 @@ export async function createTransfer(userId: string, input: CreateTransferInput)
   }
 }
 
+export async function updateTransfer(userId: string, id: string, input: UpdateTransferInput) {
+  const transfer = await prisma.accountTransfer.findFirst({
+    where: { id, userId },
+    select: { id: true },
+  });
+  if (!transfer) throw new NotFoundError('Transfer not found');
+
+  const transferredAt = input.transferredAt ? parseTransactionDate(input.transferredAt) : undefined;
+  return prisma.accountTransfer.update({
+    where: { id },
+    data: {
+      transferredAt,
+      status: transferredAt ? inferTransactionStatus(transferredAt, input.status) : input.status,
+    },
+  });
+}
+
 export async function deleteTransfer(userId: string, id: string) {
   const transfer = await prisma.accountTransfer.findFirst({
     where: { id, userId },
@@ -199,4 +240,52 @@ export async function deleteTransfer(userId: string, id: string) {
   });
   if (!transfer) throw new NotFoundError('Transfer not found');
   await prisma.accountTransfer.delete({ where: { id } });
+}
+
+/**
+ * The account balance right after one posted transaction, counted in the same
+ * way as the current balance. Entries on the same moment are ordered by when
+ * they were recorded. For a transfer this is the sending account. Returns a
+ * null balance for planned, cancelled or future-dated entries.
+ */
+export async function getBalanceAfter(userId: string, id: string) {
+  const rows = await prisma.$queryRaw<Array<{ accountId: string; balance: string | null }>>(Prisma.sql`
+    WITH movements AS (
+      SELECT "id", "accountId", -"amount" AS "delta", "spentAt" AS "at", "createdAt",
+             "status"::text AS "status", TRUE AS "isTarget"
+        FROM "expense_entries" WHERE "userId" = ${userId}
+      UNION ALL
+      SELECT "id", "accountId", "amount", "receivedAt", "createdAt", "status"::text, TRUE
+        FROM "income_entries" WHERE "userId" = ${userId}
+      UNION ALL
+      SELECT "id", "fromAccountId", -"amount", "transferredAt", "createdAt", "status"::text, TRUE
+        FROM "account_transfers" WHERE "userId" = ${userId}
+      UNION ALL
+      SELECT "id", "toAccountId", "amount", "transferredAt", "createdAt", "status"::text, FALSE
+        FROM "account_transfers" WHERE "userId" = ${userId}
+      UNION ALL
+      SELECT "id", "accountId", -"amount", "contributedAt", "createdAt", 'posted', FALSE
+        FROM "savings_contributions" WHERE "userId" = ${userId} AND "accountId" IS NOT NULL
+    ),
+    target AS (
+      SELECT * FROM movements WHERE "id" = ${id} AND "isTarget"
+    )
+    SELECT
+      target."accountId",
+      CASE WHEN target."status" = 'posted' AND target."at" <= ${ledgerNow()} THEN (
+        a."openingBalance" + COALESCE((
+          SELECT SUM(m."delta") FROM movements m
+          WHERE m."accountId" = target."accountId"
+            AND m."status" = 'posted'
+            AND (m."at", m."createdAt", m."id") <= (target."at", target."createdAt", target."id")
+        ), 0)
+      )::numeric(14, 2)::text END AS "balance"
+    FROM target
+    JOIN "financial_accounts" a ON a."id" = target."accountId" AND a."userId" = ${userId}
+    LIMIT 1
+  `);
+
+  const row = rows[0];
+  if (!row) throw new NotFoundError('Transaction not found');
+  return { accountId: row.accountId, balanceAfter: row.balance };
 }

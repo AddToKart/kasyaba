@@ -88,6 +88,7 @@ export const updateProfileSchema = z.object({
   salaryAmount: moneySchema.nullable().optional(),
   paydayFrequency: z.string().trim().min(1).max(50).nullable().optional(),
   paydaySchedule: z.string().trim().min(1).max(100).nullable().optional(),
+  incomeType: z.enum(['salary', 'allowance', 'other']).nullable().optional(),
   minimumBalanceThreshold: moneySchema.optional(),
 });
 

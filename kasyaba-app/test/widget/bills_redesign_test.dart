@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/bills/screens/bills_screen.dart';
+import 'package:kasyaba/features/transactions/widgets/category_picker_sheet.dart';
 
 void main() {
   final now = DateTime.now();
@@ -64,44 +65,36 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify Title & Top Actions
       expect(find.text('Bills'), findsOneWidget);
-      expect(find.text('Show full month'), findsOneWidget);
+      // One chip per filter, and a week strip instead of a month header.
+      for (final filter in ['All', 'Upcoming', 'Paid', 'Overdue']) {
+        expect(find.text(filter), findsWidgets);
+      }
+      expect(find.text('QUICK ADD'), findsNothing);
 
-      // Verify 3-way filter capsule
-      expect(find.text('Upcoming'), findsOneWidget);
-      expect(find.text('Paid'), findsOneWidget);
-      expect(find.text('Overdue'), findsOneWidget);
-
-      // Upcoming bill item should be visible in 'Upcoming' tab
+      // "All" groups every active bill. Cancelled ones appear nowhere.
       expect(find.text('Internet (Fiber)'), findsOneWidget);
-      expect(find.text('QUICK ADD'), findsOneWidget);
-      expect(find.text('Electricity'), findsWidgets);
-
-      // Cancelled instances are inactive and absent from every tab.
       expect(find.text('Cancelled Gym'), findsNothing);
 
-      // Toggle to full month view
-      await tester.tap(find.text('Show full month'));
-      await tester.pumpAndSettle();
-      expect(find.text('Show week'), findsOneWidget);
+      Finder chip(String label) => find.widgetWithText(CategoryChoicePill, label);
 
-      // Switch filter to 'Paid'
-      await tester.tap(find.text('Paid'));
+      await tester.tap(chip('Paid'));
       await tester.pumpAndSettle();
       expect(find.text('Water Utility'), findsOneWidget);
+      expect(find.text('Internet (Fiber)'), findsNothing);
       expect(find.text('Cancelled Gym'), findsNothing);
 
-      // Switch filter to 'Overdue'
-      await tester.tap(find.text('Overdue'));
+      await tester.tap(chip('Overdue'));
       await tester.pumpAndSettle();
-      expect(find.text('Electricity'), findsWidgets);
-      expect(find.text('Cancelled Gym'), findsNothing);
+      // On the 1st of a month this bill is due today, not yet overdue.
+      if (now.day == 1) return;
+      expect(find.text('Electricity'), findsOneWidget);
+      expect(find.text('Water Utility'), findsNothing);
 
       // Action sheet uses the same locally resolved status as the tab.
       await tester.tap(find.text('Electricity').first);
       await tester.pumpAndSettle();
-      expect(find.textContaining('OVERDUE'), findsOneWidget);
+      expect(find.textContaining('· OVERDUE'), findsOneWidget);
       expect(find.text('Mark as Paid'), findsOneWidget);
     },
   );

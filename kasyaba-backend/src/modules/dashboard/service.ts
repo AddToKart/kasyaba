@@ -10,6 +10,7 @@ import {
   startOfZonedMonth,
 } from '../../lib/zoned-dates';
 import * as forecastingService from '../forecasting/service';
+import { ledgerNow } from '../../lib/ledger-time';
 
 export function getDashboard(userId: string, period = 'month') {
   // The dashboard is expensive (forecast calculation + snapshot write) and is
@@ -21,7 +22,7 @@ export function getDashboard(userId: string, period = 'month') {
 }
 
 async function buildDashboard(userId: string, _period = 'month') {
-  const now = new Date();
+  const now = ledgerNow();
 
   // Resolve user timezone once for all month-bounded queries
   const user = await prisma.user.findUnique({
@@ -162,7 +163,7 @@ async function buildDashboard(userId: string, _period = 'month') {
   }
 
   return {
-    asOf: now.toISOString(),
+    asOf: new Date().toISOString(),
     balance: forecast.actualBalance,
     income: forecast.incomeMonthToDate,
     expenses: forecast.expensesMonthToDate,

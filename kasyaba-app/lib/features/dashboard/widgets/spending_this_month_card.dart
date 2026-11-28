@@ -31,17 +31,6 @@ class SpendingThisMonthCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Section Title: "Spending this month"
-        Text(
-          'Spending this month',
-          style: GoogleFonts.bricolageGrotesque(
-            fontSize: 19,
-            fontWeight: FontWeight.bold,
-            color: colors.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 10),
-
         // Main Card
         GestureDetector(
           onTap: onTap,
@@ -61,7 +50,8 @@ class SpendingThisMonthCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
                   children: [
-                    Text(
+                    Flexible(
+                      child: Text(
                       CurrencyFormatter.format(displaySpent),
                       style: GoogleFonts.bricolageGrotesque(
                         fontSize: 26,
@@ -69,6 +59,7 @@ class SpendingThisMonthCard extends StatelessWidget {
                         color: colors.textPrimary,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
+                    ),
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -132,7 +123,7 @@ class SpendingThisMonthCard extends StatelessWidget {
                     ),
                   )
                 else
-                  for (int i = 0; i < categories.length && i < 4; i++) ...[
+                  for (int i = 0; i < categories.length && i < 3; i++) ...[
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 5),
                       child: Row(

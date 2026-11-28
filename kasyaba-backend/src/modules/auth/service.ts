@@ -11,6 +11,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from "../../lib/errors";
+import { assertRestoreOwnership } from './restore-ownership';
 import { env } from "../../config/env";
 import { Prisma } from "@prisma/client";
 import { logger } from "../../lib/logger";
@@ -80,7 +81,7 @@ export async function registerUser(input: RegisterInput) {
     },
   });
 
-  return createSession(user.id, user.email, true);
+  return createSession(user.id, user.email, true, user.displayName);
 }
 
 // A valid Argon2id hash used only to equalize login timing when the email is
@@ -105,7 +106,7 @@ export async function loginUser(input: LoginInput) {
     data: { lastLoginAt: new Date() },
   });
 
-  return createSession(user.id, user.email, true);
+  return createSession(user.id, user.email, true, user.displayName);
 }
 
 export async function googleAuth(idToken: string) {
@@ -188,7 +189,7 @@ export async function googleAuth(idToken: string) {
     }
   }
 
-  return createSession(user.id, user.email, user.passwordHash !== null);
+  return createSession(user.id, user.email, user.passwordHash !== null, user.displayName);
 }
 
 export async function refreshSession(refreshToken: string) {
@@ -220,13 +221,13 @@ export async function refreshSession(refreshToken: string) {
 
     const sessionUser = await tx.user.findUnique({
       where: { id: session.userId },
-      select: { id: true, email: true, passwordHash: true },
+      select: { id: true, email: true, passwordHash: true, displayName: true },
     });
     if (!sessionUser) throw new UnauthorizedError('User no longer exists');
     return sessionUser;
   });
 
-  return createSession(user.id, user.email, user.passwordHash !== null);
+  return createSession(user.id, user.email, user.passwordHash !== null, user.displayName);
 }
 
 export async function logoutUser(userId: string, refreshToken: string) {
@@ -265,6 +266,7 @@ export async function getCurrentUser(userId: string) {
       salaryAmount: true,
       paydayFrequency: true,
       paydaySchedule: true,
+      incomeType: true,
       createdAt: true,
       lastLoginAt: true,
       passwordHash: true,
@@ -283,6 +285,7 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
     data.paydayFrequency = input.paydayFrequency;
   if (input.paydaySchedule !== undefined)
     data.paydaySchedule = input.paydaySchedule;
+  if (input.incomeType !== undefined) data.incomeType = input.incomeType;
   if (input.minimumBalanceThreshold !== undefined)
     data.minimumBalanceThreshold = input.minimumBalanceThreshold;
 
@@ -300,6 +303,7 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
       salaryAmount: true,
       paydayFrequency: true,
       paydaySchedule: true,
+      incomeType: true,
       createdAt: true,
       lastLoginAt: true,
       passwordHash: true,
@@ -368,6 +372,7 @@ export async function exportUserData(userId: string) {
       salaryAmount: true,
       paydayFrequency: true,
       paydaySchedule: true,
+      incomeType: true,
       createdAt: true,
       lastLoginAt: true,
       financialAccounts: true,
@@ -466,6 +471,19 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
 
   const result = await prisma.$transaction(
     async (tx) => {
+      // Refuse another account's records before anything is written.
+      const sharedCategoryIds = await assertRestoreOwnership(tx, userId, {
+        categories,
+        accounts,
+        expenses,
+        incomes,
+        transfers,
+        goals,
+        contributions: contributions.map(({ entry }) => entry),
+        budgets,
+        bills,
+      });
+
       // 1. Update user settings if present
       const profileUpdates: Prisma.UserUpdateInput = {};
       if (source.salaryAmount !== undefined && source.salaryAmount !== null) {
@@ -476,6 +494,9 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
       }
       if (source.paydaySchedule !== undefined && source.paydaySchedule !== null) {
         profileUpdates.paydaySchedule = source.paydaySchedule;
+      }
+      if (['salary', 'allowance', 'other'].includes(source.incomeType)) {
+        profileUpdates.incomeType = source.incomeType;
       }
       if (source.minimumBalanceThreshold !== undefined && source.minimumBalanceThreshold !== null) {
         profileUpdates.minimumBalanceThreshold = source.minimumBalanceThreshold;
@@ -490,7 +511,7 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
       // 2. Categories
       let restoredCategories = 0;
       for (const cat of categories) {
-        if (!cat.id || !cat.name) continue;
+        if (!cat.id || !cat.name || sharedCategoryIds.has(cat.id)) continue;
         await tx.expenseCategory.upsert({
           where: { id: cat.id },
           update: {
@@ -632,6 +653,9 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
             name: g.name,
             targetAmount: g.targetAmount,
             targetDate: g.targetDate ? new Date(g.targetDate) : null,
+            ...(typeof g.category === 'string'
+              ? { category: g.category.slice(0, 100) }
+              : {}),
             status: g.status ?? 'active',
           },
           create: {
@@ -640,6 +664,8 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
             name: g.name,
             targetAmount: g.targetAmount,
             targetDate: g.targetDate ? new Date(g.targetDate) : null,
+            category:
+              typeof g.category === 'string' ? g.category.slice(0, 100) : null,
             status: g.status ?? 'active',
             createdAt: g.createdAt ? new Date(g.createdAt) : new Date(),
           },
@@ -721,7 +747,7 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
         if (!bill.id || !bill.name || (bill.defaultAmount === undefined && bill.amount === undefined)) continue;
         const defaultAmount = bill.defaultAmount ?? bill.amount;
         const startsOn = parseDateOr(bill.startsOn, new Date());
-        const recurrence = (bill.recurrence === 'weekly' || bill.recurrence === 'monthly' || bill.recurrence === 'none')
+        const recurrence = (bill.recurrence === 'weekly' || bill.recurrence === 'biweekly' || bill.recurrence === 'monthly' || bill.recurrence === 'none')
           ? bill.recurrence
           : 'monthly';
 
@@ -808,7 +834,12 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
   return result;
 }
 
-async function createSession(userId: string, email: string, hasPassword: boolean) {
+async function createSession(
+  userId: string,
+  email: string,
+  hasPassword: boolean,
+  displayName?: string | null,
+) {
   const refreshToken = generateRefreshToken();
   const tokenHash = hashToken(refreshToken);
 
@@ -827,7 +858,7 @@ async function createSession(userId: string, email: string, hasPassword: boolean
     refreshToken,
     expiresIn: env.ACCESS_TOKEN_TTL_MINUTES * 60,
     sessionId: session.id,
-    user: { id: userId, email, hasPassword },
+    user: { id: userId, email, hasPassword, displayName: displayName ?? null },
   };
 }
 

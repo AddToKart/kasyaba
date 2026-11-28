@@ -6,19 +6,22 @@ import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
-import '../../../shared/widgets/motion_components.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/offline/offline_capabilities.dart';
 import '../../../core/providers/api_providers.dart';
+import '../../../core/providers/onboarding_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
-import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
+import '../../../core/utils/category_icon_helper.dart';
+import '../../../shared/widgets/motion_components.dart';
+import '../../../shared/widgets/week_strip.dart';
+import '../../transactions/widgets/category_picker_sheet.dart';
 
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -58,6 +61,8 @@ String? _billRecurrenceLabel(String? recurrence) {
       return 'Monthly';
     case 'weekly':
       return 'Weekly';
+    case 'biweekly':
+      return 'Every 2 weeks';
     case 'once':
     case 'one-time':
     case 'one_time':
@@ -80,65 +85,21 @@ String? _billRecurrenceLabel(String? recurrence) {
 ///    - Node 106:1740 (Overdue Month view)
 /// ─────────────────────────────────────────────────────────────
 class BillsScreen extends ConsumerStatefulWidget {
-  const BillsScreen({super.key});
+  /// True inside the Plan tab, which supplies the header and background.
+  final bool embedded;
+
+  const BillsScreen({super.key, this.embedded = false});
 
   @override
   ConsumerState<BillsScreen> createState() => _BillsScreenState();
 }
 
 class _BillsScreenState extends ConsumerState<BillsScreen> {
-  DateTime _currentMonth = DateTime(
-    DateTime.now().year,
-    DateTime.now().month,
-    1,
-  );
-  DateTime _selectedDay = _dateOnly(DateTime.now());
-  bool _isMonthView = false;
-  String _activeFilter = 'Upcoming'; // 'Upcoming', 'Paid', 'Overdue'
+  DateTime _weekAnchor = _dateOnly(DateTime.now());
+  DateTime? _selectedDay;
+  String _activeFilter = _filters.first;
 
-  static const List<String> _quickAddPresets = [
-    'Electricity',
-    'Internet',
-    'Water',
-    'Housing Rent',
-    'Mobile Plan',
-    'Gym',
-  ];
-
-  void _handleBack() {
-    if (context.canPop()) {
-      context.pop();
-    } else {
-      context.go('/transactions');
-    }
-  }
-
-  void _pickMonth() async {
-    AppHaptics.selectionClick();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _currentMonth,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
-      initialDatePickerMode: DatePickerMode.year,
-      builder: (ctx, child) {
-        if (child == null) return const SizedBox.shrink();
-        return Theme(data: kasyabaDatePickerTheme(ctx), child: child);
-      },
-    );
-    if (picked != null && mounted) {
-      setState(() {
-        _currentMonth = DateTime(picked.year, picked.month, 1);
-        _selectedDay = _dateOnly(picked);
-      });
-    }
-  }
-
-  List<DateTime> _getWeekDays(DateTime anchor) {
-    final weekday = anchor.weekday % 7; // Sunday=0, Monday=1, ...
-    final sunday = anchor.subtract(Duration(days: weekday));
-    return List.generate(7, (i) => _dateOnly(sunday.add(Duration(days: i))));
-  }
+  static const List<String> _filters = ['All', 'Upcoming', 'Paid', 'Overdue'];
 
   /// Pull-to-refresh: bills can change server-side (hourly generation/overdue
   /// rollover), and bills feed safe-spend, planning, alerts and budgets.
@@ -333,6 +294,23 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                             ),
                           ),
                         ),
+                        if ((ref
+                                    .read(accountBalancesProvider)
+                                    .valueOrNull?[selectedAccount] ??
+                                bill.amount) <
+                            bill.amount - 0.005)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              'This wallet has less than the bill. Its balance '
+                              'will go below zero.',
+                              style: GoogleFonts.dmSans(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: colors.danger,
+                              ),
+                            ),
+                          ),
                       ] else ...[
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -520,639 +498,339 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.kColors;
-    final topPadding = MediaQuery.paddingOf(context).top;
     final billsAsync = ref.watch(billsProvider);
     final isOnline = ref.watch(isOnlineProvider);
     final allBills = billsAsync.valueOrNull ?? [];
     final today = _dateOnly(DateTime.now());
+    // Cancelled instances are inactive and appear nowhere.
+    final bills =
+        allBills
+            .where(
+              (b) =>
+                  resolveBillDisplayStatus(b, today) !=
+                  BillDisplayStatus.cancelled,
+            )
+            .toList()
+          ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
 
-    // Keep the list, calendar dots, and month picker on the same month.
-    // Cancelled instances are inactive and appear in no tab or calendar dot;
-    // paid history stays visible in the Paid tab.
-    final monthBills = allBills.where((b) {
-      if (resolveBillDisplayStatus(b, today) == BillDisplayStatus.cancelled) {
-        return false;
-      }
-      return b.dueDate.year == _currentMonth.year &&
-          b.dueDate.month == _currentMonth.month;
-    }).toList();
+    // Shortcuts disappear once a bill with that name exists.
+    final billNames = {for (final b in allBills) b.name.trim().toLowerCase()};
+    final setupBills = !billsAsync.hasValue
+        ? const <String>[]
+        : [
+            for (final name
+                in ref.watch(onboardingBillsProvider).valueOrNull ??
+                    const <String>[])
+              if (!billNames.contains(name.toLowerCase())) name,
+          ];
 
-    // Filter bills into Upcoming, Paid, and Overdue using the same locally
-    // resolved status as the list subtitles and action sheet.
-    final List<BillItem> displayedBills = monthBills.where((b) {
-      final status = resolveBillDisplayStatus(b, today);
-      switch (_activeFilter) {
-        case 'Paid':
-          return status == BillDisplayStatus.paid;
-        case 'Overdue':
-          return status == BillDisplayStatus.overdue;
-        case 'Upcoming':
-          return status == BillDisplayStatus.dueToday ||
-              status == BillDisplayStatus.upcoming;
-        default:
-          return false;
-      }
-    }).toList()..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    final sections = _sections(bills, today);
 
-    // Group bills by date for display
-    final Map<String, List<BillItem>> groupedBills = {};
-    for (final b in displayedBills) {
-      final key = DateFormat('yyyy-MM-dd').format(b.dueDate);
-      groupedBills.putIfAbsent(key, () => []).add(b);
-    }
-    final sortedGroupKeys = groupedBills.keys.toList()
-      ..sort((a, b) => a.compareTo(b));
-
-    // Week days calculation
-    final weekDays = _getWeekDays(_selectedDay);
-
-    return Theme(
-      data: Theme.of(context).copyWith(
-        inputDecorationTheme: const InputDecorationTheme(
-          filled: false,
-          fillColor: Colors.transparent,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          contentPadding: EdgeInsets.zero,
-        ),
-      ),
-      child: Scaffold(
-        backgroundColor: colors.canvas,
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: BoxDecoration(
-            color: colors.canvas,
-            gradient: colors.backgroundGradient,
-          ),
+    return Scaffold(
+      backgroundColor: widget.embedded ? Colors.transparent : colors.canvas,
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: widget.embedded
+            ? null
+            : BoxDecoration(
+                color: colors.canvas,
+                gradient: colors.backgroundGradient,
+              ),
+        child: SafeArea(
+          bottom: false,
           child: RefreshIndicator(
             color: colors.textPrimary,
             backgroundColor: colors.card,
-            edgeOffset: topPadding,
             onRefresh: _refreshAll,
-            child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(20, topPadding + 14, 20, DashboardTokens.dockClearance),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                20,
+                10,
+                20,
+                DashboardTokens.dockClearance,
+              ),
               children: [
-                // ── Top Header Row & Month Selector (Node 106:2510) ──────────
-                FadeSlideEntrance.staggered(
-                  index: 0,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                if (!widget.embedded) ...[
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          SpringTouch(
-                            scaleDown: 0.90,
-                            onTap: () {
-                              AppHaptics.selectionClick();
-                              _handleBack();
-                            },
-                            child: Container(
-                              width: 50,
-                              height: 50,
-                              decoration: BoxDecoration(
-                                color: colors.card,
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(
-                                  color: colors.cardBorder,
-                                  width: 1,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.arrow_back_rounded,
-                                color: colors.textPrimary,
-                                size: 22,
-                              ),
-                            ),
+                      Expanded(
+                        child: Text(
+                          'Bills',
+                          style: GoogleFonts.bricolageGrotesque(
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            color: colors.textPrimary,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Bills',
-                              style: GoogleFonts.bricolageGrotesque(
-                                fontSize: 26,
-                                fontWeight: FontWeight.bold,
-                                color: colors.textPrimary,
-                              ),
-                            ),
-                          ),
-                          SpringTouch(
-                            scaleDown: 0.88,
-                            onTap: () {
-                              AppHaptics.selectionClick();
-                              context.push('/bills/add');
-                            },
-                            child: Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: colors.primaryButton,
-                                borderRadius: BorderRadius.circular(24),
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.add_rounded,
-                                color: colors.onPrimaryButton,
-                                size: 24,
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                      const SizedBox(height: 16),
-
-                      // ── Month Selector & View Switcher Row (Node 11:1723) ────────
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _pickMonth,
-                            child: Text(
-                              DateFormat('MMMM yyyy').format(_currentMonth),
-                              style: GoogleFonts.bricolageGrotesque(
-                                fontSize: 19,
-                                fontWeight: FontWeight.bold,
-                                color: colors.textPrimary,
-                              ),
-                            ),
-                          ),
-                          SpringTouch(
-                            scaleDown: 0.94,
-                            onTap: () {
-                              AppHaptics.selectionClick();
-                              setState(() => _isMonthView = !_isMonthView);
-                            },
-                            child: Text(
-                              _isMonthView ? 'Show week' : 'Show full month',
-                              style: GoogleFonts.dmSans(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: colors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
+                      IconButton(
+                        tooltip: 'Add a bill',
+                        onPressed: () => context.push('/bills/add'),
+                        icon: Icon(
+                          Icons.add_rounded,
+                          color: colors.textPrimary,
+                        ),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                ],
+                if (setupBills.isNotEmpty) ...[
+                  _sectionLabel('FROM YOUR SETUP: ADD THE AMOUNT AND DATE'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final name in setupBills)
+                        ActionChip(
+                          avatar: Icon(
+                            Icons.add_rounded,
+                            size: 18,
+                            color: colors.textPrimary,
+                          ),
+                          label: Text(name),
+                          onPressed: () =>
+                              context.push('/bills/add', extra: name),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                // Swipe the week to look back or ahead.
+                GestureDetector(
+                  onHorizontalDragEnd: (details) {
+                    final velocity = details.primaryVelocity ?? 0;
+                    if (velocity.abs() < 100) return;
+                    _shiftWeek(velocity < 0 ? 1 : -1);
+                  },
+                  child: WeekStrip(
+                    anchor: _weekAnchor,
+                    highlighted: _selectedDay ?? today,
+                    marked: {
+                      for (final b in bills)
+                        if (resolveBillDisplayStatus(b, today) !=
+                            BillDisplayStatus.paid)
+                          _dateOnly(b.dueDate),
+                    },
+                    // Tapping the chosen day again shows every day.
+                    onSelected: (day) => setState(
+                      () => _selectedDay = DateUtils.isSameDay(day, _selectedDay)
+                          ? null
+                          : day,
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 14),
-
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final filter in _filters)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: CategoryChoicePill(
+                            label: filter,
+                            isSelected: _activeFilter == filter,
+                            onTap: () {
+                              AppHaptics.selectionClick();
+                              setState(() => _activeFilter = filter);
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 if (!isOnline) ...[
                   const OfflineStatusBadge(
                     snapshotKey: CacheService.snapshotKeyBills,
                   ),
                   const SizedBox(height: 10),
                 ],
-
-                // ── Calendar Component (Adaptive: Week Strip vs. Full Month) ─
-                FadeSlideEntrance.staggered(
-                  index: 1,
-                  child: !_isMonthView
-                      ? Row(
-                          children: weekDays.map((day) {
-                            final dayLetters = [
-                              'S',
-                              'M',
-                              'T',
-                              'W',
-                              'T',
-                              'F',
-                              'S',
-                            ];
-                            final dayLetter = dayLetters[day.weekday % 7];
-                            final isSelected =
-                                day.year == _selectedDay.year &&
-                                day.month == _selectedDay.month &&
-                                day.day == _selectedDay.day;
-                            final hasBill = monthBills.any((b) {
-                              final bDate = _dateOnly(b.dueDate);
-                              return bDate.year == day.year &&
-                                  bDate.month == day.month &&
-                                  bDate.day == day.day;
-                            });
-
-                            return Expanded(
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {
-                                  AppHaptics.selectionClick();
-                                  setState(() {
-                                    _selectedDay = day;
-                                    if (day.year != _currentMonth.year ||
-                                        day.month != _currentMonth.month) {
-                                      _currentMonth = DateTime(
-                                        day.year,
-                                        day.month,
-                                        1,
-                                      );
-                                    }
-                                  });
-                                },
-                                child: Container(
-                                  height: 60,
-                                  margin: const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? colors.primaryButton
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(24),
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        dayLetter,
-                                        style: GoogleFonts.dmSans(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: isSelected
-                                              ? colors.onPrimaryButton
-                                              : colors.textSecondary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${day.day}',
-                                        style: GoogleFonts.dmSans(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                          color: isSelected
-                                              ? colors.onPrimaryButton
-                                              : colors.textPrimary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      if (hasBill)
-                                        Container(
-                                          width: 4,
-                                          height: 4,
-                                          decoration: BoxDecoration(
-                                            color: isSelected
-                                                ? colors.onPrimaryButton
-                                                : colors.danger,
-                                            borderRadius: BorderRadius.circular(
-                                              2,
-                                            ),
-                                          ),
-                                        )
-                                      else
-                                        const SizedBox(height: 4),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        )
-                      : _buildMonthCalendar(monthBills),
-                ),
-                const SizedBox(height: 16),
-
-                // ── 3-Way Physical Sliding Filter Pill: Upcoming / Paid / Overdue ──
-                FadeSlideEntrance.staggered(
-                  index: 2,
-                  child: SlidingSegmentedPill(
-                    items: const ['Upcoming', 'Paid', 'Overdue'],
-                    selectedIndex: switch (_activeFilter) {
-                      'Paid' => 1,
-                      'Overdue' => 2,
-                      _ => 0,
-                    },
-                    onChanged: (idx) {
-                      setState(() {
-                        _activeFilter = switch (idx) {
-                          1 => 'Paid',
-                          2 => 'Overdue',
-                          _ => 'Upcoming',
-                        };
-                      });
-                    },
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // ── Bills List or Empty State ────────────────────────────────
-                FadeSlideEntrance.staggered(
-                  index: 3,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (billsAsync.hasError && allBills.isEmpty) ...[
-                        if (!isOnline)
-                          const NeedsInternetNotice(
-                            message:
-                                "Bills aren't saved on this device — reconnect to load them.",
-                          )
-                        else
-                          KasyabaErrorCard(
-                            message: friendlyErrorMessage(
-                              billsAsync.error,
-                              fallback: 'Could not load bills.',
-                            ),
-                            onRetry: () => ref.invalidate(billsProvider),
-                          ),
-                      ] else if (billsAsync.isLoading && allBills.isEmpty) ...[
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 40),
-                          child: Center(
-                            child: CircularProgressIndicator(
-                              color: colors.textPrimary,
-                              strokeWidth: 2.5,
-                            ),
-                          ),
-                        ),
-                      ] else if (displayedBills.isEmpty) ...[
-                        // Exact Empty State matching Node 106:595 / 106:723
-                        _buildEmptyStateCard(),
-                      ] else ...[
-                        ...sortedGroupKeys.map((groupKey) {
-                          final items = groupedBills[groupKey]!;
-                          final groupDate = items.first.dueDate;
-                          final groupTitle = DateFormat(
-                            'EEE, MMM d',
-                          ).format(groupDate);
-
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                // Date Header (Node 11:1677)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 6,
-                                  ),
-                                  child: Text(
-                                    groupTitle,
-                                    style: GoogleFonts.bricolageGrotesque(
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.bold,
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                // Bills in this group
-                                ...items.map(
-                                  (bill) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 10),
-                                    child: _buildBillCard(bill, today),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // ── Quick Add Section (Node 11:1783) ─────────────────────────
-                FadeSlideEntrance.staggered(
-                  index: 4,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'QUICK ADD',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.0,
-                          color: colors.textSecondary,
-                        ),
+                if (billsAsync.hasError && allBills.isEmpty && !isOnline)
+                  const NeedsInternetNotice(
+                    message:
+                        "Bills aren't saved on this device — reconnect to load them.",
+                  )
+                else if (billsAsync.hasError && allBills.isEmpty)
+                  KasyabaErrorCard(
+                    message: friendlyErrorMessage(
+                      billsAsync.error,
+                      fallback: 'Could not load your bills.',
+                    ),
+                    onRetry: () => ref.invalidate(billsProvider),
+                  )
+                else if (billsAsync.isLoading && allBills.isEmpty)
+                  const KasyabaLoadingSkeleton(lines: 4)
+                else if (sections.isEmpty)
+                  KasyabaEmptyState(
+                    icon: Icons.receipt_long_outlined,
+                    title: _selectedDay != null
+                        ? 'Nothing due on ${DateFormat('MMM d').format(_selectedDay!)}'
+                        : _activeFilter == 'All'
+                        ? 'No bills yet'
+                        : 'No ${_activeFilter.toLowerCase()} bills',
+                    message:
+                        "Add your bills and due dates. Keep track of what's coming up.",
+                  )
+                else
+                  for (final (title, items) in sections) ...[
+                    _sectionLabel(title),
+                    for (final bill in items)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _buildBillCard(bill, today),
                       ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 10,
-                        children: _quickAddPresets.map((preset) {
-                          return SpringTouch(
-                            scaleDown: 0.92,
-                            onTap: () {
-                              AppHaptics.selectionClick();
-                              context.push('/bills/add', extra: preset);
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 17,
-                                vertical: 11,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(22),
-                                border: Border.all(
-                                  color: colors.icon.withValues(
-                                    alpha: 0.4,
-                                  ),
-                                  width: 1,
-                                ),
-                              ),
-                              child: Text(
-                                preset,
-                                style: GoogleFonts.dmSans(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: colors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                  ),
-                ),
+                    const SizedBox(height: 6),
+                  ],
               ],
             ),
-          ),
           ),
         ),
       ),
     );
   }
 
-  // ── Month Calendar Card (Node 106:1278) ───────────────────────────────────
-  Widget _buildMonthCalendar(List<BillItem> allBills) {
-    final colors = context.kColors;
-    final year = _currentMonth.year;
-    final month = _currentMonth.month;
-    final firstDayOfMonth = DateTime(year, month, 1);
-    final daysInMonth = DateTime(year, month + 1, 0).day;
-    final leadingBlanks = firstDayOfMonth.weekday % 7; // Sunday=0, Monday=1...
-
-    final totalCells = leadingBlanks + daysInMonth;
-    final totalRows = (totalCells / 7).ceil();
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 15),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: colors.cardBorder, width: 1),
-      ),
-      child: Column(
-        children: [
-          // Day Initials Row (S, M, T, W, T, F, S)
-          Row(
-            children: const ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((initial) {
-              return Expanded(
-                child: Center(
-                  child: Text(
-                    initial,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 10),
-
-          // Days Grid
-          for (int r = 0; r < totalRows; r++) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
-                children: List.generate(7, (c) {
-                  final dayIndex = r * 7 + c;
-                  final dayNum = dayIndex - leadingBlanks + 1;
-
-                  if (dayNum < 1 || dayNum > daysInMonth) {
-                    return const Expanded(child: SizedBox(height: 44));
-                  }
-
-                  final cellDate = DateTime(year, month, dayNum);
-                  final isSelected =
-                      cellDate.year == _selectedDay.year &&
-                      cellDate.month == _selectedDay.month &&
-                      cellDate.day == _selectedDay.day;
-
-                  final hasBill = allBills.any((b) {
-                    final bDate = _dateOnly(b.dueDate);
-                    return bDate.year == year &&
-                        bDate.month == month &&
-                        bDate.day == dayNum;
-                  });
-
-                  return Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        AppHaptics.selectionClick();
-                        setState(() => _selectedDay = cellDate);
-                      },
-                      child: Container(
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? colors.primaryButton
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(22),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              '$dayNum',
-                              style: GoogleFonts.dmSans(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: isSelected
-                                    ? colors.onPrimaryButton
-                                    : colors.textPrimary,
-                              ),
-                            ),
-                            if (hasBill)
-                              Container(
-                                width: 4,
-                                height: 4,
-                                margin: const EdgeInsets.only(top: 2),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? colors.onPrimaryButton
-                                      : colors.danger,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              )
-                            else
-                              const SizedBox(height: 6),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
+  void _shiftWeek(int weeks) {
+    setState(() {
+      _weekAnchor = DateTime(
+        _weekAnchor.year,
+        _weekAnchor.month,
+        _weekAnchor.day + 7 * weeks,
+      );
+      _selectedDay = null;
+    });
   }
 
-  // ── Bill Card (Node 11:1678) ──────────────────────────────────────────────
-  Widget _buildBillCard(BillItem bill, DateTime today) {
-    final colors = context.kColors;
-    final bDate = _dateOnly(bill.dueDate);
-    final daysUntil = bDate.difference(_dateOnly(today)).inDays;
-    final displayStatus = resolveBillDisplayStatus(bill, today);
-    final isPaid = displayStatus == BillDisplayStatus.paid;
+  /// Titled groups for the current filter and selected day.
+  List<(String, List<BillItem>)> _sections(
+    List<BillItem> bills,
+    DateTime today,
+  ) {
+    BillDisplayStatus statusOf(BillItem b) =>
+        resolveBillDisplayStatus(b, today);
+    bool isOpen(BillItem b) =>
+        statusOf(b) == BillDisplayStatus.upcoming ||
+        statusOf(b) == BillDisplayStatus.dueToday;
+    bool matches(BillItem b) => switch (_activeFilter) {
+      'Upcoming' => isOpen(b),
+      'Paid' => statusOf(b) == BillDisplayStatus.paid,
+      'Overdue' => statusOf(b) == BillDisplayStatus.overdue,
+      _ => true,
+    };
 
-    final recurrenceLabel = _billRecurrenceLabel(bill.recurrence);
-    final String statusText;
-    final Color statusColor;
-
-    switch (displayStatus) {
-      case BillDisplayStatus.paid:
-        statusText = 'Paid';
-        statusColor = colors.success;
-      case BillDisplayStatus.cancelled:
-        statusText = 'Cancelled';
-        statusColor = colors.textSecondary;
-      case BillDisplayStatus.overdue:
-        statusText = 'overdue by ${-daysUntil} days';
-        statusColor = colors.danger;
-      case BillDisplayStatus.dueToday:
-        statusText = 'due today';
-        statusColor = colors.danger;
-      case BillDisplayStatus.upcoming:
-        statusText = 'due in $daysUntil days';
-        statusColor = colors.textSecondary;
+    final selected = _selectedDay;
+    if (selected != null) {
+      final due = bills
+          .where((b) => DateUtils.isSameDay(b.dueDate, selected) && matches(b))
+          .toList();
+      return [
+        if (due.isNotEmpty)
+          ('DUE ${DateFormat('MMM d').format(selected).toUpperCase()}', due),
+      ];
     }
 
-    final subtitle = recurrenceLabel == null
-        ? statusText
-        : '$recurrenceLabel · $statusText';
+    final weekEnd = DateTime(today.year, today.month, today.day + 6);
+    final shown = bills.where(matches);
+    List<BillItem> pick(bool Function(BillItem) test) =>
+        shown.where(test).toList();
+
+    return [
+      // Unpaid bills stay visible however old they are.
+      ('OVERDUE', pick((b) => statusOf(b) == BillDisplayStatus.overdue)),
+      (
+        'DUE THIS WEEK',
+        pick((b) => isOpen(b) && !_dateOnly(b.dueDate).isAfter(weekEnd)),
+      ),
+      (
+        'LATER THIS MONTH',
+        pick(
+          (b) =>
+              isOpen(b) &&
+              _dateOnly(b.dueDate).isAfter(weekEnd) &&
+              DateUtils.isSameMonth(b.dueDate, today),
+        ),
+      ),
+      (
+        'COMING UP',
+        pick(
+          (b) =>
+              isOpen(b) &&
+              _dateOnly(b.dueDate).isAfter(weekEnd) &&
+              !DateUtils.isSameMonth(b.dueDate, today),
+        ),
+      ),
+      (
+        'PAID',
+        pick(
+          (b) =>
+              statusOf(b) == BillDisplayStatus.paid &&
+              DateUtils.isSameMonth(b.dueDate, today),
+        ),
+      ),
+    ].where((section) => section.$2.isNotEmpty).toList();
+  }
+
+  Widget _sectionLabel(String text) => Padding(
+    padding: const EdgeInsets.only(left: 4, bottom: 8),
+    child: Text(
+      text,
+      style: GoogleFonts.dmSans(
+        fontSize: 12,
+        fontWeight: FontWeight.bold,
+        letterSpacing: 0.8,
+        color: context.kColors.textSecondary,
+      ),
+    ),
+  );
+
+  Widget _buildBillCard(BillItem bill, DateTime today) {
+    final colors = context.kColors;
+    final status = resolveBillDisplayStatus(bill, today);
+    final days = _dateOnly(bill.dueDate).difference(today).inDays;
+    final repeats = _billRecurrenceLabel(bill.recurrence);
+    final due = 'Due ${DateFormat('MMM d').format(bill.dueDate)}';
+    final subtitle = repeats == null || repeats == 'One-time'
+        ? due
+        : '$due · repeats ${repeats.toLowerCase()}';
+    final (pill, pillColor) = switch (status) {
+      BillDisplayStatus.paid => ('Paid', colors.success),
+      BillDisplayStatus.overdue => (
+        days == -1 ? '1 day late' : '${-days} days late',
+        colors.danger,
+      ),
+      BillDisplayStatus.dueToday => ('Due today', colors.warning),
+      _ => (days == 1 ? 'Tomorrow' : 'In $days days', colors.textPrimary),
+    };
 
     return SpringTouch(
       scaleDown: 0.98,
       onTap: () => _showBillActionSheet(bill),
       child: Container(
-        padding: const EdgeInsets.all(17),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: colors.card,
           borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: colors.cardBorder, width: 1),
+          border: Border.all(color: colors.cardBorder),
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.cardBorderStrong),
+              ),
+              child: Icon(
+                CategoryIconHelper.getIcon(bill.name),
+                size: 21,
+                color: colors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1165,111 +843,52 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                       color: colors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: GoogleFonts.dmSans(fontSize: 14, color: statusColor),
+                    style: GoogleFonts.dmSans(
+                      fontSize: 12.5,
+                      color: colors.textSecondary,
+                    ),
                   ),
                 ],
               ),
             ),
-            Text(
-              CurrencyFormatter.format(bill.amount),
-              style: GoogleFonts.dmSans(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: isPaid
-                    ? colors.success
-                    : colors.textPrimary,
-              ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  CurrencyFormatter.format(bill.amount),
+                  style: GoogleFonts.dmSans(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pillColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    pill,
+                    style: GoogleFonts.dmSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      color: pillColor,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  // ── Empty State Card (Node 106:691 / 106:819) ─────────────────────────────
-  Widget _buildEmptyStateCard() {
-    final colors = context.kColors;
-    final emptyTitle = _activeFilter == 'Paid'
-        ? 'No paid bills this month'
-        : (_activeFilter == 'Overdue'
-              ? 'No overdue bills this month'
-              : 'No bills this month');
-
-    final emptySubtitle = _activeFilter == 'Paid'
-        ? 'Bills you mark as paid will show up here.'
-        : (_activeFilter == 'Overdue'
-              ? 'Great job! You have no overdue bills.'
-              : 'Add a bill to get a reminder before it is due.');
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 24),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: colors.cardBorder, width: 1),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: colors.secondaryBorder, width: 1),
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.receipt_long_rounded,
-              size: 26,
-              color: colors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            emptyTitle,
-            style: GoogleFonts.dmSans(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: colors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            emptySubtitle,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.dmSans(
-              fontSize: 14,
-              color: colors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 16),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              AppHaptics.selectionClick();
-              context.push('/bills/add');
-            },
-            child: Container(
-              height: 56,
-              decoration: BoxDecoration(
-                color: colors.primaryButton,
-                borderRadius: BorderRadius.circular(28),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                'Add a bill',
-                style: GoogleFonts.dmSans(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: colors.onPrimaryButton,
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

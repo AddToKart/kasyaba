@@ -361,6 +361,36 @@ class MotionPageTransitions {
   }
 
   /// Elegant slide-up + fade transition for modals and sub-screens
+  /// A see-through page that slides its content up like a bottom sheet.
+  static Page<dynamic> sheetTransition({
+    required Widget child,
+    required LocalKey key,
+    required Color barrierColor,
+    Duration duration = const Duration(milliseconds: 280),
+  }) {
+    return CustomTransitionPage<void>(
+      key: key,
+      child: child,
+      opaque: false,
+      barrierColor: barrierColor,
+      transitionDuration: duration,
+      reverseTransitionDuration: duration,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        return SlideTransition(
+          position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
+              .animate(
+                CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeOutCubic,
+                  reverseCurve: Curves.easeInCubic,
+                ),
+              ),
+          child: child,
+        );
+      },
+    );
+  }
+
   static Page<dynamic> slideUpTransition({
     required Widget child,
     required LocalKey key,

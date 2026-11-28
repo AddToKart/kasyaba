@@ -822,25 +822,66 @@ class AuthTrustFooter extends StatelessWidget {
 }
 
 // ── Live 4-Segment Password Strength Indicator ──
-class PasswordStrengthBar extends StatelessWidget {
-  final double strength; // 0 to 1
+/// The two requirements shown under a new password.
+bool passwordIsLongEnough(String password) => password.length >= 8;
 
-  const PasswordStrengthBar({super.key, required this.strength});
+bool passwordHasNumber(String password) => RegExp(r'\d').hasMatch(password);
+
+/// 0 empty, 1 weak (too short), 2 fair (no number), 3 good, 4 strong: both
+/// requirements plus two of 12+ characters, mixed case and a symbol.
+int passwordStrengthLevel(String password) {
+  if (password.isEmpty) return 0;
+  if (!passwordIsLongEnough(password)) return 1;
+  if (!passwordHasNumber(password)) return 2;
+  final extras = [
+    password.length >= 12,
+    RegExp(r'[a-z]').hasMatch(password) &&
+        RegExp(r'[A-Z]').hasMatch(password),
+    RegExp(r'[^A-Za-z0-9]').hasMatch(password),
+  ].where((met) => met).length;
+  return extras >= 2 ? 4 : 3;
+}
+
+class PasswordStrengthBar extends StatelessWidget {
+  final String password;
+
+  const PasswordStrengthBar({super.key, required this.password});
 
   @override
   Widget build(BuildContext context) {
-    final normalized = strength.clamp(0.0, 1.0);
-    if (normalized <= 0) return const SizedBox.shrink();
+    final level = passwordStrengthLevel(password);
+    if (level == 0) return const SizedBox.shrink();
 
     final colors = context.kColors;
-    final filled = (normalized * 4).ceil().clamp(1, 4).toInt();
-    final (color, label) = switch (filled) {
+    final (color, label) = switch (level) {
       1 => (colors.danger, 'Weak'),
       2 => (colors.warning, 'Fair'),
-      3 => (colors.icon, 'Good'),
+      3 => (colors.success, 'Good'),
       _ => (colors.success, 'Strong'),
     };
-    final trackColor = colors.cardBorder;
+
+    Widget rule(String text, bool met) => Semantics(
+      label: '$text: ${met ? 'done' : 'still needed'}',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            met ? Icons.check_rounded : Icons.circle_outlined,
+            size: met ? 16 : 12,
+            color: met ? colors.success : colors.textMuted,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            text,
+            style: GoogleFonts.dmSans(
+              fontSize: 12,
+              color: colors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -848,40 +889,46 @@ class PasswordStrengthBar extends StatelessWidget {
         const SizedBox(height: 8),
         Row(
           children: List.generate(4, (index) {
-            final isFilled = index < filled;
             return Expanded(
               child: Container(
                 height: 4,
-                margin: EdgeInsets.only(right: index < 3 ? 6 : 0),
+                margin: EdgeInsets.only(right: index < 3 ? 4 : 0),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(2),
-                  color: isFilled ? color : trackColor,
+                  color: index < level ? color : colors.cardBorder,
                 ),
               ),
             );
           }),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(
-              child: Text(
-                '$label password',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  rule('8+ characters', passwordIsLongEnough(password)),
+                  rule('A number', passwordHasNumber(password)),
+                ],
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              'Min. 8 characters',
-              maxLines: 1,
-              style: TextStyle(color: colors.textMuted, fontSize: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                label,
+                style: GoogleFonts.dmSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
             ),
           ],
         ),

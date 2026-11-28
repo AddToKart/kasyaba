@@ -65,11 +65,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Budgets'), findsOneWidget);
-    expect(find.text('Monthly Budget Overview'), findsOneWidget);
-    expect(find.text('0% Used'), findsOneWidget);
-    expect(find.text('No Category Budgets Set'), findsOneWidget);
-    expect(find.text('Set Category Budget'), findsOneWidget);
-    expect(find.text('New Budget'), findsOneWidget);
+    expect(find.text('No spending limits yet'), findsOneWidget);
+    expect(
+      find.text(
+        'Pick a category and set a monthly limit. We track it as you spend.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('BudgetsScreen renders category budget items and hero overview', (tester) async {
@@ -90,16 +92,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Budgets'), findsOneWidget);
-    expect(find.text('Monthly Budget Overview'), findsOneWidget);
-    expect(find.text('30% Used'), findsOneWidget);
+    expect(find.text('BUDGET LEFT THIS MONTH'), findsOneWidget);
+    expect(find.text('30% used'), findsOneWidget);
     expect(find.text('Food & Dining'), findsOneWidget);
     expect(find.text('Utilities'), findsOneWidget);
-    expect(find.text('35%'), findsOneWidget);
-    expect(find.text('20%'), findsOneWidget);
-    expect(find.text('New Budget'), findsOneWidget);
+    expect(find.text('₱3,500.00 of ₱10,000.00'), findsOneWidget);
+    expect(find.text('Good'), findsNWidgets(2));
   });
 
-  testWidgets('Tapping New Budget opens bottom sheet with clean inputs', (tester) async {
+  testWidgets('adding a budget opens the spending limit form', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.resetPhysicalSize);
@@ -116,14 +117,13 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    final newBudgetButton = find.text('New Budget');
-    expect(newBudgetButton, findsOneWidget);
-    await tester.tap(newBudgetButton);
+    // The header's add button opens the spending-limit form.
+    await tester.tap(find.byIcon(Icons.add_rounded).first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Create budget'), findsOneWidget);
-    expect(find.text('Monthly Limit'), findsOneWidget);
-    expect(find.text('Category'), findsOneWidget);
-    expect(find.text('Create Budget'), findsOneWidget);
+    expect(find.text('New spending limit'), findsOneWidget);
+    expect(find.text('CATEGORY'), findsOneWidget);
+    expect(find.text('All spending'), findsOneWidget);
+    expect(find.text('Save limit'), findsOneWidget);
   });
 }

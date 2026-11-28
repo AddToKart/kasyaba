@@ -21,11 +21,17 @@ import '../widgets/dashboard_header.dart';
 import '../widgets/hero_safe_spend_card.dart';
 import '../widgets/quick_stats_row.dart';
 import '../widgets/kasyaba_affordability_card.dart';
-import '../widgets/kasyaba_affordability_sheet.dart';
+import '../../kasyaba/screens/kasya_check_screen.dart';
 import '../widgets/kasyaba_safe_spend_breakdown_sheet.dart';
-import '../widgets/month_end_forecast_card.dart';
+import '../widgets/recent_activity_card.dart';
+import '../widgets/welcome_dialog.dart';
+import '../widgets/safe_spend_dialog.dart';
+import '../../transactions/widgets/planned_due_card.dart';
+import '../../settings/widgets/money_setup_card.dart';
+import '../../tour/tour.dart';
+import '../../../core/providers/onboarding_provider.dart';
+import '../../../core/utils/onboarding_answers.dart';
 import '../widgets/spending_this_month_card.dart';
-import '../widgets/dashboard_more_card.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -227,7 +233,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             FilledButton.icon(
               onPressed: () {
                 Navigator.of(sheetContext).pop();
-                context.go('/alerts');
+                context.push('/alerts');
               },
               icon: const Icon(Icons.notifications_outlined, size: 18),
               label: const Text('View Financial Alerts'),
@@ -265,10 +271,34 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return days.clamp(0, 999);
   }
 
+  Future<void> _openBreakdown(
+    DailySafeSpendCalculation calc,
+    double safetyBuffer,
+  ) async {
+    final action = await showSafeSpendDialog(context, calc);
+    if (!mounted) return;
+    switch (action) {
+      case SafeSpendAction.safetyBuffer:
+        await showSafetyBufferSheet(context, ref, safetyBuffer);
+      case SafeSpendAction.fullFormula:
+        showSafeSpendBreakdownSheet(context, calc);
+      case null:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.kColors;
     final authState = ref.watch(authProvider);
+    // Show the welcome once, right after onboarding.
+    if (ref.watch(justOnboardedProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted || !ref.read(justOnboardedProvider)) return;
+        ref.read(justOnboardedProvider.notifier).state = false;
+        showWelcomeDialog(context, name: authState.displayName ?? '');
+      });
+    }
     final dashboardAsync = ref.watch(dashboardProvider);
     final transactionsAsync = ref.watch(transactionsProvider);
     final goalsAsync = ref.watch(goalsProvider);
@@ -298,6 +328,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       bills: billsAsync.valueOrNull ?? const [],
       goals: goalsAsync.valueOrNull ?? const [],
       profile: userProfileAsync.valueOrNull,
+      planned:
+          ref.watch(plannedTransactionsProvider).valueOrNull ?? const [],
+      excludedAccountIds: excludedAccountIds,
     );
 
     final runwayDays = _calculateRunway(
@@ -349,7 +382,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     // ── Header Bar (Avatar, Greeting, Bell Squircle) ──
                     DashboardHeader(
                       displayName: displayName,
-                      onNotificationsTap: () => context.go('/alerts'),
+                      onNotificationsTap: () => context.push('/alerts'),
                     ),
                     const SizedBox(height: 10),
                     const OfflineStatusBadge(
@@ -377,25 +410,38 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           message: friendlyErrorMessage(e),
                           onRetry: () => ref.invalidate(dashboardProvider),
                         ),
-                        data: (data) => HeroSafeSpendCard(
+                        data: (data) => TourAnchor(
+                          id: TourTargets.hero,
+                          child: HeroSafeSpendCard(
                           totalBalance: adjustedBalance,
+                          today: calculateTodayAllowance(
+                            safeSpendCalc,
+                            transactions,
+                            excludedAccountIds: excludedAccountIds,
+                          ),
                           safeSpendCalc: safeSpendCalc,
                           isVisible: _isBalanceVisible,
                           onToggleVisibility: () => setState(
                             () => _isBalanceVisible = !_isBalanceVisible,
                           ),
                           onExpense: () =>
-                              context.go('/transactions/add', extra: 'expense'),
+                              context.push('/transactions/add', extra: 'expense'),
                           onIncome: () =>
-                              context.go('/transactions/add', extra: 'income'),
-                          onTapBreakdown: () => showSafeSpendBreakdownSheet(
-                            context,
+                              context.push('/transactions/add', extra: 'income'),
+                          onTapBreakdown: () => _openBreakdown(
                             safeSpendCalc,
+                            userProfileAsync
+                                    .valueOrNull
+                                    ?.minimumBalanceThreshold ??
+                                0,
                           ),
+                        ),
                         ),
                       ),
                     ),
                     const SizedBox(height: 14),
+
+                    const PlannedDueCard(),
 
                     // ── Quick Start Checklist (New Users) OR Deficit Alert (Existing Users) ──
                     if (dashboardAsync.hasValue &&
@@ -410,12 +456,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               userProfileAsync.valueOrNull?.salaryAmount,
                           paydaySchedule:
                               userProfileAsync.valueOrNull?.paydaySchedule,
+                          incomeType:
+                              userProfileAsync.valueOrNull?.incomeType ??
+                              ref.watch(incomeTypeProvider).valueOrNull,
                           activeGoalsCount: goalsAsync.valueOrNull?.length ?? 0,
                           activeBillsCount: billsAsync.valueOrNull?.length ?? 0,
                           onDismiss: () =>
                               setState(() => _isQuickStartDismissed = true),
                           onAddBalance: () =>
-                              context.go('/transactions/add', extra: 'income'),
+                              context.push('/transactions/add', extra: 'income'),
                           onConfigurePayday: () => context.go('/settings'),
                           onAddGoalOrBill: () => context.go('/goals'),
                         ),
@@ -430,12 +479,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           deficitAmount: safeSpendCalc.numerator.abs(),
                           nextPayday: safeSpendCalc.nextPayday,
                           onAddIncome: () =>
-                              context.go('/transactions/add', extra: 'income'),
+                              context.push('/transactions/add', extra: 'income'),
                           onAdjustGoals: () => context.go('/goals'),
                         ),
                       ),
                       const SizedBox(height: 14),
                     ],
+
+                    // ── "KasyaBa?" Purchase Affordability CTA ──
+                    FadeSlideEntrance.staggered(
+                      index: 3,
+                      child: KasyaBaAffordabilityCard(
+                        onTap: () => openKasyaCheck(context),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
 
                     // ── 3 Metric Quick Cards (Saved, Budget used, Buffer) ──
                     FadeSlideEntrance.staggered(
@@ -451,7 +509,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           budgetPercent:
                               (budgetStatusAsync.valueOrNull?.overallPercent ??
                               (data.budgetUsedPercent as num).toDouble()),
-                          runwayDays: runwayDays,
+                          safetyBuffer:
+                              userProfileAsync
+                                  .valueOrNull
+                                  ?.minimumBalanceThreshold ??
+                              0,
                           onSavedTap: () => context.go('/goals'),
                           onBudgetTap: () => context.go('/budgets'),
                           onBufferTap: () => _showBufferHealthSheet(
@@ -460,33 +522,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             runwayDays,
                             adjustedBalance,
                           ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // ── "KasyaBa?" Purchase Affordability CTA ──
-                    FadeSlideEntrance.staggered(
-                      index: 3,
-                      child: KasyaBaAffordabilityCard(
-                        onTap: () => showKasyaBaAffordabilitySheet(context),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // ── "Month-end forecast" Card ──
-                    FadeSlideEntrance.staggered(
-                      index: 4,
-                      child: dashboardAsync.when(
-                        loading: () =>
-                            const _DashboardCardSkeleton(height: 285),
-                        error: (e, _) => KasyabaErrorCard(
-                          message: friendlyErrorMessage(e),
-                          onRetry: () => ref.invalidate(dashboardProvider),
-                        ),
-                        data: (data) => MonthEndForecastCard(
-                          data: data,
-                          onTap: () => context.go('/planning'),
                         ),
                       ),
                     ),
@@ -510,20 +545,26 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    // ── "More" Hub Card (Goals, Bills, Recent Activity) ──
+                    // ── Recent activity ──
                     FadeSlideEntrance.staggered(
-                      index: 6,
-                      child: DashboardMoreCard(
-                        goals: goalsAsync,
-                        bills: billsAsync,
-                        transactions: transactionsAsync,
-                        onGoalsTap: () => context.go('/goals'),
-                        onBillsTap: () => context.go('/bills'),
-                        onTransactionsTap: () => context.go('/transactions'),
-                        onRetryGoals: () => ref.invalidate(goalsProvider),
-                        onRetryBills: () => ref.invalidate(billsProvider),
-                        onRetryTransactions: () =>
-                            ref.invalidate(transactionsProvider),
+                      index: 5,
+                      child: transactionsAsync.when(
+                        loading: () =>
+                            const _DashboardCardSkeleton(height: 180),
+                        error: (e, _) => KasyabaErrorCard(
+                          message: friendlyErrorMessage(e),
+                          onRetry: () => ref.invalidate(transactionsProvider),
+                        ),
+                        data: (items) => RecentActivityCard(
+                          transactions: items,
+                          accountNames: {
+                            for (final account
+                                in ref.watch(accountsProvider).valueOrNull ??
+                                    const <Account>[])
+                              account.id: account.name,
+                          },
+                          onSeeAll: () => context.go('/transactions'),
+                        ),
                       ),
                     ),
                   ],
@@ -597,6 +638,9 @@ class _QuickStartChecklistCard extends StatelessWidget {
   final double income;
   final double? salaryAmount;
   final String? paydaySchedule;
+
+  /// `salary`, `allowance`, `other`, or null when not said yet.
+  final String? incomeType;
   final int activeGoalsCount;
   final int activeBillsCount;
   final VoidCallback onDismiss;
@@ -609,6 +653,7 @@ class _QuickStartChecklistCard extends StatelessWidget {
     required this.income,
     this.salaryAmount,
     this.paydaySchedule,
+    this.incomeType,
     required this.activeGoalsCount,
     required this.activeBillsCount,
     required this.onDismiss,
@@ -621,7 +666,10 @@ class _QuickStartChecklistCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.kColors;
     final step1Done = totalBalance > 0 || income > 0;
-    final step2Done = salaryAmount != null && salaryAmount! > 0;
+    final hasPay = salaryAmount != null && salaryAmount! > 0;
+    // With no regular income there is nothing left to set up here.
+    final noRegularIncome = !hasPay && incomeType == 'other';
+    final step2Done = hasPay || noRegularIncome;
     final step3Done = activeGoalsCount > 0 || activeBillsCount > 0;
     final completedCount =
         (step1Done ? 1 : 0) + (step2Done ? 1 : 0) + (step3Done ? 1 : 0);
@@ -715,7 +763,10 @@ class _QuickStartChecklistCard extends StatelessWidget {
 
           _buildChecklistStep(
             context,
-            title: 'Log your starting balance or salary',
+            title: switch (incomeType) {
+              'other' => 'Log your starting balance or income',
+              _ => 'Log your starting balance or ${incomeWord(incomeType)}',
+            },
             subtitle: step1Done
                 ? 'Recorded: ${CurrencyFormatter.format(totalBalance > 0 ? totalBalance : income)}'
                 : 'Add what you have right now so your safe spend isn\'t ₱0',
@@ -727,10 +778,17 @@ class _QuickStartChecklistCard extends StatelessWidget {
 
           _buildChecklistStep(
             context,
-            title: 'Configure salary & payday schedule',
-            subtitle: step2Done
+            title: switch (incomeType) {
+              'allowance' => 'Set your allowance schedule',
+              'salary' => 'Configure salary & payday schedule',
+              'other' => 'No regular income to set up',
+              _ => 'Set up your salary or allowance',
+            },
+            subtitle: hasPay
                 ? '${CurrencyFormatter.format(salaryAmount!)}/mo • ${paydaySchedule ?? "15th & 30th"}'
-                : 'Monthly salary not set • Defaults to 15th & 30th',
+                : noRegularIncome
+                ? 'You can add one later in Profile'
+                : 'Not set yet • Defaults to 15th & 30th',
             isCompleted: step2Done,
             actionLabel: step2Done ? null : '+ Set Up',
             onTap: onConfigurePayday,

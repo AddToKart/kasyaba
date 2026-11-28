@@ -27,7 +27,7 @@ class _NewPasswordScreenState extends ConsumerState<NewPasswordScreen> {
   final formGroup = FormGroup(
     {
       'newPassword': FormControl<String>(
-        validators: [Validators.required, Validators.minLength(8)],
+        validators: [Validators.required, Validators.minLength(8), Validators.pattern(r'\d')],
       ),
       'confirmPassword': FormControl<String>(validators: [Validators.required]),
     },
@@ -40,20 +40,6 @@ class _NewPasswordScreenState extends ConsumerState<NewPasswordScreen> {
   void dispose() {
     formGroup.dispose();
     super.dispose();
-  }
-
-  double _passwordStrength(String password) {
-    if (password.isEmpty) return 0;
-    var score = 0;
-    if (password.length >= 8) score++;
-    if (password.length >= 12) score++;
-    if (RegExp(r'[a-z]').hasMatch(password) &&
-        RegExp(r'[A-Z]').hasMatch(password)) {
-      score++;
-    }
-    if (RegExp(r'\d').hasMatch(password)) score++;
-    if (RegExp(r'[^A-Za-z0-9]').hasMatch(password)) score++;
-    return (score / 5).clamp(0.0, 1.0).toDouble();
   }
 
   Future<void> _handleResetPassword() async {
@@ -189,6 +175,8 @@ class _NewPasswordScreenState extends ConsumerState<NewPasswordScreen> {
                                             'Password is required',
                                         ValidationMessage.minLength: (_) =>
                                             'At least 8 characters required',
+                                        ValidationMessage.pattern: (_) =>
+                                            'Add at least one number',
                                       },
                                     ),
                                     ReactiveFormConsumer(
@@ -197,9 +185,7 @@ class _NewPasswordScreenState extends ConsumerState<NewPasswordScreen> {
                                             (form.control('newPassword').value
                                                 as String?) ??
                                             '';
-                                        return PasswordStrengthBar(
-                                          strength: _passwordStrength(password),
-                                        );
+                                        return PasswordStrengthBar(password: password);
                                       },
                                     ),
                                     const SizedBox(height: 14),
@@ -231,12 +217,18 @@ class _NewPasswordScreenState extends ConsumerState<NewPasswordScreen> {
                                                     .value
                                                 as String?) ??
                                             '';
+                                        final field = form.control(
+                                          'confirmPassword',
+                                        );
                                         return PasswordMatchIndicator(
                                           isMatching:
                                               password.isNotEmpty &&
                                               confirm.isNotEmpty &&
                                               password == confirm,
-                                          hasConfirmText: confirm.isNotEmpty,
+                                          hasConfirmText:
+                                              confirm.isNotEmpty &&
+                                              !(field.touched &&
+                                                  field.hasErrors),
                                         );
                                       },
                                     ),

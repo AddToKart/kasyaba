@@ -65,20 +65,17 @@ void main() {
         expect(find.text('kurt@kasyaba.ph'), findsOneWidget);
 
         // Verify Salary summary card shows configured monthly net pay and semi-monthly payout
-        expect(find.text('Salary and payday'), findsOneWidget);
+        expect(find.text('Your money setup'), findsOneWidget);
         expect(find.text('Edit'), findsOneWidget);
-        expect(find.text('₱50,000.00 '), findsOneWidget);
-        expect(find.text('per month'), findsOneWidget);
-        expect(
-          find.text('Paid on the 15th & 30th · ₱25,000.00 each'),
-          findsOneWidget,
-        );
+        expect(find.text('Salary · ₱50,000.00 a month'), findsOneWidget);
+        expect(find.textContaining('15th and 30th · next in'), findsOneWidget);
+        expect(find.text('Safety buffer'), findsOneWidget);
 
         // Verify MONEY and YOUR DATA groups
         expect(find.text('MONEY'), findsOneWidget);
         expect(find.text('Accounts and wallets'), findsOneWidget);
-        expect(find.text('Budgets'), findsOneWidget);
-        expect(find.text('Notifications'), findsOneWidget);
+        expect(find.text('Categories'), findsOneWidget);
+        expect(find.text('Reminders'), findsOneWidget);
 
         expect(find.text('YOUR DATA'), findsOneWidget);
         expect(find.text('Backup and export'), findsOneWidget);

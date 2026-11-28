@@ -39,7 +39,7 @@ void main() {
       viewport: const Size(800, 1600),
     );
 
-    await tester.tap(find.text('Set salary'));
+    await tester.tap(find.text('Set income'));
     await tester.pumpAndSettle();
 
     expect(find.text('Salary & Payday Settings'), findsOneWidget);

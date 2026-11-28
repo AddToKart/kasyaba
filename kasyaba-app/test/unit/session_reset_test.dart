@@ -213,7 +213,8 @@ void main() {
 
         const expectedRefetches = <String, int>{
           'GET /dashboard': 0,
-          'GET /transactions': 1,
+          // The activity list, plus the planned entries.
+          'GET /transactions': 2,
           'GET /alerts': 1,
           'GET /bills': 1,
           'GET /planning/overview': 1,
@@ -313,7 +314,8 @@ void main() {
 
         const expectedRefetches = <String, int>{
           'GET /dashboard': 1,
-          'GET /transactions': 1,
+          // The activity list, plus the planned entries.
+          'GET /transactions': 2,
           'GET /alerts': 1,
           'GET /bills': 1,
           'GET /planning/overview': 1,

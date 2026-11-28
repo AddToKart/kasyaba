@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kasyaba/core/app_info.dart';
 import 'package:kasyaba/core/auth/auth_provider.dart';
 import 'package:kasyaba/core/notifications/notification_preferences.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
@@ -325,7 +326,7 @@ void main() {
       // Verify "About" section
       expect(find.text('About'), findsOneWidget);
       expect(find.text('Version'), findsOneWidget);
-      expect(find.text('v0.2.0 (Build 3)'), findsOneWidget);
+      expect(find.text(kAppVersionLabel), findsOneWidget);
       expect(find.text('Terms of service'), findsOneWidget);
       expect(find.text('Privacy policy'), findsOneWidget);
       expect(find.text('Read'), findsNWidgets(2));

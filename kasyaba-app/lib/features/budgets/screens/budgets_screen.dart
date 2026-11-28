@@ -11,8 +11,9 @@ import '../../../core/utils/category_icon_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
+import '../../transactions/widgets/category_picker_sheet.dart';
+import '../../../shared/widgets/week_strip.dart';
 import '../../../shared/widgets/app_dialog.dart';
-import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/motion_components.dart';
@@ -23,15 +24,21 @@ final _uuidPattern = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
 );
 
-void _showCreateBudgetSheet(BuildContext context) {
-  showKasyabaSheet<void>(context: context, builder: (ctx) => const _CreateBudgetSheet());
+/// Opens the spending limit page over the current tab, under the dock.
+void showCreateBudgetSheet(BuildContext context) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => const _CreateBudgetScreen()),
+  );
 }
 
 /// ─────────────────────────────────────────────────────────────
 ///  Luxury Design-System Aligned Budgets Screen
 /// ─────────────────────────────────────────────────────────────
 class BudgetsScreen extends ConsumerWidget {
-  const BudgetsScreen({super.key});
+  /// True inside the Plan tab, which supplies the header and background.
+  final bool embedded;
+
+  const BudgetsScreen({super.key, this.embedded = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,10 +50,10 @@ class BudgetsScreen extends ConsumerWidget {
     final categoryMap = {for (final c in categories) c.id: c.name};
 
     return Scaffold(
-      backgroundColor: context.kColors.canvas,
+      backgroundColor: embedded ? Colors.transparent : context.kColors.canvas,
       body: Container(
         decoration: BoxDecoration(
-          gradient: context.kColors.backgroundGradient,
+          gradient: embedded ? null : context.kColors.backgroundGradient,
         ),
         child: SafeArea(
           bottom: false,
@@ -61,53 +68,19 @@ class BudgetsScreen extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, DashboardTokens.dockClearance),
                     children: [
                       // Header Row: 50x50 Squircle Back Button + Title + 50x50 Squircle Add
-                      FadeSlideEntrance.staggered(
-                        index: 0,
-                        child: Row(
-                          children: [
-                            SpringTouch(
-                              onTap: () {
-                                if (context.canPop()) {
-                                  context.pop();
-                                } else {
-                                  context.go('/dashboard');
-                                }
-                              },
-                              child: Container(
-                                width: 50,
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  color: context.kColors.card,
-                                  borderRadius: BorderRadius.circular(24),
-                                  border: Border.all(
-                                    color: context.kColors.cardBorder,
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Icon(
-                                  Icons.chevron_left_rounded,
-                                  color: context.kColors.textPrimary,
-                                  size: 26,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Text(
-                                'Budgets',
-                                style: GoogleFonts.bricolageGrotesque(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w700,
-                                  color: context.kColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                            SpringTouch(
-                              onTap: isOnline
-                                  ? () => _showCreateBudgetSheet(context)
-                                  : null,
-                              child: Opacity(
-                                opacity: isOnline ? 1 : 0.5,
+                      if (!embedded) ...[
+                        FadeSlideEntrance.staggered(
+                          index: 0,
+                          child: Row(
+                            children: [
+                              SpringTouch(
+                                onTap: () {
+                                  if (context.canPop()) {
+                                    context.pop();
+                                  } else {
+                                    context.go('/dashboard');
+                                  }
+                                },
                                 child: Container(
                                   width: 50,
                                   height: 50,
@@ -120,17 +93,53 @@ class BudgetsScreen extends ConsumerWidget {
                                     ),
                                   ),
                                   child: Icon(
-                                    Icons.add_rounded,
+                                    Icons.chevron_left_rounded,
                                     color: context.kColors.textPrimary,
                                     size: 26,
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Text(
+                                  'Budgets',
+                                  style: GoogleFonts.bricolageGrotesque(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w700,
+                                    color: context.kColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              SpringTouch(
+                                onTap: isOnline
+                                    ? () => showCreateBudgetSheet(context)
+                                    : null,
+                                child: Opacity(
+                                  opacity: isOnline ? 1 : 0.5,
+                                  child: Container(
+                                    width: 50,
+                                    height: 50,
+                                    decoration: BoxDecoration(
+                                      color: context.kColors.card,
+                                      borderRadius: BorderRadius.circular(24),
+                                      border: Border.all(
+                                        color: context.kColors.cardBorder,
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      Icons.add_rounded,
+                                      color: context.kColors.textPrimary,
+                                      size: 26,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
+                        const SizedBox(height: 12),
+                      ],
                       if (!isOnline) ...[
                         const OfflineStatusBadge(
                           snapshotKey: CacheService.snapshotKeyBudgets,
@@ -143,413 +152,87 @@ class BudgetsScreen extends ConsumerWidget {
                       ],
                       const SizedBox(height: 20),
 
-                      // Monthly Budget Overview Hero Card
-                      FadeSlideEntrance.staggered(
-                        index: 1,
-                        child: budgetAsync.when(
-                          loading: () => const KasyabaLoadingSkeleton(lines: 4),
-                          error: (err, _) => Container(
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              color: context.kColors.card,
-                              borderRadius: BorderRadius.circular(28),
-                              border: Border.all(
-                                color: context.kColors.cardBorder,
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.error_outline_rounded,
-                                      color: context.kColors.danger,
-                                      size: 22,
-                                    ),
-                                    SizedBox(width: 10),
-                                    Text(
-                                      'Could not load your budget',
-                                      style: GoogleFonts.dmSans(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                        color: context.kColors.textPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  friendlyErrorMessage(err),
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 14,
-                                    color:
-                                        context.kColors.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: SpringTouch(
-                                    onTap: () =>
-                                        ref.invalidate(budgetStatusProvider),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: context.kColors.primaryButton,
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                      child: Text(
-                                        'Retry',
-                                        style: GoogleFonts.dmSans(
-                                          fontWeight: FontWeight.w700,
-                                          color: context.kColors.onPrimaryButton,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          data: (status) {
-                            final pct = status.overallPercent.clamp(0.0, 100.0);
-                            final pctLabel = '${pct.toStringAsFixed(0)}% Used';
-                            final Color badgeBg;
-                            final Color badgeColor;
-                            final Color progressColor;
-
-                            if (pct >= 100) {
-                              badgeBg = context.kColors.dangerTint;
-                              badgeColor = context.kColors.danger;
-                              progressColor = context.kColors.danger;
-                            } else if (pct >= 80) {
-                              badgeBg = context.kColors.warningTint;
-                              badgeColor = context.kColors.warning;
-                              progressColor = context.kColors.warning;
-                            } else {
-                              badgeBg = context.kColors.successTint;
-                              badgeColor = context.kColors.success;
-                              progressColor = context.kColors.success;
-                            }
-
-                            final remaining =
-                                (status.totalBudget - status.totalSpent);
-
-                            return Container(
-                              padding: const EdgeInsets.all(19),
-                              decoration: BoxDecoration(
-                                color: context.kColors.cardHero,
-                                borderRadius: BorderRadius.circular(28),
-                                border: Border.all(
-                                  color: context.kColors.cardBorderStrong,
-                                  width: 1,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Monthly Budget Overview',
-                                          style: GoogleFonts.dmSans(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w500,
-                                            color: context.kColors.textSecondary,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: badgeBg,
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          pctLabel,
-                                          style: GoogleFonts.dmSans(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: badgeColor,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-                                  FittedBox(
-                                    alignment: Alignment.centerLeft,
-                                    fit: BoxFit.scaleDown,
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.baseline,
-                                      textBaseline: TextBaseline.alphabetic,
-                                      children: [
-                                        Text(
-                                          CurrencyFormatter.format(
-                                            status.totalSpent,
-                                          ),
-                                          style: GoogleFonts.bricolageGrotesque(
-                                            fontSize: 28,
-                                            fontWeight: FontWeight.w700,
-                                            color:
-                                                context.kColors.textPrimary,
-                                            letterSpacing: -0.5,
-                                          ),
-                                        ),
-                                        Text(
-                                          ' / ${CurrencyFormatter.format(status.totalBudget)}',
-                                          style: GoogleFonts.dmSans(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w500,
-                                            color: context.kColors.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  // Luxury progress track
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: LinearProgressIndicator(
-                                      value: (pct / 100).clamp(0.0, 1.0),
-                                      minHeight: 8,
-                                      backgroundColor: context.kColors.icon.withValues(alpha: 0.2),
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        progressColor,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    remaining >= 0
-                                        ? '${CurrencyFormatter.format(remaining)} left to spend this month'
-                                        : '${CurrencyFormatter.format(remaining.abs())} over budget this month',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w400,
-                                      color: remaining >= 0
-                                          ? context.kColors.textSecondary
-                                          : context.kColors.danger,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
+                      // The week at a glance; budgets are monthly, so it
+                      // only shows where today falls.
+                      WeekStrip(
+                        anchor: DateTime.now(),
+                        highlighted: DateTime.now(),
                       ),
-                      const SizedBox(height: 24),
-
-                      // Section Header: CATEGORY BUDGETS
-                      FadeSlideEntrance.staggered(
-                        index: 2,
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 4,
-                          ),
-                          child: Text(
-                            'CATEGORY BUDGETS',
-                            style: GoogleFonts.dmSans(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.0,
-                              color: context.kColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-
-                      // Category Budgets Content
-                      FadeSlideEntrance.staggered(
-                        index: 3,
-                        child: budgetAsync.when(
-                          loading: () => const KasyabaLoadingSkeleton(lines: 3),
-                          error: (err, _) => KasyabaErrorCard(
+                      const SizedBox(height: 14),
+                      ...budgetAsync.when<List<Widget>>(
+                        loading: () => const [
+                          KasyabaLoadingSkeleton(lines: 4),
+                        ],
+                        error: (err, _) => [
+                          KasyabaErrorCard(
                             message: friendlyErrorMessage(err),
                             onRetry: () => ref.invalidate(budgetStatusProvider),
                           ),
-                          data: (status) {
-                            if (status.budgets.isEmpty) {
-                              return Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                  vertical: 32,
+                        ],
+                        data: (status) => status.budgets.isEmpty
+                            ? const [
+                                KasyabaEmptyState(
+                                  icon: Icons.shopping_bag_outlined,
+                                  title: 'No spending limits yet',
+                                  message:
+                                      'Pick a category and set a monthly limit. We track it as you spend.',
                                 ),
-                                decoration: BoxDecoration(
-                                  color: context.kColors.card,
-                                  borderRadius: BorderRadius.circular(28),
-                                  border: Border.all(
-                                    color: context.kColors.cardBorder,
-                                    width: 1,
+                              ]
+                            : [
+                                _buildOverview(context, status),
+                                const SizedBox(height: 18),
+                                Text(
+                                  'Categories',
+                                  style: GoogleFonts.bricolageGrotesque(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w700,
+                                    color: context.kColors.textPrimary,
                                   ),
                                 ),
-                                child: Column(
-                                  children: [
-                                    Container(
-                                      width: 64,
-                                      height: 64,
-                                      decoration: BoxDecoration(
-                                        color: context.kColors.icon.withValues(alpha: 0.2),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Center(
-                                        child: Icon(
-                                          Icons.pie_chart_outline_rounded,
-                                          color: context.kColors.textPrimary,
-                                          size: 32,
+                                const SizedBox(height: 10),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: context.kColors.card,
+                                    borderRadius: BorderRadius.circular(28),
+                                    border: Border.all(
+                                      color: context.kColors.cardBorder,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < status.budgets.length;
+                                        i++
+                                      ) ...[
+                                        if (i > 0)
+                                          Container(
+                                            height: 1,
+                                            color: context.kColors.divider,
+                                          ),
+                                        _buildBudgetItem(
+                                          context,
+                                          ref,
+                                          budget: status.budgets[i],
+                                          categoryName:
+                                              status.budgets[i].categoryId ==
+                                                  null
+                                              ? 'Overall Budget'
+                                              : categoryMap[status
+                                                        .budgets[i]
+                                                        .categoryId] ??
+                                                    'Uncategorized',
+                                          isOnline: isOnline,
                                         ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      'No Category Budgets Set',
-                                      textAlign: TextAlign.center,
-                                      style: GoogleFonts.bricolageGrotesque(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w700,
-                                        color: context.kColors.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      'Assign monthly spending limits to categories like Food, Utilities, or Shopping.',
-                                      textAlign: TextAlign.center,
-                                      style: GoogleFonts.dmSans(
-                                        fontSize: 14,
-                                        color: context.kColors.textSecondary,
-                                        height: 1.45,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 20),
-                                    SpringTouch(
-                                      onTap: isOnline
-                                          ? () => _showCreateBudgetSheet(
-                                              context,
-                                            )
-                                          : null,
-                                      child: Opacity(
-                                        opacity: isOnline ? 1 : 0.5,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 24,
-                                            vertical: 12,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color:
-                                                context.kColors.primaryButton,
-                                            borderRadius: BorderRadius.circular(
-                                              26,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            'Set Category Budget',
-                                            style: GoogleFonts.dmSans(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w700,
-                                              color:
-                                                  context.kColors.onPrimaryButton,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                      ],
+                                    ],
+                                  ),
                                 ),
-                              );
-                            }
-
-                            return Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 19,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: context.kColors.card,
-                                borderRadius: BorderRadius.circular(28),
-                                border: Border.all(
-                                  color: context.kColors.cardBorder,
-                                  width: 1,
-                                ),
-                              ),
-                              child: Column(
-                                children: [
-                                  for (
-                                    int i = 0;
-                                    i < status.budgets.length;
-                                    i++
-                                  ) ...[
-                                    if (i > 0)
-                                      Container(
-                                        height: 1,
-                                        color: context.kColors.divider,
-                                      ),
-                                    _buildBudgetItem(
-                                      context,
-                                      ref,
-                                      budget: status.budgets[i],
-                                      categoryName:
-                                          status.budgets[i].categoryId == null
-                                          ? 'Overall Budget'
-                                          : categoryMap[status
-                                                    .budgets[i]
-                                                    .categoryId] ??
-                                                'Uncategorized',
-                                      isOnline: isOnline,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Add Budget CTA Button at Bottom
-                      FadeSlideEntrance.staggered(
-                        index: 4,
-                         child: SpringTouch(
-                          onTap: isOnline
-                              ? () => _showCreateBudgetSheet(context)
-                              : null,
-                          child: Opacity(
-                            opacity: isOnline ? 1 : 0.5,
-                            child: Container(
-                              height: 56,
-                              decoration: BoxDecoration(
-                                color: context.kColors.primaryButton,
-                                borderRadius: BorderRadius.circular(28),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'New Budget',
-                                style: GoogleFonts.dmSans(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: context.kColors.onPrimaryButton,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                              ],
                       ),
                     ],
                   ),
@@ -558,6 +241,103 @@ class BudgetsScreen extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// "Budget left this month" with how much of the total is used.
+  Widget _buildOverview(BuildContext context, BudgetStatus status) {
+    final colors = context.kColors;
+    final remaining = status.totalBudget - status.totalSpent;
+    final percent = status.overallPercent;
+    final muted = GoogleFonts.dmSans(fontSize: 13, color: colors.textSecondary);
+
+    return Container(
+      padding: const EdgeInsets.all(19),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: colors.cardBorderStrong),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  remaining >= 0
+                      ? 'BUDGET LEFT THIS MONTH'
+                      : 'OVER BUDGET THIS MONTH',
+                  style: muted.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: percent >= 100
+                      ? colors.dangerTint
+                      : colors.textSecondary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  '${percent.toStringAsFixed(0)}% used',
+                  style: GoogleFonts.dmSans(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: percent >= 100 ? colors.danger : colors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              CurrencyFormatter.format(remaining.abs()),
+              style: GoogleFonts.bricolageGrotesque(
+                fontSize: 36,
+                fontWeight: FontWeight.w700,
+                color: remaining >= 0 ? colors.textPrimary : colors.danger,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: LinearProgressIndicator(
+              value: (percent / 100).clamp(0.0, 1.0),
+              minHeight: 10,
+              backgroundColor: colors.textSecondary.withValues(alpha: 0.2),
+              color: percent >= 100 ? colors.danger : colors.icon,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Text(
+                'Spent ${CurrencyFormatter.format(status.totalSpent)}',
+                style: muted,
+              ),
+              Text(
+                'Budget ${CurrencyFormatter.format(status.totalBudget)}',
+                style: muted,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -626,7 +406,7 @@ class BudgetsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${CurrencyFormatter.format(budget.spent)} / ${CurrencyFormatter.format(budget.amount)}',
+                      '${CurrencyFormatter.format(budget.spent)} of ${CurrencyFormatter.format(budget.amount)}',
                       style: GoogleFonts.dmSans(
                         fontSize: 13,
                         fontWeight: FontWeight.w400,
@@ -643,7 +423,11 @@ class BudgetsScreen extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  '${budget.percentUsed.toStringAsFixed(0)}%',
+                  switch (budget.status) {
+                    'exceeded' => 'Over',
+                    'warning' => 'Watch',
+                    _ => 'Good',
+                  },
                   style: GoogleFonts.dmSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -747,14 +531,15 @@ class BudgetsScreen extends ConsumerWidget {
 //  Create Budget Sheet (Matching Luxury Dark Design System)
 // ─────────────────────────────────────────────────────────────
 
-class _CreateBudgetSheet extends ConsumerStatefulWidget {
-  const _CreateBudgetSheet();
+class _CreateBudgetScreen extends ConsumerStatefulWidget {
+  const _CreateBudgetScreen();
 
   @override
-  ConsumerState<_CreateBudgetSheet> createState() => _CreateBudgetSheetState();
+  ConsumerState<_CreateBudgetScreen> createState() =>
+      _CreateBudgetScreenState();
 }
 
-class _CreateBudgetSheetState extends ConsumerState<_CreateBudgetSheet> {
+class _CreateBudgetScreenState extends ConsumerState<_CreateBudgetScreen> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
 
@@ -812,6 +597,135 @@ class _CreateBudgetSheetState extends ConsumerState<_CreateBudgetSheet> {
     }
   }
 
+  Widget _formLabel(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(
+      text,
+      style: GoogleFonts.dmSans(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1,
+        color: context.kColors.textSecondary,
+      ),
+    ),
+  );
+
+  static const List<String> _commonLimits = [
+    'groceries',
+    'rent',
+    'electricity',
+    'water',
+    'internet',
+    'transport',
+    'eating out',
+    'entertainment',
+  ];
+
+  /// Up to eight categories, common ones first, always showing the chosen one.
+  List<Category> _quickCategories(List<Category> categories) {
+    int rank(int index) {
+      final common = _commonLimits.indexOf(categories[index].name.toLowerCase());
+      return common < 0 ? _commonLimits.length + index : common;
+    }
+
+    final order = [for (var i = 0; i < categories.length; i++) i]
+      ..sort((a, b) => rank(a).compareTo(rank(b)));
+    final quick = [for (final i in order.take(8)) categories[i]];
+    final chosen = categories.where((c) => c.id == _selectedCategoryId);
+    if (chosen.isNotEmpty && !quick.contains(chosen.first)) {
+      quick[quick.length - 1] = chosen.first;
+    }
+    return quick;
+  }
+
+  Future<void> _pickMoreCategory(List<Category> categories) async {
+    final picked = await showCategoryPickerSheet(
+      context,
+      selectedName:
+          categories
+              .where((c) => c.id == _selectedCategoryId)
+              .firstOrNull
+              ?.name ??
+          '',
+    );
+    if (picked == null || !mounted) return;
+    if (!_uuidPattern.hasMatch(picked.id)) {
+      KasyabaToast.showInfo(context, 'Reconnect to use this category.');
+      return;
+    }
+    setState(() => _selectedCategoryId = picked.id);
+  }
+
+  /// What this month's spending already is, once a limit has been typed.
+  Widget _spentSoFar(BuildContext context, List<Category> categories) {
+    final dashboard = ref.watch(dashboardProvider).valueOrNull;
+    final limit = double.tryParse(_amountController.text.trim()) ?? 0;
+    if (dashboard == null || limit <= 0) return const SizedBox.shrink();
+
+    final colors = context.kColors;
+    final name = categories
+        .where((c) => c.id == _selectedCategoryId)
+        .firstOrNull
+        ?.name;
+    final spent = name == null
+        ? dashboard.expenses.toDouble()
+        : dashboard.categoryExpenses
+              .where((c) => c.categoryName == name)
+              .fold<double>(0, (sum, c) => sum + c.total);
+    final left = limit - spent;
+    final muted = GoogleFonts.dmSans(fontSize: 13, color: colors.textSecondary);
+
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Spent on ${name ?? 'everything'} so far',
+                  style: muted,
+                ),
+              ),
+              Text(
+                CurrencyFormatter.format(spent),
+                style: GoogleFonts.dmSans(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: (spent / limit).clamp(0.0, 1.0),
+              minHeight: 8,
+              backgroundColor: colors.textSecondary.withValues(alpha: 0.2),
+              color: left < 0 ? colors.danger : colors.success,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            left >= 0
+                ? '${CurrencyFormatter.format(left)} left this month'
+                : '${CurrencyFormatter.format(-left)} over this limit already',
+            style: muted,
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesProvider);
@@ -819,189 +733,141 @@ class _CreateBudgetSheetState extends ConsumerState<_CreateBudgetSheet> {
     final budgetCategories = (categoriesAsync.valueOrNull ?? const <Category>[])
         .where((category) => _uuidPattern.hasMatch(category.id))
         .toList();
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return AppSheet(
-      color: context.kColors.canvas,
-      padding: EdgeInsets.fromLTRB(20, 6, 20, 24 + bottomInset),
-      child: Form(
+    return Scaffold(
+      backgroundColor: context.kColors.canvas,
+      body: Container(
+        decoration: BoxDecoration(gradient: context.kColors.backgroundGradient),
+        child: SafeArea(
+          bottom: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              20,
+              14,
+              20,
+              DashboardTokens.dockClearance,
+            ),
+            child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-              // Title & Subtitle
-              Text(
-                'Create budget',
-                style: GoogleFonts.bricolageGrotesque(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: context.kColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Set a monthly spending limit to protect your daily safe-to-spend.',
-                style: GoogleFonts.dmSans(
-                  fontSize: 14,
-                  color: context.kColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              // Monthly Limit Pill Input Card
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
                 children: [
-                  Padding(
-                    padding: EdgeInsets.only(left: 6, bottom: 8),
+                  IconButton.outlined(
+                    tooltip: 'Back',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(
+                      Icons.arrow_back_rounded,
+                      color: context.kColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
                     child: Text(
-                      'Monthly Limit',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: context.kColors.textSecondary,
+                      'New spending limit',
+                      style: GoogleFonts.bricolageGrotesque(
+                        fontSize: 23,
+                        fontWeight: FontWeight.w700,
+                        color: context.kColors.textPrimary,
                       ),
                     ),
                   ),
-                  Container(
-                    height: 58,
-                    padding: const EdgeInsets.symmetric(horizontal: 21),
-                    decoration: BoxDecoration(
-                      color: context.kColors.inputFill,
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(
-                        color: context.kColors.cardBorder,
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Text(
-                          '₱ ',
-                          style: GoogleFonts.dmSans(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: context.kColors.textPrimary,
-                          ),
-                        ),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _amountController,
-                            autofocus: true,
-                            inputFormatters: [currencyAmountInputFormatter],
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            textInputAction: TextInputAction.done,
-                            onFieldSubmitted: (_) => _submit(),
-                            style: GoogleFonts.dmSans(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: context.kColors.textPrimary,
-                            ),
-                            cursorColor: context.kColors.textPrimary,
-                            decoration: InputDecoration(
-                              hintText: '10000.00',
-                              hintStyle: GoogleFonts.dmSans(
-                                fontSize: 16,
-                                color: context.kColors.icon.withValues(alpha: 0.4),
-                              ),
-                              filled: false,
-                              fillColor: Colors.transparent,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              errorBorder: InputBorder.none,
-                              focusedErrorBorder: InputBorder.none,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                            validator: (v) {
-                              final value = v?.trim() ?? '';
-                              if (value.isEmpty) return 'Enter a budget amount';
-                              final parsed = double.tryParse(value);
-                              if (parsed == null ||
-                                  !parsed.isFinite ||
-                                  parsed <= 0) {
-                                return 'Enter an amount greater than zero';
-                              }
-                              return null;
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _formLabel(context, 'CATEGORY'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 10,
+                children: [
+                  CategoryChoicePill(
+                    label: 'All spending',
+                    isSelected: _selectedCategoryId == null,
+                    onTap: () => setState(() => _selectedCategoryId = null),
                   ),
+                  for (final category in _quickCategories(budgetCategories))
+                    CategoryChoicePill(
+                      label: category.name,
+                      isSelected: _selectedCategoryId == category.id,
+                      onTap: () =>
+                          setState(() => _selectedCategoryId = category.id),
+                    ),
+                  if (budgetCategories.length > 8)
+                    CategoryChoicePill(
+                      label: 'More',
+                      isSelected: false,
+                      onTap: () => _pickMoreCategory(budgetCategories),
+                    ),
                 ],
               ),
               const SizedBox(height: 14),
-
-              // Category Selection Pill Card
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.only(left: 6, bottom: 8),
-                    child: Text(
-                      'Category',
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 18,
+                ),
+                decoration: BoxDecoration(
+                  color: context.kColors.card,
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: context.kColors.cardBorder),
+                ),
+                child: Column(
+                  children: [
+                    TextFormField(
+                      key: const ValueKey('budget-limit'),
+                      controller: _amountController,
+                      textAlign: TextAlign.center,
+                      inputFormatters: [currencyAmountInputFormatter],
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      textInputAction: TextInputAction.done,
+                      onChanged: (_) => setState(() {}),
+                      onFieldSubmitted: (_) => _submit(),
+                      style: GoogleFonts.bricolageGrotesque(
+                        fontSize: 36,
+                        fontWeight: FontWeight.w700,
+                        color: context.kColors.textPrimary,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: '₱ 0',
+                        hintStyle: GoogleFonts.bricolageGrotesque(
+                          fontSize: 36,
+                          fontWeight: FontWeight.w700,
+                          color: context.kColors.textSecondary,
+                        ),
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                        isDense: true,
+                      ),
+                      validator: (v) {
+                        final parsed = double.tryParse(v?.trim() ?? '');
+                        if (parsed == null ||
+                            !parsed.isFinite ||
+                            parsed <= 0) {
+                          return 'Enter an amount greater than zero';
+                        }
+                        return null;
+                      },
+                    ),
+                    Text(
+                      'Monthly limit · repeats every month',
                       style: GoogleFonts.dmSans(
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
                         color: context.kColors.textSecondary,
                       ),
                     ),
-                  ),
-                  Container(
-                    height: 58,
-                    padding: const EdgeInsets.symmetric(horizontal: 21),
-                    decoration: BoxDecoration(
-                      color: context.kColors.inputFill,
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(
-                        color: context.kColors.cardBorder,
-                        width: 1,
-                      ),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String?>(
-                        value: _selectedCategoryId,
-                        isExpanded: true,
-                        dropdownColor: context.kColors.card,
-                        icon: Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          color: context.kColors.textPrimary,
-                        ),
-                        style: GoogleFonts.dmSans(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: context.kColors.textPrimary,
-                        ),
-                        items: [
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('Overall budget (all categories)'),
-                          ),
-                          ...budgetCategories.map(
-                            (category) => DropdownMenuItem<String?>(
-                              value: category.id,
-                              child: Text(
-                                category.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        ],
-                        onChanged: _isSubmitting
-                            ? null
-                            : (value) =>
-                                  setState(() => _selectedCategoryId = value),
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 24),
+              _spentSoFar(context, budgetCategories),
+              const SizedBox(height: 18),
 
               if (!isOnline) ...[
                 const NeedsInternetNotice(
@@ -1013,11 +879,14 @@ class _CreateBudgetSheetState extends ConsumerState<_CreateBudgetSheet> {
 
               // Submit Button
               PillButton(
-                label: 'Create Budget',
+                label: 'Save limit',
                 isLoading: _isSubmitting,
                 onPressed: _isSubmitting || !isOnline ? null : _submit,
               ),
           ],
+        ),
+      ),
+          ),
         ),
       ),
     );

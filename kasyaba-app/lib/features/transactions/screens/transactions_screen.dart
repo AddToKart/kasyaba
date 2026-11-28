@@ -1,7 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -15,6 +15,7 @@ import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
+import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/utils/category_icon_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/app_sheet.dart';
@@ -23,23 +24,10 @@ import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
-
-String? _billRecurrenceLabel(String? recurrence) {
-  switch (recurrence?.toLowerCase()) {
-    case 'monthly':
-      return 'Monthly';
-    case 'weekly':
-      return 'Weekly';
-    case 'once':
-    case 'one-time':
-    case 'one_time':
-    case 'onetime':
-    case 'none':
-      return 'One-time';
-    default:
-      return null;
-  }
-}
+import '../../../shared/widgets/kasyaba_background.dart';
+import '../../../shared/widgets/month_picker_sheet.dart';
+import '../widgets/transaction_detail_sheet.dart';
+import '../widgets/planned_due_card.dart';
 
 Future<void> _showTransactionActions(
   BuildContext context,
@@ -258,45 +246,14 @@ Future<void> _showTransactionActions(
     return;
   }
 
-  final action = await showKasyabaSheet<String>(
-    context: context,
-    builder: (sheetContext) => AppSheet(
-      color: colors.card,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (!transaction.isTransfer)
-            ListTile(
-              leading: Icon(
-                Icons.edit_rounded,
-                color: colors.textPrimary,
-              ),
-              title: Text(
-                'Edit transaction',
-                style: GoogleFonts.dmSans(
-                  fontWeight: FontWeight.bold,
-                  color: colors.textPrimary,
-                ),
-              ),
-              onTap: () => Navigator.of(sheetContext).pop('edit'),
-            ),
-          ListTile(
-            leading: Icon(
-              Icons.delete_outline_rounded,
-              color: colors.danger,
-            ),
-            title: Text(
-              transaction.isTransfer ? 'Delete transfer' : 'Delete transaction',
-              style: GoogleFonts.dmSans(
-                fontWeight: FontWeight.bold,
-                color: colors.danger,
-              ),
-            ),
-            onTap: () => Navigator.of(sheetContext).pop('delete'),
-          ),
-        ],
-      ),
-    ),
+  final accounts = ref.read(accountsProvider).valueOrNull ?? const [];
+  final action = await showTransactionDetailSheet(
+    context,
+    transaction: transaction,
+    accountName: accounts
+        .where((account) => account.id == transaction.accountId)
+        .firstOrNull
+        ?.name,
   );
 
   if (!context.mounted || action == null) return;
@@ -366,8 +323,16 @@ Future<void> _showTransactionActions(
 }
 
 /// ─────────────────────────────────────────────────────────────
-///  Bills & Activity Screen (Figma Node 106:592)
+///  Activity: month summary, filters, day groups and search
 /// ─────────────────────────────────────────────────────────────
+
+/// Recent searches, newest first. Saved on this device for each account.
+final recentSearchesProvider = StateProvider<List<String>>((ref) => const []);
+
+String _recentSearchesKey(String userId) => 'recent_searches_$userId';
+
+const List<String> _filters = ['All', 'Expenses', 'Income', 'Transfers'];
+
 class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
 
@@ -376,966 +341,281 @@ class TransactionsScreen extends ConsumerStatefulWidget {
 }
 
 class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
-  String _activeFilter = 'All'; // 'All', 'Expenses', 'Income'
+  String _activeFilter = _filters.first;
   bool _isSearchOpen = false;
   final TextEditingController _searchController = TextEditingController();
-  DateTime _currentMonth = DateTime(
-    DateTime.now().year,
-    DateTime.now().month,
-    1,
-  );
-  DateTime _selectedCalendarDay = DateTime.now();
+  late DateTime _currentMonth;
+  Timer? _searchDebounce;
+
+  String? _searchCategory;
+  String? _searchAccountId;
+  DateTime? _searchDay;
 
   @override
   void initState() {
     super.initState();
-    final filterFrom = ref.read(transactionFilterProvider).fromDate;
-    if (filterFrom != null) {
-      _currentMonth = DateTime(filterFrom.year, filterFrom.month, 1);
-    }
+    final from = ref.read(transactionFilterProvider).fromDate;
+    final now = DateTime.now();
+    _currentMonth = DateTime(from?.year ?? now.year, from?.month ?? now.month);
     _searchController.addListener(_onSearchChanged);
+    // Show only the month in the header. Providers cannot change mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_isSearchOpen) _showMonth(_currentMonth);
+    });
   }
 
+  /// Filters what is loaded at once, then asks the server for older matches
+  /// when typing pauses.
   void _onSearchChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _searchDebounce?.cancel();
+    if (!_isSearchOpen) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted || !_isSearchOpen) return;
+      // Offline, only what is saved on the device can be searched.
+      final term = ref.read(isOnlineProvider)
+          ? _searchController.text.trim()
+          : '';
+      final filter = ref.read(transactionFilterProvider);
+      if ((filter.search ?? '') == term) return;
+      ref.read(transactionFilterProvider.notifier).state = filter.copyWith(
+        page: 1,
+        search: term.length > 100 ? term.substring(0, 100) : term,
+      );
+    });
+  }
+
+  Future<void> _loadRecentSearches() async {
+    final userId = ref.read(authProvider).userId;
+    if (userId == null || ref.read(recentSearchesProvider).isNotEmpty) return;
+    try {
+      final raw = await ref
+          .read(secureStorageProvider)
+          .readRaw(_recentSearchesKey(userId));
+      if (!mounted || raw == null || raw.isEmpty) return;
+      ref.read(recentSearchesProvider.notifier).state =
+          (jsonDecode(raw) as List<dynamic>).cast<String>();
+    } catch (_) {
+      // Recent searches are only a convenience.
+    }
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
     super.dispose();
   }
 
-  void _pickMonth() async {
-    AppHaptics.selectionClick();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _currentMonth,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
-      initialDatePickerMode: DatePickerMode.year,
-      builder: (ctx, child) {
-        if (child == null) return const SizedBox.shrink();
-        return Theme(data: kasyabaDatePickerTheme(ctx), child: child);
-      },
+  void _showMonth(DateTime month) {
+    setState(() => _currentMonth = DateTime(month.year, month.month));
+    final filter = ref.read(transactionFilterProvider);
+    ref.read(transactionFilterProvider.notifier).state = filter.copyWith(
+      page: 1,
+      fromDate: DateTime(month.year, month.month),
+      toDate: DateTime(month.year, month.month + 1, 0, 23, 59, 59),
     );
-    if (picked != null && mounted) {
-      final month = DateTime(picked.year, picked.month, 1);
-      setState(() {
-        _currentMonth = month;
-      });
-      final filter = ref.read(transactionFilterProvider);
-      ref.read(transactionFilterProvider.notifier).state = filter.copyWith(
-        page: 1,
-        fromDate: month,
-        toDate: DateTime(picked.year, picked.month + 1, 0, 23, 59, 59),
+  }
+
+  void _showPage(int page) {
+    final filter = ref.read(transactionFilterProvider);
+    ref.read(transactionFilterProvider.notifier).state = filter.copyWith(
+      page: page,
+    );
+  }
+
+  void _openSearch() {
+    AppHaptics.selectionClick();
+    unawaited(_loadRecentSearches());
+    setState(() => _isSearchOpen = true);
+    // Search looks across months, newest first.
+    final filter = ref.read(transactionFilterProvider);
+    ref.read(transactionFilterProvider.notifier).state = filter.copyWith(
+      page: 1,
+      clearDates: true,
+    );
+  }
+
+  void _closeSearch() {
+    _rememberSearch();
+    _searchDebounce?.cancel();
+    final filter = ref.read(transactionFilterProvider);
+    ref.read(transactionFilterProvider.notifier).state = filter.copyWith(
+      search: '',
+    );
+    _isSearchOpen = false;
+    _searchController.clear();
+    setState(() {
+      _isSearchOpen = false;
+      _searchCategory = null;
+      _searchAccountId = null;
+      _searchDay = null;
+    });
+    _showMonth(_currentMonth);
+  }
+
+  void _rememberSearch() {
+    final term = _searchController.text.trim();
+    if (term.isEmpty) return;
+    final notifier = ref.read(recentSearchesProvider.notifier);
+    notifier.state = [
+      term,
+      for (final other in notifier.state)
+        if (other.toLowerCase() != term.toLowerCase()) other,
+    ].take(6).toList();
+    final userId = ref.read(authProvider).userId;
+    if (userId != null) {
+      unawaited(
+        ref
+            .read(secureStorageProvider)
+            .writeRaw(
+              _recentSearchesKey(userId),
+              jsonEncode(notifier.state),
+            )
+            .catchError((_) {}),
       );
     }
   }
 
-  // Calculate 7-day week days for calendar strip
-  List<DateTime> _getWeekDays(DateTime anchor) {
-    // Week starting Sunday
-    final weekday = anchor.weekday % 7; // Sunday=0, Monday=1, ...
-    final sunday = anchor.subtract(Duration(days: weekday));
-    return List.generate(7, (i) => sunday.add(Duration(days: i)));
+  Future<void> _pickMonth() async {
+    AppHaptics.selectionClick();
+    final picked = await showMonthPickerSheet(context, selected: _currentMonth);
+    if (picked != null && mounted) _showMonth(picked);
+  }
+
+  bool _matchesType(TransactionEntry t) => switch (_activeFilter) {
+    'Expenses' => t.isExpense,
+    'Income' => !t.isExpense && !t.isTransfer,
+    'Transfers' => t.isTransfer,
+    _ => true,
+  };
+
+  bool _matchesSearch(TransactionEntry t) {
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isNotEmpty &&
+        !t.title.toLowerCase().contains(query) &&
+        !t.categoryName.toLowerCase().contains(query) &&
+        !(t.notes ?? '').toLowerCase().contains(query)) {
+      return false;
+    }
+    if (_searchCategory != null && t.categoryName != _searchCategory) {
+      return false;
+    }
+    if (_searchAccountId != null && t.accountId != _searchAccountId) {
+      return false;
+    }
+    final day = _searchDay;
+    return day == null || DateUtils.isSameDay(day, t.date);
+  }
+
+  /// Income adds, spending subtracts, and transfers move nothing in or out.
+  static double _signed(TransactionEntry t) =>
+      t.isTransfer ? 0 : (t.isExpense ? -t.amount : t.amount);
+
+  static String _signedMoney(double value) {
+    final sign = value > 0 ? '+' : (value < 0 ? '−' : '');
+    return '$sign${CurrencyFormatter.format(value.abs())}';
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.kColors;
-    final topPadding = MediaQuery.paddingOf(context).top;
     final paginatedAsync = ref.watch(paginatedTransactionsProvider);
-    final billsAsync = ref.watch(billsProvider);
     final isOnline = ref.watch(isOnlineProvider);
-    final activeFilter = ref.watch(transactionFilterProvider);
+    final filter = ref.watch(transactionFilterProvider);
+    final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
+    final accountNames = {for (final a in accounts) a.id: a.name};
 
-    final transactions = paginatedAsync.valueOrNull?.items ?? [];
-    final bills = billsAsync.valueOrNull ?? [];
+    final page = paginatedAsync.valueOrNull;
+    final transactions = page?.items ?? const <TransactionEntry>[];
+    final visible = transactions
+        .where(_isSearchOpen ? _matchesSearch : _matchesType)
+        .toList();
 
-    // Filter transactions by search and active filter tab
-    final query = _searchController.text.trim().toLowerCase();
-    final filtered = transactions.where((t) {
-      // Type filter
-      if (_activeFilter == 'Expenses' && !t.isExpense) return false;
-      if (_activeFilter == 'Income' && t.isExpense) return false;
-      // Search query
-      if (query.isNotEmpty) {
-        final title = t.title.toLowerCase();
-        final cat = t.categoryName.toLowerCase();
-        final notes = (t.notes ?? '').toLowerCase();
-        if (!title.contains(query) &&
-            !cat.contains(query) &&
-            !notes.contains(query)) {
-          return false;
-        }
-      }
-      return true;
-    }).toList();
-
-    // Totals are computed from the loaded page (50/page) and exclude planned
-    // or future-dated entries, matching the server's isPosted discipline.
-    final today = DateTime.now();
-    final todayStart = DateTime(today.year, today.month, today.day);
-    double monthlyIncome = 0.0;
-    double monthlySpent = 0.0;
-    for (final t in transactions) {
-      if (t.date.year == _currentMonth.year &&
-          t.date.month == _currentMonth.month) {
-        final entryDay = DateTime(t.date.year, t.date.month, t.date.day);
-        final isPosted = t.status != 'planned' && !entryDay.isAfter(todayStart);
-        if (!isPosted) continue;
-        if (t.isExpense) {
-          monthlySpent += t.amount;
-        } else if (!t.isTransfer) {
-          monthlyIncome += t.amount;
-        }
-      }
-    }
-    final netMonthly = monthlyIncome - monthlySpent;
-
-    // Group transactions by date
-    final Map<String, List<TransactionEntry>> groupedTransactions = {};
-    for (final t in filtered) {
-      final key = DateFormat('yyyy-MM-dd').format(t.date);
-      groupedTransactions.putIfAbsent(key, () => []).add(t);
-    }
-    final sortedGroupKeys = groupedTransactions.keys.toList()
-      ..sort((a, b) => b.compareTo(a));
-
-    // Current week calendar strip
-    final weekDays = _getWeekDays(_selectedCalendarDay);
-    final weekStartStr = DateFormat('MMM d').format(weekDays.first);
-    final weekEndStr = DateFormat('d').format(weekDays.last);
-    final weekRangeLabel = '$weekStartStr–$weekEndStr';
-
-    // Upcoming bills logic
-    final upcomingBills = bills.where((b) {
-      return b.status.toLowerCase() != 'paid';
-    }).toList()..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-
-    // Only surface bills that actually fall inside the displayed week so the
-    // "No upcoming bills this week" copy stays truthful.
-    final weekEndExclusive = weekDays.last.add(const Duration(days: 1));
-    final weekBills = upcomingBills.where((b) {
-      final db = b.dueDate;
-      final due = DateTime(db.year, db.month, db.day);
-      return !due.isBefore(weekDays.first) && due.isBefore(weekEndExclusive);
-    }).toList();
-
-    return Theme(
-      data: Theme.of(context).copyWith(
-        inputDecorationTheme: const InputDecorationTheme(
-          filled: false,
-          fillColor: Colors.transparent,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          contentPadding: EdgeInsets.zero,
-        ),
-      ),
-      child: Scaffold(
-        backgroundColor: colors.canvas,
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: BoxDecoration(
-            color: colors.canvas,
-            gradient: colors.backgroundGradient,
-          ),
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(20, topPadding + 12, 20, DashboardTokens.dockClearance),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Scaffold(
+      backgroundColor: colors.canvas,
+      body: KasyabaBackground(
+        child: SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            color: colors.textPrimary,
+            backgroundColor: colors.card,
+            onRefresh: () async =>
+                ref.invalidate(paginatedTransactionsProvider),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                20,
+                16,
+                20,
+                DashboardTokens.dockClearance,
+              ),
               children: [
-                // ── Top Header Row (Node 82:510) ───────────────────────────
-                FadeSlideEntrance.staggered(
-                  index: 0,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Bills & Activity',
-                            style: GoogleFonts.bricolageGrotesque(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: colors.textPrimary,
-                            ),
-                          ),
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              AppHaptics.selectionClick();
-                              setState(() {
-                                _isSearchOpen = !_isSearchOpen;
-                                if (!_isSearchOpen) _searchController.clear();
-                              });
-                            },
-                            child: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: colors.card,
-                                borderRadius: BorderRadius.circular(24),
-                                border: Border.all(
-                                  color: colors.cardBorder,
-                                  width: 1,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: ColorFiltered(
-                                colorFilter: ColorFilter.mode(
-                                  colors.icon,
-                                  BlendMode.srcIn,
-                                ),
-                                child: SvgPicture.asset(
-                                  'assets/images/activity_search.svg',
-                                  width: 22,
-                                  height: 22,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_isSearchOpen) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          height: 48,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(
-                            color: colors.card,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: colors.cardBorderStrong,
-                              width: 1,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.search_rounded,
-                                color: colors.textSecondary,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: TextFormField(
-                                  controller: _searchController,
-                                  autofocus: true,
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 15,
-                                    color: colors.textPrimary,
-                                  ),
-                                  cursorColor: colors.textPrimary,
-                                  decoration: InputDecoration(
-                                    hintText: 'Search transactions...',
-                                    hintStyle: GoogleFonts.dmSans(
-                                      fontSize: 15,
-                                      color: colors.textSecondary
-                                          .withValues(alpha: 0.5),
-                                    ),
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    filled: false,
-                                    fillColor: Colors.transparent,
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                ),
-                              ),
-                              if (_searchController.text.isNotEmpty)
-                                GestureDetector(
-                                  onTap: () => _searchController.clear(),
-                                  child: Icon(
-                                    Icons.close_rounded,
-                                    color: colors.textSecondary,
-                                    size: 18,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-
+                if (_isSearchOpen)
+                  ..._searchHeader(transactions, accounts)
+                else ...[
+                  ..._monthHeader(transactions),
+                  const PlannedDueCard(),
+                ],
                 if (!isOnline) ...[
                   OfflineStatusBadge(
                     snapshotKey: CacheService.transactionsKey(
-                      page: activeFilter.page,
-                      from: activeFilter.fromDate,
-                      to: activeFilter.toDate,
+                      page: filter.page,
+                      from: filter.fromDate,
+                      to: filter.toDate,
                     ),
                   ),
                   const SizedBox(height: 12),
                 ],
-
-                // ── Month Selector & Net Row (Node 82:516) ──────────────────
-                FadeSlideEntrance.staggered(
-                  index: 1,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _pickMonth,
-                            child: Row(
-                              children: [
-                                Text(
-                                  DateFormat('MMMM yyyy').format(_currentMonth),
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                    color: colors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                ColorFiltered(
-                                  colorFilter: ColorFilter.mode(
-                                    colors.icon,
-                                    BlendMode.srcIn,
-                                  ),
-                                  child: SvgPicture.asset(
-                                    'assets/images/activity_chevron_down.svg',
-                                    width: 14,
-                                    height: 14,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          RichText(
-                            text: TextSpan(
-                              style: GoogleFonts.dmSans(
-                                fontSize: 14,
-                                color: colors.textSecondary,
-                              ),
-                              children: [
-                                const TextSpan(text: 'Net '),
-                                TextSpan(
-                                  text: CurrencyFormatter.format(netMonthly),
-                                  style: GoogleFonts.dmSans(
-                                    fontWeight: FontWeight.bold,
-                                    color: colors.textPrimary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                if (paginatedAsync.hasError && transactions.isEmpty)
+                  if (!isOnline)
+                    const NeedsInternetNotice(
+                      message:
+                          "This month isn't saved on this device — reconnect to load it.",
+                    )
+                  else
+                    KasyabaErrorCard(
+                      message: friendlyErrorMessage(
+                        paginatedAsync.error,
+                        fallback: 'Could not load transactions.',
                       ),
-                      const SizedBox(height: 14),
-
-                      // ── Monthly Totals Row (Node 82:521) ─────────────────────────
-                      Row(
-                        children: [
-                          // Income Card
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 15,
-                                vertical: 11,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.card,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: colors.cardBorder,
-                                  width: 1,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Income',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 12,
-                                      color: colors.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    CurrencyFormatter.format(monthlyIncome),
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.bold,
-                                      color: colors.success,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          // Spent Card
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 15,
-                                vertical: 11,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.card,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: colors.cardBorder,
-                                  width: 1,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Spent',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 12,
-                                      color: colors.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    CurrencyFormatter.format(monthlySpent),
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.bold,
-                                      color: colors.danger,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
+                      onRetry: () =>
+                          ref.invalidate(paginatedTransactionsProvider),
+                    )
+                else if (paginatedAsync.isLoading && transactions.isEmpty)
+                  const KasyabaLoadingSkeleton(lines: 4)
+                else if (_isSearchOpen)
+                  ..._searchResults(visible, accountNames)
+                else if (visible.isEmpty)
+                  _emptyState()
+                else
+                  ..._dayGroups(visible, accountNames),
+                if (page != null && page.totalPages > 1)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton(
+                        tooltip: 'Newer',
+                        onPressed: page.hasPrevPage
+                            ? () => _showPage(page.page - 1)
+                            : null,
+                        icon: const Icon(Icons.chevron_left_rounded),
+                      ),
+                      Text(
+                        'Page ${page.page} of ${page.totalPages}',
+                        style: _muted(13),
+                      ),
+                      IconButton(
+                        tooltip: 'Older',
+                        onPressed: page.hasNextPage
+                            ? () => _showPage(page.page + 1)
+                            : null,
+                        icon: const Icon(Icons.chevron_right_rounded),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 24),
-
-                // ── Upcoming Bills Section (Node 82:528) ────────────────────
-                FadeSlideEntrance.staggered(
-                  index: 2,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Upcoming bills',
-                            style: GoogleFonts.bricolageGrotesque(
-                              fontSize: 19,
-                              fontWeight: FontWeight.bold,
-                              color: colors.textPrimary,
-                            ),
-                          ),
-                          Row(
-                            children: [
-                              SpringTouch(
-                                scaleDown: 0.94,
-                                onTap: () {
-                                  AppHaptics.selectionClick();
-                                  context.push('/bills');
-                                },
-                                child: Container(
-                                  height: 36,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: colors.cardBorder,
-                                      width: 1,
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    'View bills',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold,
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              SpringTouch(
-                                scaleDown: 0.94,
-                                onTap: () {
-                                  AppHaptics.selectionClick();
-                                  context.push('/bills/add');
-                                },
-                                child: Container(
-                                  height: 36,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.textPrimary,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      ColorFiltered(
-                                        colorFilter: ColorFilter.mode(
-                                          colors.onPrimaryButton,
-                                          BlendMode.srcIn,
-                                        ),
-                                        child: SvgPicture.asset(
-                                          'assets/images/activity_add.svg',
-                                          width: 18,
-                                          height: 18,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'Add a bill',
-                                        style: GoogleFonts.dmSans(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: colors.onPrimaryButton,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Bill Schedule Card (Node 82:535)
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: colors.card,
-                          borderRadius: BorderRadius.circular(28),
-                          border: Border.all(
-                            color: colors.cardBorder,
-                            width: 1,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Calendar Heading Row
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  weekRangeLabel,
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 12,
-                                    color:
-                                        colors.textSecondary,
-                                  ),
-                                ),
-                                GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => context.push('/bills'),
-                                  child: Text(
-                                    'View month',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-
-                            // 7-Day Week Calendar Strip (Node 82:539)
-                            Row(
-                              children: weekDays.map((day) {
-                                final dayLetters = [
-                                  'S',
-                                  'M',
-                                  'T',
-                                  'W',
-                                  'T',
-                                  'F',
-                                  'S',
-                                ];
-                                final dayLetter = dayLetters[day.weekday % 7];
-                                final isSelected =
-                                    day.year == _selectedCalendarDay.year &&
-                                    day.month == _selectedCalendarDay.month &&
-                                    day.day == _selectedCalendarDay.day;
-                                final hasBill = bills.any(
-                                  (b) =>
-                                      b.status.toLowerCase() != 'paid' &&
-                                      b.dueDate.year == day.year &&
-                                      b.dueDate.month == day.month &&
-                                      b.dueDate.day == day.day,
-                                );
-
-                                return Expanded(
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () {
-                                      AppHaptics.selectionClick();
-                                      setState(
-                                        () => _selectedCalendarDay = day,
-                                      );
-                                    },
-                                    child: Container(
-                                      height: 57,
-                                      decoration: BoxDecoration(
-                                        color: isSelected
-                                            ? colors.textPrimary
-                                            : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(22),
-                                      ),
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            dayLetter,
-                                            style: GoogleFonts.dmSans(
-                                              fontSize: 12,
-                                              color: isSelected
-                                                  ? colors.onPrimaryButton
-                                                  : colors.textSecondary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '${day.day}',
-                                            style: GoogleFonts.dmSans(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.bold,
-                                              color: isSelected
-                                                  ? colors.onPrimaryButton
-                                                  : colors.textPrimary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          // Apricot dot if bill on this day
-                                          if (hasBill)
-                                            Container(
-                                              width: 4,
-                                              height: 4,
-                                              decoration: BoxDecoration(
-                                                color: isSelected
-                                                    ? colors.onPrimaryButton
-                                                    : colors.danger,
-                                                borderRadius:
-                                                    BorderRadius.circular(2),
-                                              ),
-                                            )
-                                          else
-                                            const SizedBox(height: 4),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Hairline Divider
-                            Container(
-                              height: 1,
-                              color: colors.divider,
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Upcoming Bill Item (Node 82:574)
-                            if (billsAsync.hasError && bills.isEmpty) ...[
-                              KasyabaErrorCard(
-                                message: friendlyErrorMessage(
-                                  billsAsync.error,
-                                  fallback: 'Could not load upcoming bills.',
-                                ),
-                                onRetry: () => ref.invalidate(billsProvider),
-                              ),
-                            ] else if (billsAsync.isLoading &&
-                                bills.isEmpty) ...[
-                              const KasyabaLoadingSkeleton(lines: 2),
-                            ] else if (weekBills.isNotEmpty) ...[
-                              _buildBillItemRow(weekBills.first),
-                            ] else ...[
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 8,
-                                ),
-                                child: Text(
-                                  'No upcoming bills this week',
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 14,
-                                    color:
-                                        colors.textSecondary,
-                                  ),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // ── Activity Section (Node 82:583) ──────────────────────────
-                FadeSlideEntrance.staggered(
-                  index: 3,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Activity',
-                            style: GoogleFonts.bricolageGrotesque(
-                              fontSize: 19,
-                              fontWeight: FontWeight.bold,
-                              color: colors.textPrimary,
-                            ),
-                          ),
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => context.push('/transactions/add'),
-                            child: Container(
-                              height: 36,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.textPrimary,
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Row(
-                                children: [
-                                  ColorFiltered(
-                                    colorFilter: ColorFilter.mode(
-                                      colors.onPrimaryButton,
-                                      BlendMode.srcIn,
-                                    ),
-                                    child: SvgPicture.asset(
-                                      'assets/images/activity_add.svg',
-                                      width: 18,
-                                      height: 18,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'Add transaction',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold,
-                                      color: colors.onPrimaryButton,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-
-                      // 3-Way Physical Sliding Filter Pill: All / Expenses / Income (Node 82:588)
-                      SlidingSegmentedPill(
-                        items: const ['All', 'Expenses', 'Income'],
-                        selectedIndex: switch (_activeFilter) {
-                          'Expenses' => 1,
-                          'Income' => 2,
-                          _ => 0,
-                        },
-                        onChanged: (idx) {
-                          setState(() {
-                            _activeFilter = switch (idx) {
-                              1 => 'Expenses',
-                              2 => 'Income',
-                              _ => 'All',
-                            };
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // ── Grouped Daily Transactions List (Node 82:597) ───────────
-                FadeSlideEntrance.staggered(
-                  index: 4,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (paginatedAsync.hasError && transactions.isEmpty) ...[
-                        if (!isOnline)
-                          const NeedsInternetNotice(
-                            message:
-                                "This month isn't saved on this device — reconnect to load it.",
-                          )
-                        else
-                          KasyabaErrorCard(
-                            message: friendlyErrorMessage(
-                              paginatedAsync.error,
-                              fallback: 'Could not load transactions.',
-                            ),
-                            onRetry: () =>
-                                ref.invalidate(paginatedTransactionsProvider),
-                          ),
-                      ] else if (paginatedAsync.isLoading &&
-                          transactions.isEmpty) ...[
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 40),
-                          child: Center(
-                            child: CircularProgressIndicator(
-                              color: colors.textPrimary,
-                              strokeWidth: 2.5,
-                            ),
-                          ),
-                        ),
-                      ] else if (sortedGroupKeys.isEmpty) ...[
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 40),
-                          child: Center(
-                            child: Text(
-                              _isSearchOpen && _searchController.text.isNotEmpty
-                                  ? 'No transactions found matching "${_searchController.text}"'
-                                  : 'No transactions recorded yet',
-                              style: GoogleFonts.dmSans(
-                                fontSize: 15,
-                                color: colors.textSecondary,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        ),
-                      ] else ...[
-                        ...sortedGroupKeys.map((groupKey) {
-                          final groupItems = groupedTransactions[groupKey]!;
-                          final firstDate = groupItems.first.date;
-                          final groupHeaderDate = _formatGroupHeaderDate(
-                            firstDate,
-                          );
-
-                          // Daily net sum
-                          double dailyNet = 0.0;
-                          for (final item in groupItems) {
-                            if (item.isExpense) {
-                              dailyNet -= item.amount;
-                            } else if (!item.isTransfer) {
-                              dailyNet += item.amount;
-                            }
-                          }
-
-                          final isNetPositive = dailyNet > 0;
-                          final isNetNegative = dailyNet < 0;
-                          final netSign = isNetPositive
-                              ? '+'
-                              : (isNetNegative ? '−' : '');
-                          final netFormatted =
-                              '$netSign${CurrencyFormatter.format(dailyNet.abs())}';
-
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                // Date & daily net row (Node 82:598)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 4,
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        groupHeaderDate,
-                                        style: GoogleFonts.dmSans(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          letterSpacing: 1.0,
-                                          color: colors.textSecondary,
-                                        ),
-                                      ),
-                                      Text(
-                                        netFormatted,
-                                        style: GoogleFonts.dmSans(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: isNetPositive
-                                              ? colors.success
-                                              : (isNetNegative
-                                                    ? colors.textSecondary
-                                                    : colors.textSecondary),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-
-                                // Transactions Card Container (Node 82:601)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.card,
-                                    borderRadius: BorderRadius.circular(28),
-                                    border: Border.all(
-                                      color: colors.cardBorder,
-                                      width: 1,
-                                    ),
-                                  ),
-                                  child: ListView.separated(
-                                    shrinkWrap: true,
-                                    physics:
-                                        const NeverScrollableScrollPhysics(),
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 3,
-                                    ),
-                                    itemCount: groupItems.length,
-                                    separatorBuilder: (_, _) => Container(
-                                      height: 1,
-                                      color: colors.divider,
-                                    ),
-                                    itemBuilder: (ctx, idx) {
-                                      final t = groupItems[idx];
-                                      return _buildTransactionItemRow(t);
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
-                      ],
-                    ],
-                  ),
-                ),
               ],
             ),
           ),
@@ -1344,88 +624,322 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
-  // ── Bill Item Row (Node 82:574) ───────────────────────────────────────────
-  Widget _buildBillItemRow(BillItem bill) {
-    final colors = context.kColors;
-    final dueFormatted = DateFormat('EEE, MMM d').format(bill.dueDate);
-    final recurrenceLabel = _billRecurrenceLabel(bill.recurrence);
-    final scheduleLabel = recurrenceLabel == null
-        ? dueFormatted
-        : '$dueFormatted · $recurrenceLabel';
-    final daysUntil = bill.dueDate.difference(DateTime.now()).inDays;
-    final statusText = daysUntil < 0
-        ? 'Overdue by ${-daysUntil} days'
-        : (daysUntil == 0 ? 'Due today' : 'Due in $daysUntil days');
+  TextStyle _muted(double size) => GoogleFonts.dmSans(
+    fontSize: size,
+    color: context.kColors.textSecondary,
+  );
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => context.push('/bills'),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    bill.name,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    scheduleLabel,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 12,
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  CurrencyFormatter.format(bill.amount),
-                  style: GoogleFonts.dmSans(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  statusText,
-                  style: GoogleFonts.dmSans(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: colors.danger,
-                  ),
-                ),
-              ],
-            ),
-          ],
+  TextStyle _strong(double size, [Color? color]) => GoogleFonts.dmSans(
+    fontSize: size,
+    fontWeight: FontWeight.w700,
+    color: color ?? context.kColors.textPrimary,
+    fontFeatures: CurrencyFormatter.tabularFigures,
+  );
+
+  Widget _roundButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool filled = false,
+  }) {
+    final colors = context.kColors;
+    return Semantics(
+      button: true,
+      label: label,
+      child: SpringTouch(
+        scaleDown: 0.9,
+        onTap: onTap,
+        child: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: filled ? colors.primaryButton : colors.card,
+            border: filled ? null : Border.all(color: colors.cardBorder),
+          ),
+          child: Icon(
+            icon,
+            size: 22,
+            color: filled ? colors.onPrimaryButton : colors.textPrimary,
+          ),
         ),
       ),
     );
   }
 
-  // ── Transaction Item Row (Node 82:603) ────────────────────────────────────
-  Widget _buildTransactionItemRow(TransactionEntry t) {
+  // ── Month view ─────────────────────────────────────────────────────
+
+  List<Widget> _monthHeader(List<TransactionEntry> transactions) {
     final colors = context.kColors;
-    final isExpense = t.isExpense;
-    final isTransfer = t.isTransfer;
-    final amountSign = isExpense ? '−' : (isTransfer ? '' : '+');
-    final amountColor = isExpense
+    // Totals cover the loaded page and skip planned or future entries,
+    // matching the server's posted-only rule.
+    final today = DateUtils.dateOnly(DateTime.now());
+    var income = 0.0;
+    var spent = 0.0;
+    for (final t in transactions) {
+      if (!DateUtils.isSameMonth(t.date, _currentMonth)) continue;
+      if (t.status == 'planned' ||
+          DateUtils.dateOnly(t.date).isAfter(today)) {
+        continue;
+      }
+      if (t.isExpense) {
+        spent += t.amount;
+      } else if (!t.isTransfer) {
+        income += t.amount;
+      }
+    }
+
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Activity',
+              style: GoogleFonts.bricolageGrotesque(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                color: colors.textPrimary,
+              ),
+            ),
+          ),
+          _roundButton(
+            icon: Icons.search_rounded,
+            label: 'Search transactions',
+            onTap: _openSearch,
+          ),
+          const SizedBox(width: 10),
+          _roundButton(
+            icon: Icons.add_rounded,
+            label: 'Add transaction',
+            filled: true,
+            onTap: () => context.push('/transactions/add'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          IconButton(
+            tooltip: 'Previous month',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => _showMonth(
+              DateTime(_currentMonth.year, _currentMonth.month - 1),
+            ),
+            icon: Icon(Icons.chevron_left_rounded, color: colors.textPrimary),
+          ),
+          Flexible(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _pickMonth,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  children: [
+                    Text(
+                      DateFormat('MMMM yyyy').format(_currentMonth),
+                      style: _strong(16),
+                    ),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: colors.textPrimary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Next month',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => _showMonth(
+              DateTime(_currentMonth.year, _currentMonth.month + 1),
+            ),
+            icon: Icon(Icons.chevron_right_rounded, color: colors.textPrimary),
+          ),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  children: [
+                    Text('Net ', style: _muted(13)),
+                    Text(_signedMoney(income - spent), style: _strong(13)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          Expanded(child: _totalCard('Income', income, colors.success)),
+          const SizedBox(width: 10),
+          Expanded(child: _totalCard('Spent', spent, colors.danger)),
+        ],
+      ),
+      const SizedBox(height: 14),
+      SlidingSegmentedPill(
+        height: 48,
+        pillRadius: 22,
+        borderRadius: 28,
+        items: _filters,
+        selectedIndex: _filters.indexOf(_activeFilter),
+        onChanged: (index) =>
+            setState(() => _activeFilter = _filters[index]),
+      ),
+      const SizedBox(height: 16),
+    ];
+  }
+
+  Widget _totalCard(String label, double amount, Color color) {
+    final colors = context.kColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: _muted(12.5)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              CurrencyFormatter.format(amount),
+              style: _strong(17, color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyState() {
+    final month = DateFormat('MMMM').format(_currentMonth);
+    final kind = switch (_activeFilter) {
+      'Expenses' => 'expenses',
+      'Income' => 'income',
+      'Transfers' => 'transfers',
+      _ => 'transactions',
+    };
+    return KasyabaEmptyState(
+      icon: Icons.receipt_long_outlined,
+      title: 'No $kind in $month',
+      message:
+          'Add an expense or income and it will show up here, grouped by day.',
+    );
+  }
+
+  List<Widget> _dayGroups(
+    List<TransactionEntry> entries,
+    Map<String, String> accountNames,
+  ) {
+    final groups = <DateTime, List<TransactionEntry>>{};
+    for (final t in entries) {
+      groups.putIfAbsent(DateUtils.dateOnly(t.date), () => []).add(t);
+    }
+    final days = groups.keys.toList()..sort((a, b) => b.compareTo(a));
+    final colors = context.kColors;
+
+    return [
+      for (final day in days) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  DateUtils.isSameDay(day, DateTime.now())
+                      ? 'TODAY · ${DateFormat('MMM d').format(day).toUpperCase()}'
+                      : DateFormat('MMM d').format(day).toUpperCase(),
+                  style: _muted(12).copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1,
+                  ),
+                ),
+              ),
+              Text(
+                'Net ${_signedMoney(groups[day]!.fold(0.0, (sum, t) => sum + _signed(t)))}',
+                style: _strong(
+                  13,
+                  groups[day]!.fold(0.0, (sum, t) => sum + _signed(t)) > 0
+                      ? colors.success
+                      : colors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        _rowCard(groups[day]!, accountNames, showDate: false),
+        const SizedBox(height: 14),
+      ],
+    ];
+  }
+
+  Widget _rowCard(
+    List<TransactionEntry> entries,
+    Map<String, String> accountNames, {
+    required bool showDate,
+  }) {
+    final colors = context.kColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: colors.cardBorder),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: colors.divider),
+            _row(entries[i], accountNames[entries[i].accountId], showDate),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _row(TransactionEntry t, String? accountName, bool showDate) {
+    final colors = context.kColors;
+    final sign = t.isTransfer ? '' : (t.isExpense ? '−' : '+');
+    final color = t.isTransfer
+        ? colors.textPrimary
+        : (t.isExpense ? colors.danger : colors.success);
+    final tag = t.isSyncFailed
+        ? 'Sync failed'
+        : t.isPendingSync
+        ? 'Pending'
+        : t.isAwaitingConfirmation
+        ? 'To confirm'
+        : t.isScheduled
+        ? 'Planned'
+        : t.isBill
+        ? 'Bill'
+        : null;
+    final tagColor = t.isSyncFailed
         ? colors.danger
-        : (isTransfer
-              ? colors.textPrimary
-              : colors.success);
+        : tag == 'Bill'
+        ? colors.textSecondary
+        : colors.warning;
+    // The server titles a transfer "Transfer to <wallet>".
+    const toPrefix = 'Transfer to ';
+    final destination = t.isTransfer && t.title.startsWith(toPrefix)
+        ? t.title.substring(toPrefix.length)
+        : null;
+    final subtitle = [
+      ?t.categoryUnderTitle,
+      if (showDate) DateFormat('MMM d').format(t.date),
+      if (accountName != null)
+        destination == null ? accountName : '$accountName → $destination',
+    ].join(' · ');
 
     return SpringTouch(
       scaleDown: 0.98,
@@ -1435,62 +949,66 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         padding: const EdgeInsets.symmetric(vertical: 13),
         child: Row(
           children: [
-            // Squircle Category Icon (Node 82:604)
             Container(
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: colors.canvas.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(23),
-                border: Border.all(color: colors.cardBorderStrong, width: 1),
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.cardBorderStrong),
               ),
-              alignment: Alignment.center,
               child: Icon(
-                CategoryIconHelper.getIcon(t.categoryName),
+                t.isTransfer
+                    ? Icons.swap_horiz_rounded
+                    : CategoryIconHelper.getIcon(t.categoryName),
                 size: 20,
                 color: colors.textPrimary,
               ),
             ),
             const SizedBox(width: 12),
-
-            // Title & Category details (Node 82:608)
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    t.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textPrimary,
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          t.displayTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _strong(15.5),
+                        ),
+                      ),
+                      if (tag != null) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tagColor.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(tag, style: _strong(10.5, tagColor)),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    t.categoryName,
+                    subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 12,
-                      color: colors.textSecondary,
-                    ),
+                    style: _muted(12.5),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-
-            // Amount (Node 82:611)
             Text(
-              '$amountSign${CurrencyFormatter.format(t.amount)}',
-              style: GoogleFonts.dmSans(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                color: amountColor,
-              ),
+              '$sign${CurrencyFormatter.format(t.amount)}',
+              style: _strong(15, color),
             ),
           ],
         ),
@@ -1498,11 +1016,234 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
-  String _formatGroupHeaderDate(DateTime date) {
-    final now = DateTime.now();
-    final isToday =
-        date.year == now.year && date.month == now.month && date.day == now.day;
-    final formatted = DateFormat('MMM d').format(date).toUpperCase();
-    return isToday ? 'TODAY · $formatted' : formatted;
+  // ── Search view ────────────────────────────────────────────────────
+
+  List<Widget> _searchHeader(
+    List<TransactionEntry> transactions,
+    List<Account> accounts,
+  ) {
+    final colors = context.kColors;
+    final categories = {for (final t in transactions) t.categoryName}.toList()
+      ..sort();
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(26),
+      borderSide: BorderSide(color: color),
+    );
+
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: TextField(
+              key: const ValueKey('activity-search'),
+              controller: _searchController,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _rememberSearch(),
+              style: _muted(15).copyWith(color: colors.textPrimary),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: colors.card,
+                hintText: 'Search transactions',
+                hintStyle: _muted(15),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  color: colors.textSecondary,
+                ),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear',
+                        onPressed: _searchController.clear,
+                        icon: Icon(
+                          Icons.close_rounded,
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                enabledBorder: border(colors.cardBorder),
+                focusedBorder: border(colors.cardBorderStrong),
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: _closeSearch,
+            child: Text('Cancel', style: _strong(14)),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          _searchFilter(
+            _searchCategory ?? 'Category',
+            _searchCategory != null,
+            () => _pickSearchOption('Category', {
+              for (final name in categories) name: name,
+            }, (value) => _searchCategory = value),
+          ),
+          _searchFilter(
+            accounts
+                    .where((a) => a.id == _searchAccountId)
+                    .firstOrNull
+                    ?.name ??
+                'Account',
+            _searchAccountId != null,
+            () => _pickSearchOption('Account', {
+              for (final a in accounts) a.id: a.name,
+            }, (value) => _searchAccountId = value),
+          ),
+          _searchFilter(
+            _searchDay == null
+                ? 'Date'
+                : DateFormat('MMM d').format(_searchDay!),
+            _searchDay != null,
+            _pickSearchDay,
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+    ];
+  }
+
+  Widget _searchFilter(String label, bool active, VoidCallback onTap) {
+    final colors = context.kColors;
+    return ActionChip(
+      onPressed: onTap,
+      backgroundColor: active ? colors.primaryButton : colors.card,
+      side: BorderSide(color: colors.cardBorder),
+      shape: const StadiumBorder(),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: _strong(
+              13,
+              active ? colors.onPrimaryButton : colors.textPrimary,
+            ),
+          ),
+          Icon(
+            Icons.keyboard_arrow_down_rounded,
+            size: 18,
+            color: active ? colors.onPrimaryButton : colors.textPrimary,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// An empty string stands for "Any", which clears the filter.
+  Future<void> _pickSearchOption(
+    String title,
+    Map<String, String> options,
+    void Function(String?) apply,
+  ) async {
+    final picked = await showKasyabaSheet<String>(
+      context: context,
+      builder: (sheetContext) => AppSheet(
+        color: sheetContext.kColors.card,
+        child: Column(
+          children: [
+            for (final entry in {'': 'Any ${title.toLowerCase()}', ...options}
+                .entries)
+              ListTile(
+                title: Text(entry.value, style: _strong(15)),
+                onTap: () => Navigator.of(sheetContext).pop(entry.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => apply(picked.isEmpty ? null : picked));
+    }
+  }
+
+  /// Picking the selected day again clears it.
+  Future<void> _pickSearchDay() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _searchDay ?? DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100, 12, 31),
+      helpText: 'Show one day (pick it again to clear)',
+      builder: (ctx, child) => Theme(
+        data: kasyabaDatePickerTheme(ctx),
+        child: child ?? const SizedBox.shrink(),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(
+      () => _searchDay = DateUtils.isSameDay(picked, _searchDay)
+          ? null
+          : picked,
+    );
+  }
+
+  List<Widget> _searchResults(
+    List<TransactionEntry> results,
+    Map<String, String> accountNames,
+  ) {
+    final recent = ref.watch(recentSearchesProvider);
+    final total = results.fold(0.0, (sum, t) => sum + _signed(t));
+    final isSearching =
+        _searchController.text.trim().isNotEmpty ||
+        _searchCategory != null ||
+        _searchAccountId != null ||
+        _searchDay != null;
+    final label = _muted(12).copyWith(
+      fontWeight: FontWeight.w700,
+      letterSpacing: 1,
+    );
+
+    return [
+      if (isSearching) ...[
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${results.length} ${results.length == 1 ? 'RESULT' : 'RESULTS'}',
+                style: label,
+              ),
+            ),
+            if (results.isNotEmpty)
+              Text(
+                '${_signedMoney(total)} total',
+                style: _strong(
+                  13,
+                  total < 0
+                      ? context.kColors.danger
+                      : context.kColors.textPrimary,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (results.isNotEmpty)
+          _rowCard(results, accountNames, showDate: true),
+        const SizedBox(height: 18),
+      ],
+      if (recent.isNotEmpty) ...[
+        Text('RECENT SEARCHES', style: label),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final term in recent)
+              ActionChip(
+                label: Text(term, style: _strong(13)),
+                backgroundColor: context.kColors.card,
+                side: BorderSide(color: context.kColors.cardBorder),
+                shape: const StadiumBorder(),
+                onPressed: () => _searchController.text = term,
+              ),
+          ],
+        ),
+      ],
+    ];
   }
 }

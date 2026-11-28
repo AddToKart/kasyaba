@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -12,6 +14,7 @@ import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/offline/offline_capabilities.dart';
 import '../../../core/providers/api_providers.dart';
+import '../../../core/providers/onboarding_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/app_sheet.dart';
@@ -19,7 +22,10 @@ import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
-import '../../dashboard/widgets/dashboard_tokens.dart';
+import '../../../shared/widgets/amount_keypad.dart';
+import '../../../core/api/api_client.dart';
+import '../../../core/api/category_resolver.dart';
+import '../widgets/category_picker_sheet.dart';
 
 DateTime _dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
 
@@ -56,7 +62,6 @@ class AddTransactionScreen extends ConsumerStatefulWidget {
 }
 
 class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
-  final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _notesController = TextEditingController();
@@ -74,7 +79,24 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   String? _selectedToAccount;
   DateTime _selectedDate = _dateOnly(DateTime.now());
   String _selectedFeePreset = 'Free';
-  String _selectedIncomeSource = 'Salary';
+  String? _chosenIncomeSource;
+
+  /// Starts on what this person actually receives. Only reads what is already
+  /// loaded, so opening the sheet never waits for the network.
+  String get _selectedIncomeSource {
+    if (_chosenIncomeSource != null) return _chosenIncomeSource!;
+    final saved = ref.exists(userProfileProvider)
+        ? ref.read(userProfileProvider).valueOrNull?.incomeType
+        : null;
+    final remembered = ref.exists(incomeTypeProvider)
+        ? ref.read(incomeTypeProvider).valueOrNull
+        : null;
+    return switch (saved ?? remembered) {
+      'allowance' => 'Allowance',
+      'other' => 'Other',
+      _ => 'Salary',
+    };
+  }
 
   static const List<String> _incomeSources = [
     'Salary',
@@ -86,8 +108,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   static const List<Map<String, dynamic>> _transferFeePresets = [
     {'label': 'Free', 'amount': 0.0},
     {'label': '₱10', 'amount': 10.0},
-    {'label': '₱15 InstaPay', 'amount': 15.0},
-    {'label': '₱25', 'amount': 25.0},
+    {'label': '₱15', 'amount': 15.0},
+    {'label': '₱20', 'amount': 20.0},
   ];
 
   @override
@@ -123,7 +145,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           transaction.amount == transaction.amount.roundToDouble()
           ? transaction.amount.toInt().toString()
           : transaction.amount.toStringAsFixed(2);
-      _descriptionController.text = transaction.title;
+      _descriptionController.text = transaction.isUnnamed
+          ? ''
+          : transaction.title;
       _notesController.text = transaction.notes ?? '';
     }
 
@@ -131,6 +155,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     _descriptionController.addListener(_onStateChange);
     _feeController.addListener(_onStateChange);
   }
+
+  String get _rawAmount => _amountController.text.replaceAll(',', '').trim();
 
   void _onStateChange() {
     if (mounted) setState(() {});
@@ -168,10 +194,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final now = DateTime.now();
     final isToday =
         date.year == now.year && date.month == now.month && date.day == now.day;
-    final formatted = DateFormat('MMM d').format(date);
-    return isToday
-        ? 'Today, $formatted'
-        : DateFormat('EEE, MMM d').format(date);
+    if (isToday) return 'Today';
+    return DateFormat(date.year == now.year ? 'MMM d' : 'M/d/yy').format(date);
   }
 
   Future<void> _selectDate() async {
@@ -341,7 +365,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       );
       return;
     }
-    if (!_formKey.currentState!.validate()) return;
+    if ((double.tryParse(_rawAmount) ?? 0) <= 0) {
+      KasyabaToast.showError(context, 'Enter an amount greater than zero.');
+      return;
+    }
 
     final accounts = ref.read(accountsProvider).valueOrNull ?? [];
 
@@ -502,6 +529,13 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       final existing = widget.transaction;
       if (existing != null) {
         if (isExpense) {
+          if (!isCategoryUuid(categoryIdToUse)) {
+            categoryIdToUse = await resolveCategoryId(
+              dio: ref.read(dioProvider),
+              categoryId: categoryIdToUse,
+              categoryName: _selectedCategoryName,
+            );
+          }
           await mutator.updateExpense(
             id: existing.id,
             accountId: accountId,
@@ -586,7 +620,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.kColors;
-    final topPadding = MediaQuery.paddingOf(context).top;
     final isOnline = ref.watch(isOnlineProvider);
     final isEditing = widget.transaction != null;
     final queueableAction = switch (_mode) {
@@ -613,9 +646,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final currentAccountBalance = currentAccount == null
         ? 0.0
         : balances[currentAccount.id] ?? 0.0;
-    final toAccountBalance = currentToAccount == null
-        ? 0.0
-        : balances[currentToAccount.id] ?? 0.0;
 
     final displayAccount = currentAccount ?? const Account(id: '', name: '—');
     final displayToAccount =
@@ -625,36 +655,31 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final categories = (fetchedCategories == null || fetchedCategories.isEmpty)
         ? defaultCategoriesList
         : fetchedCategories;
-    final quickCategories = categories.take(6).toList();
 
-    final inputAmount =
-        double.tryParse(_amountController.text.replaceAll(',', '').trim()) ??
-        0.0;
-
-    // Balance calculations for hero preview
-    final double afterBalance;
-    if (_isExpense) {
-      afterBalance = currentAccountBalance - inputAmount;
-    } else if (_isIncome) {
-      afterBalance = currentAccountBalance + inputAmount;
-    } else {
-      afterBalance = currentAccountBalance - inputAmount;
+    final inputAmount = double.tryParse(_rawAmount) ?? 0.0;
+    // When editing, the balance already includes the saved entry, so its old
+    // effect is taken out before the new amount is applied.
+    final saved = widget.transaction;
+    var savedEffect = 0.0;
+    if (saved != null &&
+        saved.status == 'posted' &&
+        saved.accountId == effectiveAccountId) {
+      savedEffect = saved.type == 'income' ? saved.amount : -saved.amount;
     }
-
-    // Title based on mode and edit status
-    final String pageTitle;
-    if (widget.transaction != null) {
-      pageTitle = _isExpense
-          ? 'Edit Expense'
-          : (_isIncome ? 'Edit Income' : 'Edit Transfer');
-    } else {
-      pageTitle = _isExpense
-          ? 'Add Expense'
-          : (_isIncome ? 'Add Income' : 'Transfer Cash');
-    }
+    // A new transfer's fee also leaves the source wallet.
+    final previewFee = _isTransfer && !isEditing
+        ? math.max(0.0, double.tryParse(_feeController.text.trim()) ?? 0.0)
+        : 0.0;
+    final change = _isIncome ? inputAmount : -(inputAmount + previewFee);
+    final afterBalance = currentAccountBalance - savedEffect + change;
+    final goesBelowZero =
+        !_isIncome &&
+        accounts.isNotEmpty &&
+        inputAmount > 0 &&
+        afterBalance < -0.005;
 
     final String buttonLabel;
-    if (widget.transaction != null) {
+    if (isEditing) {
       buttonLabel =
           'Update ${_isExpense ? "expense" : (_isIncome ? "income" : "transfer")}';
     } else {
@@ -663,824 +688,417 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           : (_isIncome ? 'Save income' : 'Save transfer');
     }
 
-    return Theme(
-      data: Theme.of(context).copyWith(
-        inputDecorationTheme: const InputDecorationTheme(
-          filled: false,
-          fillColor: Colors.transparent,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          contentPadding: EdgeInsets.zero,
-        ),
-      ),
-      child: Scaffold(
-        backgroundColor: colors.canvas,
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: BoxDecoration(
-            color: colors.canvas,
-            gradient: colors.backgroundGradient,
-          ),
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              topPadding + 14,
-              20,
-              DashboardTokens.dockClearance,
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      resizeToAvoidBottomInset: false,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            // The dimmed area above the sheet closes it.
+            Expanded(
+              child: Semantics(
+                button: true,
+                label: 'Close',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _handleClose,
+                  child: const SizedBox.expand(),
+                ),
+              ),
             ),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // ── Top Header Row (Back Button + Title) ───────────────
-                  Row(
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight:
+                    MediaQuery.sizeOf(context).height -
+                    MediaQuery.paddingOf(context).top -
+                    24,
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: colors.card,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(32),
+                  ),
+                  border: Border(
+                    top: BorderSide(color: colors.cardBorderStrong),
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    0,
+                    20,
+                    12 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          AppHaptics.selectionClick();
-                          _handleClose();
-                        },
-                        child: Container(
-                          width: 50,
-                          height: 50,
-                          decoration: BoxDecoration(
-                            color: colors.card,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: colors.cardBorder,
-                              width: 1,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.arrow_back_rounded,
-                            color: colors.textPrimary,
-                            size: 22,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          pageTitle,
+                      _buildHandle(),
+                      if (isEditing) ...[
+                        Text(
+                          _isExpense
+                              ? 'Edit Expense'
+                              : (_isIncome ? 'Edit Income' : 'Edit Transfer'),
+                          textAlign: TextAlign.center,
                           style: GoogleFonts.bricolageGrotesque(
-                            fontSize: 26,
+                            fontSize: 20,
                             fontWeight: FontWeight.bold,
                             color: colors.textPrimary,
                           ),
                         ),
+                        const SizedBox(height: 10),
+                      ],
+                      SlidingSegmentedPill(
+                        height: 48,
+                        pillRadius: 22,
+                        borderRadius: 28,
+                        fontSize: 14,
+                        backgroundColor: colors.canvas,
+                        items: const ['Expense', 'Income', 'Transfer'],
+                        selectedIndex: _mode.index,
+                        onChanged: (idx) =>
+                            _switchMode(TransactionTypeMode.values[idx]),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  // ── 3-Way Mode Switcher (Node 11:2372) ───────────────────
-                  SlidingSegmentedPill(
-                    height: 54,
-                    pillRadius: 26,
-                    borderRadius: 30,
-                    fontSize: 15,
-                    items: const ['Expense', 'Income', 'Transfer'],
-                    selectedIndex: _mode.index,
-                    onChanged: (idx) =>
-                        _switchMode(TransactionTypeMode.values[idx]),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // ── Hero Amount Card (Node 11:2379) ──────────────────────
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 19,
-                      vertical: 24,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.cardHero,
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(
-                        color: colors.cardBorderStrong,
-                        width: 1,
+                      const SizedBox(height: 10),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '₱ ${formatAmountInput(_rawAmount)}',
+                          key: const ValueKey('transaction-amount'),
+                          style: GoogleFonts.bricolageGrotesque(
+                            fontSize: 42,
+                            fontWeight: FontWeight.bold,
+                            color: _rawAmount.isEmpty
+                                ? colors.textSecondary
+                                : colors.textPrimary,
+                          ),
+                        ),
                       ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        // Currency symbol & Large Amount Input
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Text(
-                              '₱',
-                              style: GoogleFonts.bricolageGrotesque(
-                                fontSize: 30,
-                                fontWeight: FontWeight.bold,
-                                color: colors.textSecondary,
+                      // Balance preview, hidden until a real wallet exists so
+                      // it never shows fabricated values.
+                      Text(
+                        accounts.isEmpty
+                            ? 'Add a wallet to track its balance live'
+                            : '${_isTransfer ? '${displayAccount.name}:' : 'Balance after:'} '
+                                  '${CurrencyFormatter.format(currentAccountBalance)} → '
+                                  '${CurrencyFormatter.format(afterBalance)}',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.dmSans(
+                          fontSize: 13,
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                      // Allowed, because records can lag behind real money, but
+                      // never silently.
+                      if (goesBelowZero)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'This is more than ${displayAccount.name} has.',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.dmSans(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: colors.danger,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 10),
+                      if (_isExpense)
+                        ..._buildCategorySection(categories)
+                      else if (_isIncome)
+                        ..._buildSourceSection()
+                      else
+                        ..._buildTransferSection(
+                          displayAccount,
+                          displayToAccount,
+                        ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          if (!_isTransfer) ...[
+                            Expanded(
+                              child: _buildDetailPill(
+                                icon: Icons.account_balance_wallet_outlined,
+                                label: displayAccount.name,
+                                onTap: () =>
+                                    _showAccountPicker(isDestination: false),
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Flexible(
-                              child: IntrinsicWidth(
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minWidth: 96,
-                                  ),
-                                  child: TextFormField(
-                                    controller: _amountController,
-                                    inputFormatters: [
-                                      currencyAmountInputFormatter,
-                                    ],
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                          decimal: true,
-                                        ),
-                                    style: GoogleFonts.bricolageGrotesque(
-                                      fontSize: 46,
-                                      fontWeight: FontWeight.bold,
-                                      color: colors.textPrimary,
-                                      height: 1.1,
-                                    ),
-                                    textAlign: TextAlign.left,
-                                    cursorColor: colors.textPrimary,
-                                    decoration: InputDecoration(
-                                      hintText: '0',
-                                      hintStyle: GoogleFonts.bricolageGrotesque(
-                                        fontSize: 46,
-                                        fontWeight: FontWeight.bold,
-                                        color: colors.textPrimary
-                                            .withValues(alpha: 0.35),
-                                      ),
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      filled: false,
-                                      fillColor: Colors.transparent,
-                                      contentPadding: EdgeInsets.zero,
-                                    ),
-                                    validator: (value) {
-                                      final val = double.tryParse(
-                                        value?.replaceAll(',', '').trim() ?? '',
-                                      );
-                                      if (val == null || val <= 0) {
-                                        return 'Enter valid amount';
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                ),
-                              ),
-                            ),
                           ],
-                        ),
-                        const SizedBox(height: 10),
-                        // Balance Preview Subtitle — suppressed until a real
-                        // wallet exists so it never shows fabricated values.
-                        if (accounts.isEmpty)
-                          Text(
-                            'Add a wallet to track its balance live',
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.dmSans(
-                              fontSize: 14,
-                              color: colors.textSecondary,
-                            ),
-                          )
-                        else
-                          RichText(
-                            textAlign: TextAlign.center,
-                            text: TextSpan(
-                              style: GoogleFonts.dmSans(
-                                fontSize: 14,
-                                color: colors.textSecondary,
-                              ),
-                              children: [
-                                TextSpan(
-                                  text: _isTransfer
-                                      ? '${displayAccount.name}: ${CurrencyFormatter.format(currentAccountBalance)} → '
-                                      : 'Balance after: ${CurrencyFormatter.format(currentAccountBalance)} → ',
-                                ),
-                                TextSpan(
-                                  text: CurrencyFormatter.format(afterBalance),
-                                  style: GoogleFonts.dmSans(
-                                    fontWeight: FontWeight.bold,
-                                    color: colors.textPrimary,
-                                  ),
-                                ),
-                              ],
+                          Expanded(
+                            child: _buildDetailPill(
+                              icon: Icons.calendar_today_outlined,
+                              label: _formatDateDisplay(_selectedDate),
+                              onTap: _selectDate,
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _buildDetailPill(
+                              icon: Icons.edit_outlined,
+                              label: _hasNote ? 'Edit note' : 'Add note',
+                              onTap: _showNoteSheet,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      AmountKeypad(
+                        keyColor: colors.canvas,
+                        onKey: (key) => _amountController.text =
+                            applyAmountKey(_rawAmount, key),
+                      ),
+                      if (!isOnline) ...[
+                        if (isEditing)
+                          const NeedsInternetNotice(
+                            message:
+                                'Editing a transaction needs an internet connection.',
+                          )
+                        else if (OfflineCapabilities.isQueueable(
+                          queueableAction,
+                        ))
+                          const OfflineQueuedNote(),
+                        const SizedBox(height: 10),
                       ],
-                    ),
+                      PillButton(
+                        label: buttonLabel,
+                        height: 52,
+                        onPressed: _isSubmitting || (isEditing && !isOnline)
+                            ? null
+                            : _handleSave,
+                        isLoading: _isSubmitting,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 14),
-
-                  // ── Mode-Specific Body ────────────────────────────────────
-                  if (_isExpense) ...[
-                    _buildExpenseBody(
-                      displayAccount,
-                      currentAccountBalance,
-                      quickCategories,
-                    ),
-                  ] else if (_isIncome) ...[
-                    _buildIncomeBody(displayAccount, currentAccountBalance),
-                  ] else ...[
-                    _buildTransferBody(
-                      displayAccount,
-                      currentAccountBalance,
-                      displayToAccount,
-                      toAccountBalance,
-                    ),
-                  ],
-
-                  const SizedBox(height: 24),
-
-                  // ── Offline capability note ───────────────────────────────
-                  if (!isOnline) ...[
-                    if (isEditing)
-                      const NeedsInternetNotice(
-                        message:
-                            'Editing a transaction needs an internet connection.',
-                      )
-                    else if (OfflineCapabilities.isQueueable(queueableAction))
-                      const OfflineQueuedNote(),
-                    const SizedBox(height: 12),
-                  ],
-
-                  // ── CTA Button ────────────────────────────────────────────
-                  PillButton(
-                    label: buttonLabel,
-                    onPressed: _isSubmitting || (isEditing && !isOnline)
-                        ? null
-                        : _handleSave,
-                    isLoading: _isSubmitting,
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 
-  // ── Expense Body (Node 37:6387) ───────────────────────────────────────────
-  Widget _buildExpenseBody(
-    Account account,
-    double balance,
-    List<Category> categories,
-  ) {
-    final colors = context.kColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Note Card
-        _buildInputRowCard(
-          label: 'Note',
-          child: TextFormField(
-            controller: _descriptionController,
-            maxLength: kMaxDescriptionLength,
-            buildCounter:
-                (
-                  context, {
-                  required currentLength,
-                  required isFocused,
-                  maxLength,
-                }) => null,
-            style: GoogleFonts.dmSans(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: colors.textPrimary,
-            ),
-            cursorColor: colors.textPrimary,
-            decoration: InputDecoration(
-              hintText: 'e.g. Grocery shopping',
-              hintStyle: GoogleFonts.dmSans(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary.withValues(alpha: 0.4),
-              ),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              filled: false,
-              fillColor: Colors.transparent,
-              contentPadding: EdgeInsets.zero,
-            ),
+  Widget _buildHandle() => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onVerticalDragEnd: (details) {
+      if ((details.primaryVelocity ?? 0) > 200) _handleClose();
+    },
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Center(
+        child: Container(
+          width: 44,
+          height: 5,
+          decoration: BoxDecoration(
+            color: context.kColors.icon.withValues(alpha: 0.4),
+            borderRadius: BorderRadius.circular(3),
           ),
         ),
-        const SizedBox(height: 14),
+      ),
+    ),
+  );
 
-        // CATEGORY Section
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'CATEGORY',
-              style: GoogleFonts.dmSans(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.0,
-                color: colors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 10,
-              children: [
-                ...categories.map((cat) {
-                  final isSelected =
-                      _selectedCategoryName == cat.name ||
-                      _selectedCategory == cat.id;
-                  return _buildCategoryChip(
-                    label: cat.name,
-                    isSelected: isSelected,
-                    onTap: () {
-                      AppHaptics.selectionClick();
-                      setState(() {
-                        _selectedCategory = cat.id;
-                        _selectedCategoryName = cat.name;
-                      });
-                    },
-                  );
-                }),
-                _buildCategoryChip(
-                  label: 'More',
-                  isSelected: false,
-                  onTap: _showAllCategoriesSheet,
-                ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
+  Widget _sectionLabel(String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(
+      text,
+      style: GoogleFonts.dmSans(
+        fontSize: 12,
+        fontWeight: FontWeight.bold,
+        letterSpacing: 1.0,
+        color: context.kColors.textSecondary,
+      ),
+    ),
+  );
 
-        // Account Card
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _showAccountPicker(isDestination: false),
-          child: _buildInputRowCard(
-            label: 'Account',
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    account.name,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ),
-                Text(
-                  _accountBalanceLabel(account, balance),
-                  style: GoogleFonts.dmSans(
-                    fontSize: 14,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // Date Card
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _selectDate,
-          child: _buildInputRowCard(
-            label: 'Date',
-            child: Text(
-              _formatDateDisplay(_selectedDate),
-              style: GoogleFonts.dmSans(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary,
-              ),
-            ),
-          ),
-        ),
-      ],
+  /// The selected category first, then two others, then the full picker.
+  List<Widget> _buildCategorySection(List<Category> categories) {
+    final selectedName = _selectedCategoryName ?? categories.first.name;
+    final quick = <String, String>{};
+    final selected = categories.where(
+      (c) => c.id == _selectedCategory || c.name == selectedName,
     );
+    if (selected.isEmpty) {
+      quick[selectedName] = _selectedCategory ?? categories.first.id;
+    } else {
+      quick[selected.first.name] = selected.first.id;
+    }
+    for (final category in categories) {
+      if (quick.length >= 3) break;
+      final isSame = selected.isEmpty
+          ? _categoryNamesMatch(category.name, selectedName)
+          : category.id == selected.first.id;
+      if (!isSame) quick[category.name] = category.id;
+    }
+
+    return [
+      _sectionLabel('CATEGORY'),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final (index, entry) in quick.entries.indexed)
+            CategoryChoicePill(
+              label: entry.key,
+              isSelected: index == 0,
+              onTap: () => _selectCategory(entry.value, entry.key),
+            ),
+          CategoryChoicePill(
+            label: 'More',
+            isSelected: false,
+            onTap: () async {
+              final picked = await showCategoryPickerSheet(
+                context,
+                selectedName: selectedName,
+              );
+              if (picked != null && mounted) {
+                _selectCategory(picked.id, picked.name);
+              }
+            },
+          ),
+        ],
+      ),
+    ];
   }
 
-  // ── Income Body (Node 37:6390) ────────────────────────────────────────────
-  Widget _buildIncomeBody(Account account, double balance) {
-    final colors = context.kColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // SOURCE Section
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'SOURCE',
-              style: GoogleFonts.dmSans(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.0,
-                color: colors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 10,
-              children: _incomeSources.map((source) {
-                return _buildCategoryChip(
-                  label: source,
-                  isSelected: _selectedIncomeSource == source,
-                  onTap: () {
-                    AppHaptics.selectionClick();
-                    final current = _descriptionController.text.trim();
-                    final isPreset =
-                        current.isEmpty || _incomeSources.contains(current);
-                    setState(() {
-                      _selectedIncomeSource = source;
-                      if (isPreset) {
-                        _descriptionController.text = source;
-                      }
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-
-        // Note Card
-        _buildInputRowCard(
-          label: 'Note',
-          child: TextFormField(
-            controller: _descriptionController,
-            maxLength: kMaxDescriptionLength,
-            buildCounter:
-                (
-                  context, {
-                  required currentLength,
-                  required isFocused,
-                  maxLength,
-                }) => null,
-            style: GoogleFonts.dmSans(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: colors.textPrimary,
-            ),
-            cursorColor: colors.textPrimary,
-            decoration: InputDecoration(
-              hintText: 'e.g. Salary payout',
-              hintStyle: GoogleFonts.dmSans(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary.withValues(alpha: 0.4),
-              ),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              filled: false,
-              fillColor: Colors.transparent,
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // Account Card
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _showAccountPicker(isDestination: false),
-          child: _buildInputRowCard(
-            label: 'Account',
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    account.name,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ),
-                Text(
-                  _accountBalanceLabel(account, balance),
-                  style: GoogleFonts.dmSans(
-                    fontSize: 14,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // Date Card
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _selectDate,
-          child: _buildInputRowCard(
-            label: 'Date',
-            child: Text(
-              _formatDateDisplay(_selectedDate),
-              style: GoogleFonts.dmSans(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // Optional Notes Card
-        _buildInputRowCard(
-          label: 'Notes',
-          child: TextFormField(
-            controller: _notesController,
-            maxLength: kMaxNotesLength,
-            buildCounter:
-                (
-                  context, {
-                  required currentLength,
-                  required isFocused,
-                  maxLength,
-                }) => null,
-            style: GoogleFonts.dmSans(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: colors.textPrimary,
-            ),
-            cursorColor: colors.textPrimary,
-            decoration: InputDecoration(
-              hintText: 'Optional',
-              hintStyle: GoogleFonts.dmSans(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary.withValues(alpha: 0.4),
-              ),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              filled: false,
-              fillColor: Colors.transparent,
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-        ),
-      ],
-    );
+  void _selectCategory(String id, String name) {
+    AppHaptics.selectionClick();
+    setState(() {
+      _selectedCategory = id;
+      _selectedCategoryName = name;
+    });
   }
 
-  // ── Transfer Body (Node 42:6422) ──────────────────────────────────────────
-  Widget _buildTransferBody(
-    Account fromAccount,
-    double fromBalance,
-    Account toAccount,
-    double toBalance,
-  ) {
-    final colors = context.kColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  List<Widget> _buildSourceSection() => [
+    _sectionLabel('SOURCE'),
+    Wrap(
+      spacing: 8,
+      runSpacing: 8,
       children: [
-        // From Account Card
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _showAccountPicker(isDestination: false),
-          child: _buildInputRowCard(
-            label: 'From',
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    fromAccount.name,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ),
-                Text(
-                  _accountBalanceLabel(fromAccount, fromBalance),
-                  style: GoogleFonts.dmSans(
-                    fontSize: 14,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
+        for (final source in _incomeSources)
+          CategoryChoicePill(
+            label: source,
+            isSelected: _selectedIncomeSource == source,
+            onTap: () {
+              AppHaptics.selectionClick();
+              final current = _descriptionController.text.trim();
+              final isPreset =
+                  current.isEmpty || _incomeSources.contains(current);
+              setState(() {
+                _chosenIncomeSource = source;
+                if (isPreset) _descriptionController.text = source;
+              });
+            },
           ),
-        ),
-        const SizedBox(height: 10),
-
-        // Swap Button (Node 11:2269)
-        Center(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _swapAccounts,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(
-                  color: colors.secondaryBorder,
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ColorFiltered(
-                    colorFilter: ColorFilter.mode(
-                      colors.icon,
-                      BlendMode.srcIn,
-                    ),
-                    child: SvgPicture.asset(
-                      'assets/images/transfer_swap.svg',
-                      width: 18,
-                      height: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Swap',
-                    style: GoogleFonts.dmSans(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-
-        // To Account Card
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _showAccountPicker(isDestination: true),
-          child: _buildInputRowCard(
-            label: 'To',
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    toAccount.name,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ),
-                Text(
-                  _accountBalanceLabel(toAccount, toBalance),
-                  style: GoogleFonts.dmSans(
-                    fontSize: 14,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // TRANSFER FEE Section
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'TRANSFER FEE',
-              style: GoogleFonts.dmSans(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.0,
-                color: colors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 10,
-              children: _transferFeePresets.map((preset) {
-                final isSelected = _selectedFeePreset == preset['label'];
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    AppHaptics.selectionClick();
-                    setState(() {
-                      _selectedFeePreset = preset['label'] as String;
-                      final amt = preset['amount'] as double;
-                      _feeController.text = amt > 0
-                          ? amt.toStringAsFixed(2)
-                          : '';
-                    });
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 11,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? colors.primaryButton
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(22),
-                      border: isSelected
-                          ? null
-                          : Border.all(
-                              color: colors.icon.withValues(
-                                alpha: 0.4,
-                              ),
-                              width: 1,
-                            ),
-                    ),
-                    child: Text(
-                      preset['label'] as String,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: isSelected
-                            ? colors.onPrimaryButton
-                            : colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-
-        // Note Card
-        _buildInputRowCard(
-          label: 'Note',
-          child: TextFormField(
-            controller: _notesController,
-            maxLength: kMaxNotesLength,
-            buildCounter:
-                (
-                  context, {
-                  required currentLength,
-                  required isFocused,
-                  maxLength,
-                }) => null,
-            style: GoogleFonts.dmSans(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: colors.textPrimary,
-            ),
-            cursorColor: colors.textPrimary,
-            decoration: InputDecoration(
-              hintText: 'Optional',
-              hintStyle: GoogleFonts.dmSans(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary.withValues(alpha: 0.4),
-              ),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              filled: false,
-              fillColor: Colors.transparent,
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-
-        // Helper text below Note
-        Text(
-          'From and To must be different accounts.',
-          style: GoogleFonts.dmSans(
-            fontSize: 14,
-            color: colors.textSecondary,
-          ),
-        ),
       ],
+    ),
+  ];
+
+  List<Widget> _buildTransferSection(Account from, Account to) {
+    final colors = context.kColors;
+
+    Widget wallet(String label, Account account, bool isDestination) {
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _showAccountPicker(isDestination: isDestination),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+            decoration: BoxDecoration(
+              color: colors.canvas,
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: colors.cardBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 12,
+                    color: colors.textSecondary,
+                  ),
+                ),
+                Text(
+                  account.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final customFee = !_transferFeePresets.any(
+      (preset) => preset['label'] == _selectedFeePreset,
     );
+
+    return [
+      Row(
+        children: [
+          wallet('From', from, false),
+          IconButton(
+            tooltip: 'Swap',
+            onPressed: _swapAccounts,
+            icon: ColorFiltered(
+              colorFilter: ColorFilter.mode(colors.icon, BlendMode.srcIn),
+              child: SvgPicture.asset(
+                'assets/images/transfer_swap.svg',
+                width: 20,
+                height: 20,
+              ),
+            ),
+          ),
+          wallet('To', to, true),
+        ],
+      ),
+      const SizedBox(height: 10),
+      _sectionLabel('TRANSFER FEE'),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final preset in _transferFeePresets)
+            CategoryChoicePill(
+              label: preset['label'] as String,
+              isSelected: _selectedFeePreset == preset['label'],
+              onTap: () {
+                AppHaptics.selectionClick();
+                final fee = preset['amount'] as double;
+                setState(() {
+                  _selectedFeePreset = preset['label'] as String;
+                  _feeController.text = fee > 0 ? fee.toStringAsFixed(2) : '';
+                });
+              },
+            ),
+          CategoryChoicePill(
+            label: customFee
+                ? CurrencyFormatter.format(
+                    double.tryParse(_feeController.text) ?? 0,
+                  )
+                : 'Other',
+            isSelected: customFee,
+            onTap: _showCustomFeeSheet,
+          ),
+        ],
+      ),
+    ];
   }
 
-  String _accountBalanceLabel(Account account, double balance) =>
-      account.id.isEmpty ? '—' : CurrencyFormatter.format(balance);
-
-  Widget _buildCategoryChip({
+  Widget _buildDetailPill({
+    required IconData icon,
     required String label,
-    required bool isSelected,
     required VoidCallback onTap,
   }) {
     final colors = context.kColors;
@@ -1488,121 +1106,157 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 11),
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: isSelected
-              ? colors.primaryButton
-              : Colors.transparent,
+          color: colors.canvas,
           borderRadius: BorderRadius.circular(22),
-          border: isSelected
-              ? null
-              : Border.all(
-                  color: colors.icon.withValues(alpha: 0.4),
-                  width: 1,
+          border: Border.all(color: colors.cardBorder),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: colors.textPrimary),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.dmSans(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                  color: colors.textPrimary,
                 ),
-        ),
-        child: Text(
-          label,
-          style: GoogleFonts.dmSans(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: isSelected
-                ? colors.onPrimaryButton
-                : colors.textPrimary,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ── Helper Row Card (height 58, big stone fill, polo blue 22% border) ─────
-  Widget _buildInputRowCard({required String label, required Widget child}) {
-    final colors = context.kColors;
-    return Container(
-      height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 21),
-      decoration: BoxDecoration(
-        color: colors.inputFill,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: colors.cardBorder, width: 1),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 84,
-            child: Text(
-              label,
-              style: GoogleFonts.dmSans(
-                fontSize: 14,
-                color: colors.textSecondary,
               ),
             ),
-          ),
-          Expanded(child: child),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  void _showAllCategoriesSheet() {
-    AppHaptics.selectionClick();
-    final fetched = ref.read(categoriesProvider).valueOrNull;
-    final categories = (fetched == null || fetched.isEmpty)
-        ? defaultCategoriesList
-        : fetched;
-    showKasyabaSheet<Category>(
+  bool get _hasNote {
+    if (_notesController.text.trim().isNotEmpty) return true;
+    final title = _descriptionController.text.trim();
+    return title.isNotEmpty && !_incomeSources.contains(title);
+  }
+
+  /// Expenses and income keep a title and optional notes; transfers a note.
+  Future<void> _showNoteSheet() {
+    return _showTextSheet(
+      title: 'Add note',
+      fields: [
+        if (!_isTransfer)
+          _SheetField(
+            controller: _descriptionController,
+            label: 'Name (optional)',
+            hint: _isExpense ? 'e.g. Movie night' : 'e.g. Salary payout',
+            maxLength: kMaxDescriptionLength,
+          ),
+        _SheetField(
+          controller: _notesController,
+          label: _isTransfer ? 'Note' : 'More details',
+          hint: 'Optional',
+          maxLength: kMaxNotesLength,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showCustomFeeSheet() async {
+    await _showTextSheet(
+      title: 'Transfer fee',
+      fields: [
+        _SheetField(
+          controller: _feeController,
+          label: 'Fee in pesos',
+          hint: '0.00',
+          isAmount: true,
+        ),
+      ],
+    );
+    if (!mounted) return;
+    final fee = double.tryParse(_feeController.text.trim()) ?? 0;
+    final preset = _transferFeePresets.where((p) => p['amount'] == fee);
+    setState(() {
+      _selectedFeePreset = preset.isEmpty
+          ? 'Other'
+          : preset.first['label'] as String;
+    });
+  }
+
+  Future<void> _showTextSheet({
+    required String title,
+    required List<_SheetField> fields,
+  }) {
+    return showKasyabaSheet<void>(
       context: context,
       builder: (sheetContext) {
         final colors = sheetContext.kColors;
         return AppSheet(
           color: colors.card,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Select Category',
-                  style: GoogleFonts.bricolageGrotesque(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colors.textPrimary,
+          padding: EdgeInsets.fromLTRB(
+            20,
+            0,
+            20,
+            16 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                style: GoogleFonts.bricolageGrotesque(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: colors.textPrimary,
+                ),
+              ),
+              for (final field in fields) ...[
+                const SizedBox(height: 14),
+                TextField(
+                  controller: field.controller,
+                  maxLength: field.maxLength,
+                  inputFormatters: field.isAmount
+                      ? [currencyAmountInputFormatter]
+                      : null,
+                  keyboardType: field.isAmount
+                      ? const TextInputType.numberWithOptions(decimal: true)
+                      : TextInputType.text,
+                  style: GoogleFonts.dmSans(color: colors.textPrimary),
+                  decoration: InputDecoration(
+                    labelText: field.label,
+                    hintText: field.hint,
+                    counterText: '',
                   ),
                 ),
-                const SizedBox(height: 12),
-                ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: categories.length,
-                  separatorBuilder: (_, _) =>
-                      Divider(height: 1, color: colors.divider),
-                  itemBuilder: (ctx, idx) {
-                    final c = categories[idx];
-                    return ListTile(
-                      title: Text(
-                        c.name,
-                        style: GoogleFonts.dmSans(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                      onTap: () => Navigator.of(sheetContext).pop(c),
-                    );
-                  },
-                ),
               ],
-            ),
+              const SizedBox(height: 16),
+              PillButton(
+                label: 'Done',
+                onPressed: () => Navigator.of(sheetContext).pop(),
+              ),
+            ],
           ),
         );
       },
-    ).then((cat) {
-      if (cat != null && mounted) {
-        setState(() {
-          _selectedCategory = cat.id;
-          _selectedCategoryName = cat.name;
-        });
-      }
-    });
+    );
   }
+}
+
+class _SheetField {
+  final TextEditingController controller;
+  final String label;
+  final String hint;
+  final int? maxLength;
+  final bool isAmount;
+
+  const _SheetField({
+    required this.controller,
+    required this.label,
+    required this.hint,
+    this.maxLength,
+    this.isAmount = false,
+  });
 }

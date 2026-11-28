@@ -610,6 +610,9 @@ List<Override> qaDefaultDataOverrides({
       transactions ?? const <TransactionEntry>[];
 
   return <Override>[
+    plannedTransactionsProvider.overrideWith(
+      (ref) async => const <TransactionEntry>[],
+    ),
     userProfileProvider.overrideWith((ref) async => resolvedProfile),
     accountsProvider.overrideWith((ref) async => accounts ?? resolvedAccounts),
     accountBalancesProvider.overrideWith((ref) async => resolvedBalances),

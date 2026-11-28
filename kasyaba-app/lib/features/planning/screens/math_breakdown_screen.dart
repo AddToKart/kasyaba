@@ -45,6 +45,9 @@ class MathBreakdownScreen extends ConsumerWidget {
           bills: bills,
           goals: goals,
           profile: userProfile,
+          planned:
+              ref.watch(plannedTransactionsProvider).valueOrNull ?? const [],
+          excludedAccountIds: excludedAccountIds,
         );
 
     // Never present zero-based math when the live inputs failed to load.
@@ -300,6 +303,15 @@ class MathBreakdownScreen extends ConsumerWidget {
                                 valueColor: context.kColors.textPrimary,
                               ),
                               const SizedBox(height: 12),
+                              if (calc.plannedExpensesDue > 0) ...[
+                                _BreakdownMetricRow(
+                                  label: 'Planned expenses before payday',
+                                  value:
+                                      '- ${CurrencyFormatter.format(calc.plannedExpensesDue)}',
+                                  valueColor: context.kColors.danger,
+                                ),
+                                const SizedBox(height: 12),
+                              ],
                               _BreakdownMetricRow(
                                 label: 'Unpaid bills before payday',
                                 value:

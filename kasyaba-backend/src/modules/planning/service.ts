@@ -4,6 +4,7 @@ import { ValidationError } from '../../lib/errors';
 import { parseDateOnlyEnd, parseTransactionDate } from '../../lib/transaction-dates';
 import { formatZonedDate, startOfZonedDay } from '../../lib/zoned-dates';
 import type { PlanningQuery } from './validation';
+import { ledgerNow } from '../../lib/ledger-time';
 
 type PlanningEventKind = 'income' | 'expense' | 'bill';
 type PlanningPressure = 'clear' | 'watch' | 'risk';
@@ -206,7 +207,7 @@ export async function getPlanningOverview(userId: string, query: PlanningQuery):
     });
   }
 
-  const now = new Date();
+  const now = ledgerNow();
   const rangeEnd = parseDateOnlyEnd(to);
 
   const [snapshot, income, expenses, bills] = await Promise.all([

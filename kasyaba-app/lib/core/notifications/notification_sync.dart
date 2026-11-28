@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/auth_provider.dart';
 import '../providers/api_providers.dart';
+import '../providers/onboarding_provider.dart';
 import '../storage/secure_storage_service.dart';
 import 'notification_preferences.dart';
 import 'notification_service.dart';
@@ -39,10 +40,13 @@ final paydayReminderSyncProvider = Provider<void>((ref) {
 
   final profile = ref.watch(userProfileProvider).valueOrNull;
   if (profile == null) return;
+  final incomeType =
+      profile.incomeType ?? ref.watch(incomeTypeProvider).valueOrNull;
 
   unawaited(
     NotificationService.instance.syncPaydayReminder(
       enabled: true,
+      isAllowance: incomeType == 'allowance',
       frequency: profile.paydayFrequency,
       schedule: profile.paydaySchedule,
       timeOfDay: preferences.reminderTime,
@@ -224,6 +228,27 @@ final goalMilestoneSyncProvider = Provider<void>((ref) {
     if (goals == null) return;
     queue = queue.then((_) => processGoals(goals));
   }, fireImmediately: true);
+});
+
+/// The daily spending question and weekly savings prompt. Signing out cancels
+/// them, so a signed-out phone is never nagged.
+final habitReminderSyncProvider = Provider<void>((ref) {
+  final isAuthenticated = ref.watch(
+    authProvider.select((state) => state.isAuthenticated),
+  );
+  final preferences = ref.watch(notificationPreferencesProvider);
+
+  unawaited(
+    NotificationService.instance.syncDailySpendingReminder(
+      enabled: isAuthenticated && preferences.dailySpendingReminder,
+    ),
+  );
+  unawaited(
+    NotificationService.instance.syncSavingsPrompt(
+      enabled: isAuthenticated && preferences.savingsPrompt,
+      timeOfDay: preferences.reminderTime,
+    ),
+  );
 });
 
 /// Schedules (or cancels) the recurring Sunday weekly-summary notification.

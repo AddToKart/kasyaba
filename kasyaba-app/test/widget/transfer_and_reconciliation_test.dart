@@ -68,11 +68,12 @@ void main() {
       expect(find.text('TRANSFER FEE'), findsOneWidget);
       expect(find.text('Free'), findsOneWidget);
       expect(find.text('₱10'), findsOneWidget);
-      expect(find.text('₱15 InstaPay'), findsOneWidget);
-      expect(find.text('₱25'), findsOneWidget);
+      expect(find.text('₱15'), findsOneWidget);
+      expect(find.text('₱20'), findsOneWidget);
+      expect(find.text('Other'), findsOneWidget);
 
       // Tapping a fee preset pill updates the fee input
-      await tester.tap(find.text('₱15 InstaPay'));
+      await tester.tap(find.text('₱15'));
       await tester.pumpAndSettle();
 
       // Save button now says "Save transfer"
@@ -108,16 +109,16 @@ void main() {
       expect(find.text('BDO Checking'), findsOneWidget);
       expect(find.text('GCash Wallet'), findsOneWidget);
 
-      double topOf(String name) => tester.getTopLeft(find.text(name)).dy;
+      double leftOf(String name) => tester.getTopLeft(find.text(name)).dx;
 
-      // Sanity: before the swap GCash (destination) sits BELOW BDO (source).
-      expect(topOf('GCash Wallet'), greaterThan(topOf('BDO Checking')));
+      // Sanity: before the swap GCash (destination) sits RIGHT of BDO (source).
+      expect(leftOf('GCash Wallet'), greaterThan(leftOf('BDO Checking')));
 
-      await tester.tap(find.text('Swap'));
+      await tester.tap(find.byTooltip('Swap'));
       await tester.pumpAndSettle();
 
-      // After the swap the destination wallet must appear first.
-      expect(topOf('GCash Wallet'), lessThan(topOf('BDO Checking')));
+      // After the swap the destination wallet must appear first (leftmost).
+      expect(leftOf('GCash Wallet'), lessThan(leftOf('BDO Checking')));
       expect(find.text('BDO Checking'), findsOneWidget);
       expect(find.text('GCash Wallet'), findsOneWidget);
     });

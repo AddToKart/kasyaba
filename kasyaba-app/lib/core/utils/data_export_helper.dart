@@ -1,7 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
 import '../providers/api_providers.dart';
 
 /// Result of validating a Kasyaba backup JSON payload.
@@ -190,16 +188,5 @@ class DataExportHelper {
       billCount: billCount,
       sanitizedPayload: json,
     );
-  }
-
-  /// Writes content to a file in the app documents directory and returns the file path.
-  static Future<String> saveToFile({
-    required String filename,
-    required String content,
-  }) async {
-    final dir = await getApplicationDocumentsDirectory();
-    final file = File('${dir.path}/$filename');
-    await file.writeAsString(content, flush: true);
-    return file.path;
   }
 }

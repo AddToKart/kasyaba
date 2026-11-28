@@ -1205,6 +1205,8 @@ mixin _$TransactionEntry {
   String? get accountId => throw _privateConstructorUsedError;
   String? get categoryId => throw _privateConstructorUsedError;
   String? get notes => throw _privateConstructorUsedError;
+  bool get isBill => throw _privateConstructorUsedError;
+  bool get plannedAhead => throw _privateConstructorUsedError;
 
   /// Serializes this TransactionEntry to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -1235,6 +1237,8 @@ abstract class $TransactionEntryCopyWith<$Res> {
     String? accountId,
     String? categoryId,
     String? notes,
+    bool isBill,
+    bool plannedAhead,
   });
 }
 
@@ -1264,6 +1268,8 @@ class _$TransactionEntryCopyWithImpl<$Res, $Val extends TransactionEntry>
     Object? accountId = freezed,
     Object? categoryId = freezed,
     Object? notes = freezed,
+    Object? isBill = null,
+    Object? plannedAhead = null,
   }) {
     return _then(
       _value.copyWith(
@@ -1311,6 +1317,14 @@ class _$TransactionEntryCopyWithImpl<$Res, $Val extends TransactionEntry>
                 ? _value.notes
                 : notes // ignore: cast_nullable_to_non_nullable
                       as String?,
+            isBill: null == isBill
+                ? _value.isBill
+                : isBill // ignore: cast_nullable_to_non_nullable
+                      as bool,
+            plannedAhead: null == plannedAhead
+                ? _value.plannedAhead
+                : plannedAhead // ignore: cast_nullable_to_non_nullable
+                      as bool,
           )
           as $Val,
     );
@@ -1338,6 +1352,8 @@ abstract class _$$TransactionEntryImplCopyWith<$Res>
     String? accountId,
     String? categoryId,
     String? notes,
+    bool isBill,
+    bool plannedAhead,
   });
 }
 
@@ -1366,6 +1382,8 @@ class __$$TransactionEntryImplCopyWithImpl<$Res>
     Object? accountId = freezed,
     Object? categoryId = freezed,
     Object? notes = freezed,
+    Object? isBill = null,
+    Object? plannedAhead = null,
   }) {
     return _then(
       _$TransactionEntryImpl(
@@ -1413,6 +1431,14 @@ class __$$TransactionEntryImplCopyWithImpl<$Res>
             ? _value.notes
             : notes // ignore: cast_nullable_to_non_nullable
                   as String?,
+        isBill: null == isBill
+            ? _value.isBill
+            : isBill // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        plannedAhead: null == plannedAhead
+            ? _value.plannedAhead
+            : plannedAhead // ignore: cast_nullable_to_non_nullable
+                  as bool,
       ),
     );
   }
@@ -1433,6 +1459,8 @@ class _$TransactionEntryImpl implements _TransactionEntry {
     this.accountId,
     this.categoryId,
     this.notes,
+    this.isBill = false,
+    this.plannedAhead = false,
   });
 
   factory _$TransactionEntryImpl.fromJson(Map<String, dynamic> json) =>
@@ -1462,10 +1490,16 @@ class _$TransactionEntryImpl implements _TransactionEntry {
   final String? categoryId;
   @override
   final String? notes;
+  @override
+  @JsonKey()
+  final bool isBill;
+  @override
+  @JsonKey()
+  final bool plannedAhead;
 
   @override
   String toString() {
-    return 'TransactionEntry(id: $id, title: $title, amount: $amount, isExpense: $isExpense, date: $date, categoryName: $categoryName, type: $type, status: $status, accountId: $accountId, categoryId: $categoryId, notes: $notes)';
+    return 'TransactionEntry(id: $id, title: $title, amount: $amount, isExpense: $isExpense, date: $date, categoryName: $categoryName, type: $type, status: $status, accountId: $accountId, categoryId: $categoryId, notes: $notes, isBill: $isBill, plannedAhead: $plannedAhead)';
   }
 
   @override
@@ -1487,7 +1521,10 @@ class _$TransactionEntryImpl implements _TransactionEntry {
                 other.accountId == accountId) &&
             (identical(other.categoryId, categoryId) ||
                 other.categoryId == categoryId) &&
-            (identical(other.notes, notes) || other.notes == notes));
+            (identical(other.notes, notes) || other.notes == notes) &&
+            (identical(other.isBill, isBill) || other.isBill == isBill) &&
+            (identical(other.plannedAhead, plannedAhead) ||
+                other.plannedAhead == plannedAhead));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1505,6 +1542,8 @@ class _$TransactionEntryImpl implements _TransactionEntry {
     accountId,
     categoryId,
     notes,
+    isBill,
+    plannedAhead,
   );
 
   /// Create a copy of TransactionEntry
@@ -1537,6 +1576,8 @@ abstract class _TransactionEntry implements TransactionEntry {
     final String? accountId,
     final String? categoryId,
     final String? notes,
+    final bool isBill,
+    final bool plannedAhead,
   }) = _$TransactionEntryImpl;
 
   factory _TransactionEntry.fromJson(Map<String, dynamic> json) =
@@ -1564,6 +1605,10 @@ abstract class _TransactionEntry implements TransactionEntry {
   String? get categoryId;
   @override
   String? get notes;
+  @override
+  bool get isBill;
+  @override
+  bool get plannedAhead;
 
   /// Create a copy of TransactionEntry
   /// with the given fields replaced by the non-null parameter values.
@@ -1584,6 +1629,7 @@ mixin _$SavingsGoal {
   String? get earliestAffordableDate => throw _privateConstructorUsedError;
   double? get monthlySavingsRequired => throw _privateConstructorUsedError;
   int? get daysRemaining => throw _privateConstructorUsedError;
+  String? get category => throw _privateConstructorUsedError;
 
   /// Create a copy of SavingsGoal
   /// with the given fields replaced by the non-null parameter values.
@@ -1609,6 +1655,7 @@ abstract class $SavingsGoalCopyWith<$Res> {
     String? earliestAffordableDate,
     double? monthlySavingsRequired,
     int? daysRemaining,
+    String? category,
   });
 }
 
@@ -1636,6 +1683,7 @@ class _$SavingsGoalCopyWithImpl<$Res, $Val extends SavingsGoal>
     Object? earliestAffordableDate = freezed,
     Object? monthlySavingsRequired = freezed,
     Object? daysRemaining = freezed,
+    Object? category = freezed,
   }) {
     return _then(
       _value.copyWith(
@@ -1675,6 +1723,10 @@ class _$SavingsGoalCopyWithImpl<$Res, $Val extends SavingsGoal>
                 ? _value.daysRemaining
                 : daysRemaining // ignore: cast_nullable_to_non_nullable
                       as int?,
+            category: freezed == category
+                ? _value.category
+                : category // ignore: cast_nullable_to_non_nullable
+                      as String?,
           )
           as $Val,
     );
@@ -1700,6 +1752,7 @@ abstract class _$$SavingsGoalImplCopyWith<$Res>
     String? earliestAffordableDate,
     double? monthlySavingsRequired,
     int? daysRemaining,
+    String? category,
   });
 }
 
@@ -1726,6 +1779,7 @@ class __$$SavingsGoalImplCopyWithImpl<$Res>
     Object? earliestAffordableDate = freezed,
     Object? monthlySavingsRequired = freezed,
     Object? daysRemaining = freezed,
+    Object? category = freezed,
   }) {
     return _then(
       _$SavingsGoalImpl(
@@ -1765,6 +1819,10 @@ class __$$SavingsGoalImplCopyWithImpl<$Res>
             ? _value.daysRemaining
             : daysRemaining // ignore: cast_nullable_to_non_nullable
                   as int?,
+        category: freezed == category
+            ? _value.category
+            : category // ignore: cast_nullable_to_non_nullable
+                  as String?,
       ),
     );
   }
@@ -1783,6 +1841,7 @@ class _$SavingsGoalImpl extends _SavingsGoal {
     this.earliestAffordableDate,
     this.monthlySavingsRequired,
     this.daysRemaining,
+    this.category,
   }) : super._();
 
   @override
@@ -1803,10 +1862,12 @@ class _$SavingsGoalImpl extends _SavingsGoal {
   final double? monthlySavingsRequired;
   @override
   final int? daysRemaining;
+  @override
+  final String? category;
 
   @override
   String toString() {
-    return 'SavingsGoal(id: $id, name: $name, targetAmount: $targetAmount, currentAmount: $currentAmount, targetDate: $targetDate, canAffordByTargetDate: $canAffordByTargetDate, earliestAffordableDate: $earliestAffordableDate, monthlySavingsRequired: $monthlySavingsRequired, daysRemaining: $daysRemaining)';
+    return 'SavingsGoal(id: $id, name: $name, targetAmount: $targetAmount, currentAmount: $currentAmount, targetDate: $targetDate, canAffordByTargetDate: $canAffordByTargetDate, earliestAffordableDate: $earliestAffordableDate, monthlySavingsRequired: $monthlySavingsRequired, daysRemaining: $daysRemaining, category: $category)';
   }
 
   @override
@@ -1829,7 +1890,9 @@ class _$SavingsGoalImpl extends _SavingsGoal {
             (identical(other.monthlySavingsRequired, monthlySavingsRequired) ||
                 other.monthlySavingsRequired == monthlySavingsRequired) &&
             (identical(other.daysRemaining, daysRemaining) ||
-                other.daysRemaining == daysRemaining));
+                other.daysRemaining == daysRemaining) &&
+            (identical(other.category, category) ||
+                other.category == category));
   }
 
   @override
@@ -1844,6 +1907,7 @@ class _$SavingsGoalImpl extends _SavingsGoal {
     earliestAffordableDate,
     monthlySavingsRequired,
     daysRemaining,
+    category,
   );
 
   /// Create a copy of SavingsGoal
@@ -1866,6 +1930,7 @@ abstract class _SavingsGoal extends SavingsGoal {
     final String? earliestAffordableDate,
     final double? monthlySavingsRequired,
     final int? daysRemaining,
+    final String? category,
   }) = _$SavingsGoalImpl;
   const _SavingsGoal._() : super._();
 
@@ -1887,6 +1952,8 @@ abstract class _SavingsGoal extends SavingsGoal {
   double? get monthlySavingsRequired;
   @override
   int? get daysRemaining;
+  @override
+  String? get category;
 
   /// Create a copy of SavingsGoal
   /// with the given fields replaced by the non-null parameter values.
@@ -2202,6 +2269,7 @@ mixin _$UserProfile {
   String? get paydayFrequency => throw _privateConstructorUsedError;
   String? get paydaySchedule => throw _privateConstructorUsedError;
   double? get minimumBalanceThreshold => throw _privateConstructorUsedError;
+  String? get incomeType => throw _privateConstructorUsedError;
 
   /// Create a copy of UserProfile
   /// with the given fields replaced by the non-null parameter values.
@@ -2225,6 +2293,7 @@ abstract class $UserProfileCopyWith<$Res> {
     String? paydayFrequency,
     String? paydaySchedule,
     double? minimumBalanceThreshold,
+    String? incomeType,
   });
 }
 
@@ -2250,6 +2319,7 @@ class _$UserProfileCopyWithImpl<$Res, $Val extends UserProfile>
     Object? paydayFrequency = freezed,
     Object? paydaySchedule = freezed,
     Object? minimumBalanceThreshold = freezed,
+    Object? incomeType = freezed,
   }) {
     return _then(
       _value.copyWith(
@@ -2281,6 +2351,10 @@ class _$UserProfileCopyWithImpl<$Res, $Val extends UserProfile>
                 ? _value.minimumBalanceThreshold
                 : minimumBalanceThreshold // ignore: cast_nullable_to_non_nullable
                       as double?,
+            incomeType: freezed == incomeType
+                ? _value.incomeType
+                : incomeType // ignore: cast_nullable_to_non_nullable
+                      as String?,
           )
           as $Val,
     );
@@ -2304,6 +2378,7 @@ abstract class _$$UserProfileImplCopyWith<$Res>
     String? paydayFrequency,
     String? paydaySchedule,
     double? minimumBalanceThreshold,
+    String? incomeType,
   });
 }
 
@@ -2328,6 +2403,7 @@ class __$$UserProfileImplCopyWithImpl<$Res>
     Object? paydayFrequency = freezed,
     Object? paydaySchedule = freezed,
     Object? minimumBalanceThreshold = freezed,
+    Object? incomeType = freezed,
   }) {
     return _then(
       _$UserProfileImpl(
@@ -2359,6 +2435,10 @@ class __$$UserProfileImplCopyWithImpl<$Res>
             ? _value.minimumBalanceThreshold
             : minimumBalanceThreshold // ignore: cast_nullable_to_non_nullable
                   as double?,
+        incomeType: freezed == incomeType
+            ? _value.incomeType
+            : incomeType // ignore: cast_nullable_to_non_nullable
+                  as String?,
       ),
     );
   }
@@ -2375,6 +2455,7 @@ class _$UserProfileImpl implements _UserProfile {
     this.paydayFrequency,
     this.paydaySchedule,
     this.minimumBalanceThreshold,
+    this.incomeType,
   });
 
   @override
@@ -2391,10 +2472,12 @@ class _$UserProfileImpl implements _UserProfile {
   final String? paydaySchedule;
   @override
   final double? minimumBalanceThreshold;
+  @override
+  final String? incomeType;
 
   @override
   String toString() {
-    return 'UserProfile(id: $id, email: $email, displayName: $displayName, salaryAmount: $salaryAmount, paydayFrequency: $paydayFrequency, paydaySchedule: $paydaySchedule, minimumBalanceThreshold: $minimumBalanceThreshold)';
+    return 'UserProfile(id: $id, email: $email, displayName: $displayName, salaryAmount: $salaryAmount, paydayFrequency: $paydayFrequency, paydaySchedule: $paydaySchedule, minimumBalanceThreshold: $minimumBalanceThreshold, incomeType: $incomeType)';
   }
 
   @override
@@ -2416,7 +2499,9 @@ class _$UserProfileImpl implements _UserProfile {
                   other.minimumBalanceThreshold,
                   minimumBalanceThreshold,
                 ) ||
-                other.minimumBalanceThreshold == minimumBalanceThreshold));
+                other.minimumBalanceThreshold == minimumBalanceThreshold) &&
+            (identical(other.incomeType, incomeType) ||
+                other.incomeType == incomeType));
   }
 
   @override
@@ -2429,6 +2514,7 @@ class _$UserProfileImpl implements _UserProfile {
     paydayFrequency,
     paydaySchedule,
     minimumBalanceThreshold,
+    incomeType,
   );
 
   /// Create a copy of UserProfile
@@ -2449,6 +2535,7 @@ abstract class _UserProfile implements UserProfile {
     final String? paydayFrequency,
     final String? paydaySchedule,
     final double? minimumBalanceThreshold,
+    final String? incomeType,
   }) = _$UserProfileImpl;
 
   @override
@@ -2465,6 +2552,8 @@ abstract class _UserProfile implements UserProfile {
   String? get paydaySchedule;
   @override
   double? get minimumBalanceThreshold;
+  @override
+  String? get incomeType;
 
   /// Create a copy of UserProfile
   /// with the given fields replaced by the non-null parameter values.

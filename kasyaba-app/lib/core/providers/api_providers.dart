@@ -7,8 +7,10 @@ import 'package:dio/dio.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:uuid/uuid.dart';
 import '../api/api_client.dart';
+import '../utils/calendar_day.dart';
 import '../api/category_resolver.dart';
 import '../auth/auth_provider.dart';
+import 'onboarding_provider.dart';
 import '../connectivity/connectivity_service.dart';
 
 part 'api_providers.freezed.dart';
@@ -36,18 +38,8 @@ String _dateOnlyPayload(DateTime date) {
       '${local.day.toString().padLeft(2, '0')}';
 }
 
-DateTime _parseTransactionDate(dynamic value) {
-  final raw = value?.toString() ?? '';
-  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(raw);
-  if (match != null) {
-    return DateTime(
-      int.parse(match.group(1)!),
-      int.parse(match.group(2)!),
-      int.parse(match.group(3)!),
-    );
-  }
-  return DateTime.tryParse(raw) ?? DateTime.now();
-}
+DateTime _parseTransactionDate(dynamic value) =>
+    calendarDay(value) ?? DateTime.now();
 
 // -----------------------------------------------------------------------------
 // Financial Account Model & Provider
@@ -227,9 +219,23 @@ final accountBootstrapProvider = Provider<void>((ref) {
     final justAuthenticated =
         next.isAuthenticated &&
         (previous?.isAuthenticated != true || previous?.userId != next.userId);
-    if (justAuthenticated) unawaited(_ensureDefaultAccount(ref));
+    final userId = next.userId;
+    if (justAuthenticated && userId != null) {
+      unawaited(() async {
+        // Onboarding creates a new user's wallets with their real balances.
+        final onboarding = ref.read(onboardingProvider.notifier);
+        if (await onboarding.isPendingFor(userId)) return;
+        await _ensureDefaultAccount(ref);
+      }());
+    }
   }, fireImmediately: true);
 });
+
+/// Creates the starter cash wallet if the user has no wallet at all.
+final defaultAccountProvider = Provider<Future<void> Function()>(
+  (ref) =>
+      () => _ensureDefaultAccount(ref),
+);
 
 Future<void> _ensureDefaultAccount(Ref ref) async {
   try {
@@ -777,6 +783,8 @@ class TransactionEntry with _$TransactionEntry {
     String? accountId,
     String? categoryId,
     String? notes,
+    @Default(false) bool isBill,
+    @Default(false) bool plannedAhead,
   }) = _TransactionEntry;
 
   factory TransactionEntry.fromJson(Map<String, dynamic> json) =>
@@ -798,6 +806,29 @@ extension TransactionEntryStatus on TransactionEntry {
   bool get isSyncFailed => status == 'sync_failed';
 
   bool get isTransfer => type == 'transfer';
+
+  /// An expense saved without a name; it is stored as "Expense".
+  bool get isUnnamed =>
+      isExpense &&
+      !isTransfer &&
+      (title.trim().isEmpty || title.trim() == 'Expense');
+
+  /// The bold line: the name the user typed, or else the category.
+  String get displayTitle =>
+      isUnnamed && categoryName.trim().isNotEmpty ? categoryName : title;
+
+  /// The category for the line below, left out when the name already says it.
+  String? get categoryUnderTitle =>
+      categoryName == displayTitle ? null : categoryName;
+
+  /// Planned, and its date has arrived: waiting for the user to confirm it.
+  bool get isAwaitingConfirmation {
+    final today = DateTime.now();
+    return status == 'planned' &&
+        !DateTime(date.year, date.month, date.day).isAfter(
+          DateTime(today.year, today.month, today.day),
+        );
+  }
 }
 
 TransactionEntry offlineTransactionToEntry(OfflineTransaction ot) {
@@ -869,12 +900,14 @@ class TransactionQueryFilter {
   final int limit;
   final DateTime? fromDate;
   final DateTime? toDate;
+  final String? search;
 
   const TransactionQueryFilter({
     this.page = 1,
     this.limit = 10,
     this.fromDate,
     this.toDate,
+    this.search,
   });
 
   TransactionQueryFilter copyWith({
@@ -883,12 +916,15 @@ class TransactionQueryFilter {
     DateTime? fromDate,
     DateTime? toDate,
     bool clearDates = false,
+    // An empty string clears the search.
+    String? search,
   }) {
     return TransactionQueryFilter(
       page: page ?? this.page,
       limit: limit ?? this.limit,
       fromDate: clearDates ? null : (fromDate ?? this.fromDate),
       toDate: clearDates ? null : (toDate ?? this.toDate),
+      search: search == null ? this.search : (search.isEmpty ? null : search),
     );
   }
 }
@@ -915,11 +951,15 @@ final transactionFilterProvider = StateProvider<TransactionQueryFilter>((ref) {
   return const TransactionQueryFilter(page: 1, limit: 50);
 });
 
-final paginatedTransactionsProvider = FutureProvider<PaginatedTransactions>((
-  ref,
+final paginatedTransactionsProvider = FutureProvider<PaginatedTransactions>(
+  (ref) => _loadTransactions(ref, ref.watch(transactionFilterProvider)),
+);
+
+Future<PaginatedTransactions> _loadTransactions(
+  Ref ref,
+  TransactionQueryFilter filter,
 ) async {
   final dio = ref.watch(dioProvider);
-  final filter = ref.watch(transactionFilterProvider);
   final cacheService = ref.watch(cacheServiceProvider);
   final userId = ref.watch(authProvider).userId;
   final pending = userId != null
@@ -936,6 +976,10 @@ final paginatedTransactionsProvider = FutureProvider<PaginatedTransactions>((
   }
   if (filter.toDate != null) {
     params['to'] = filter.toDate!.toIso8601String().split('T')[0];
+  }
+
+  if (filter.search != null) {
+    params['search'] = filter.search;
   }
 
   final snapshotKey = CacheService.transactionsKey(
@@ -963,12 +1007,17 @@ final paginatedTransactionsProvider = FutureProvider<PaginatedTransactions>((
         accountId: item['accountId']?.toString(),
         categoryId: item['categoryId']?.toString(),
         notes: item['notes']?.toString(),
+        isBill: item['isBill'] == true,
+        plannedAhead: wasPlannedAhead(
+          item['createdAt'],
+          _parseTransactionDate(item['date']),
+        ),
       );
     }).toList();
     final totalCount =
         (response.data['meta']?['total'] as num?)?.toInt() ?? items.length;
 
-    if (userId != null) {
+    if (userId != null && filter.search == null) {
       unawaited(
         cacheService
             .putSnapshot(
@@ -1039,7 +1088,7 @@ final paginatedTransactionsProvider = FutureProvider<PaginatedTransactions>((
     }
     rethrow;
   }
-});
+}
 
 List<TransactionEntry> _filterPendingEntries(
   List<TransactionEntry> pendingEntries,
@@ -1068,8 +1117,178 @@ List<TransactionEntry> _filterPendingEntries(
 final transactionsProvider = FutureProvider<List<TransactionEntry>>((
   ref,
 ) async {
+  // Watching the paginated list means every change that refreshes Activity
+  // refreshes this too, but the result ignores Activity's month and page.
   final paginated = await ref.watch(paginatedTransactionsProvider.future);
-  return paginated.items;
+  final filter = ref.read(transactionFilterProvider);
+  if (filter.fromDate == null &&
+      filter.toDate == null &&
+      filter.search == null &&
+      filter.page == 1) {
+    return paginated.items;
+  }
+  final latest = await _loadTransactions(
+    ref,
+    const TransactionQueryFilter(page: 1, limit: 50),
+  );
+  return latest.items;
+});
+
+/// Every planned entry, past or future, from the server's status filter.
+final plannedTransactionsProvider = FutureProvider<List<TransactionEntry>>((
+  ref,
+) async {
+  final dio = ref.watch(dioProvider);
+  final userId = ref.watch(authProvider).userId;
+  const cacheKey = 'planned_transactions';
+  try {
+    final response = await dio.get(
+      '/transactions',
+      queryParameters: {'status': 'planned', 'page': 1, 'limit': 100},
+    );
+    final entries = [
+      for (final raw in response.data['data'] as List<dynamic>? ?? const [])
+        if ((raw as Map<String, dynamic>)['status'] == 'planned')
+          TransactionEntry(
+            id: raw['id']?.toString() ?? '',
+            title: raw['title']?.toString() ?? 'Transaction',
+            amount: double.tryParse(raw['amount']?.toString() ?? '0') ?? 0,
+            isExpense: raw['type'] == 'expense',
+            date: _calendarDate(raw['date']),
+            categoryName: raw['categoryName']?.toString() ?? '',
+            type: raw['type']?.toString() ?? 'expense',
+            status: 'planned',
+            accountId: raw['accountId']?.toString(),
+            categoryId: raw['categoryId']?.toString(),
+            notes: raw['notes']?.toString(),
+          ),
+    ];
+    if (userId != null) {
+      unawaited(
+        ref
+            .read(cacheServiceProvider)
+            .putSnapshot(
+              userId: userId,
+              key: cacheKey,
+              json: jsonEncode([for (final e in entries) e.toJson()]),
+            )
+            .catchError((_) {}),
+      );
+    }
+    return entries;
+  } catch (_) {
+    // Offline, use the last saved list so planned spending is still reserved.
+    if (userId != null) {
+      final snapshot = await _readSnapshot(
+        ref.read(cacheServiceProvider),
+        userId,
+        cacheKey,
+      );
+      if (snapshot != null) {
+        return [
+          for (final raw in jsonDecode(snapshot) as List<dynamic>)
+            TransactionEntry.fromJson(raw as Map<String, dynamic>),
+        ];
+      }
+    }
+    rethrow;
+  }
+});
+
+/// Dates are stored at midnight UTC and mean that calendar day.
+DateTime _calendarDate(Object? value) => calendarDay(value) ?? DateTime.now();
+
+class ForecastInsight {
+  final String tone;
+  final String title;
+  final String detail;
+
+  const ForecastInsight(this.tone, this.title, this.detail);
+}
+
+class RecoveryPlan {
+  final String summary;
+  final List<(String, String)> steps;
+
+  const RecoveryPlan(this.summary, this.steps);
+}
+
+class ForecastInsights {
+  final double predictedMonthEnd;
+  final double projectedIncome;
+  final double projectedExpenses;
+  final String confidence;
+  final String healthGrade;
+  final List<ForecastInsight> insights;
+  final RecoveryPlan? recovery;
+
+  const ForecastInsights({
+    required this.predictedMonthEnd,
+    required this.projectedIncome,
+    required this.projectedExpenses,
+    required this.confidence,
+    required this.healthGrade,
+    required this.insights,
+    this.recovery,
+  });
+
+  factory ForecastInsights.fromJson(Map<String, dynamic> json) {
+    final forecast = json['forecast'] as Map<String, dynamic>;
+    double number(String key) =>
+        double.parse(forecast[key].toString());
+    final recovery = json['recovery'] as Map<String, dynamic>?;
+    return ForecastInsights(
+      predictedMonthEnd: number('predictedMonthEndBalance'),
+      projectedIncome: number('projectedMonthEndIncome'),
+      projectedExpenses: number('projectedMonthEndExpenses'),
+      confidence: forecast['confidence']?.toString() ?? 'low',
+      healthGrade: forecast['healthGrade']?.toString() ?? '',
+      insights: [
+        for (final raw in json['insights'] as List<dynamic>? ?? const [])
+          ForecastInsight(
+            (raw as Map<String, dynamic>)['tone']?.toString() ?? 'info',
+            raw['title']?.toString() ?? '',
+            raw['detail']?.toString() ?? '',
+          ),
+      ],
+      recovery: recovery == null
+          ? null
+          : RecoveryPlan(recovery['summaryMessage']?.toString() ?? '', [
+              for (final raw
+                  in recovery['actionSteps'] as List<dynamic>? ?? const [])
+                (
+                  (raw as Map<String, dynamic>)['title']?.toString() ?? '',
+                  raw['description']?.toString() ?? '',
+                ),
+            ]),
+    );
+  }
+}
+
+final forecastInsightsProvider = FutureProvider.autoDispose<ForecastInsights>((
+  ref,
+) async {
+  final response = await ref.watch(dioProvider).get('/forecasting/insights');
+  return ForecastInsights.fromJson(
+    response.data['data'] as Map<String, dynamic>,
+  );
+});
+
+/// The account balance right after a transaction. Null when it has none, such
+/// as a planned entry, or when the server cannot be reached.
+final balanceAfterProvider = FutureProvider.autoDispose.family<double?, String>((
+  ref,
+  transactionId,
+) async {
+  try {
+    final response = await ref
+        .read(dioProvider)
+        .get('/transactions/$transactionId/balance-after');
+    final value = response.data['data']?['balanceAfter'];
+    return value == null ? null : double.tryParse(value.toString());
+  } catch (_) {
+    return null;
+  }
 });
 
 // -----------------------------------------------------------------------------
@@ -1089,6 +1308,7 @@ class SavingsGoal with _$SavingsGoal {
     String? earliestAffordableDate,
     double? monthlySavingsRequired,
     int? daysRemaining,
+    String? category,
   }) = _SavingsGoal;
 
   double get progress =>
@@ -1107,6 +1327,7 @@ class SavingsGoal with _$SavingsGoal {
       targetAmount: parseNum(json['targetAmount']),
       currentAmount: parseNum(json['currentAmount'] ?? json['savedAmount']),
       targetDate: json['targetDate']?.toString(),
+      category: json['category']?.toString(),
       canAffordByTargetDate: json['canAffordByTargetDate'] as bool?,
       earliestAffordableDate: json['earliestAffordableDate']?.toString(),
       monthlySavingsRequired: json['monthlySavingsRequired'] != null
@@ -1453,6 +1674,32 @@ class TransactionMutator {
     _afterTransactionMutation();
   }
 
+  String _entryPath(TransactionEntry entry) => entry.isTransfer
+      ? '/transfers/${entry.id}'
+      : entry.isExpense
+      ? '/expenses/${entry.id}'
+      : '/income/${entry.id}';
+
+  /// The planned entry happened, so it now counts toward the balance.
+  Future<void> confirmPlanned(TransactionEntry entry) async {
+    await _dio.patch(_entryPath(entry), data: {'status': 'posted'});
+    _afterTransactionMutation();
+  }
+
+  /// It is still expected, on a later day.
+  Future<void> reschedulePlanned(TransactionEntry entry, DateTime date) async {
+    final field = entry.isTransfer
+        ? 'transferredAt'
+        : entry.isExpense
+        ? 'spentAt'
+        : 'receivedAt';
+    await _dio.patch(
+      _entryPath(entry),
+      data: {field: _dateOnlyPayload(date), 'status': 'planned'},
+    );
+    _afterTransactionMutation();
+  }
+
   Future<void> deleteTransaction(TransactionEntry transaction) async {
     final path = transaction.isTransfer
         ? '/transfers/${transaction.id}'
@@ -1558,6 +1805,8 @@ class TransactionMutator {
   }
 
   void _afterTransactionMutation() {
+    _ref.invalidate(plannedTransactionsProvider);
+    _ref.invalidate(forecastInsightsProvider);
     _ref.invalidate(dashboardProvider);
     _invalidateTransactionProviders();
     _ref.invalidate(alertsProvider);
@@ -1578,11 +1827,13 @@ class TransactionMutator {
     required String name,
     required double targetAmount,
     DateTime? targetDate,
+    String? category,
   }) async {
     final data = {
       'name': name,
       'targetAmount': targetAmount.toStringAsFixed(2),
       if (targetDate != null) 'targetDate': _dateOnlyPayload(targetDate),
+      'category': ?category,
     };
 
     final response = await _dio.post('/goals', data: data);
@@ -1603,11 +1854,15 @@ class TransactionMutator {
     required String name,
     required double targetAmount,
     DateTime? targetDate,
+    String? category,
+    bool changeCategory = false,
   }) async {
     final data = {
       'name': name,
       'targetAmount': targetAmount.toStringAsFixed(2),
       if (targetDate != null) 'targetDate': _dateOnlyPayload(targetDate),
+      // Sent only when the user changed it; null clears the category.
+      if (changeCategory) 'category': category,
     };
 
     await _dio.patch('/goals/$goalId', data: data);
@@ -1641,9 +1896,8 @@ class TransactionMutator {
       'goalId': goalId,
       'amount': amount.toStringAsFixed(2),
       if (accountId != null && accountId.isNotEmpty) 'accountId': accountId,
-      // UTC ISO-8601 with an explicit Z so the server stores the correct
-      // instant regardless of its own timezone.
-      'contributedAt': DateTime.now().toUtc().toIso8601String(),
+      // Dated by calendar day, like every other entry.
+      'contributedAt': _dateOnlyPayload(DateTime.now()),
       if (notes != null && notes.isNotEmpty) 'notes': notes,
       'clientMutationId': _uuid.v4(),
     };
@@ -1737,8 +1991,10 @@ class TransactionMutator {
     String? paydayFrequency,
     String? paydaySchedule,
     double? minimumBalanceThreshold,
+    String? incomeType,
   }) async {
     final data = {
+      'incomeType': ?incomeType,
       'displayName': ?displayName,
       'salaryAmount': ?salaryAmount?.toStringAsFixed(2),
       'paydayFrequency': ?paydayFrequency,
@@ -1786,6 +2042,7 @@ class UserProfile with _$UserProfile {
     String? paydayFrequency,
     String? paydaySchedule,
     double? minimumBalanceThreshold,
+    String? incomeType,
   }) = _UserProfile;
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -1803,6 +2060,7 @@ class UserProfile with _$UserProfile {
       paydayFrequency: json['paydayFrequency']?.toString() ?? 'semi-monthly',
       paydaySchedule: json['paydaySchedule']?.toString() ?? '15th & 30th',
       minimumBalanceThreshold: parseOptNum(json['minimumBalanceThreshold']),
+      incomeType: json['incomeType']?.toString(),
     );
   }
 }
@@ -1857,7 +2115,11 @@ class PurchaseCheckResult {
   final List<String> reasons;
   final List<GoalImpactItem> goalImpacts;
 
+  /// What the user has been saving per day, from their own records.
+  final double dailySurplus;
+
   PurchaseCheckResult({
+    this.dailySurplus = 0,
     required this.itemTitle,
     required this.amount,
     required this.verdict,
@@ -1883,6 +2145,7 @@ class PurchaseCheckResult {
     }
 
     return PurchaseCheckResult(
+      dailySurplus: parseNum(json['dailySurplus']),
       itemTitle: json['itemTitle']?.toString() ?? 'Intended Purchase',
       amount: parseNum(json['amount']),
       verdict: json['verdict']?.toString() ?? 'AFFORDABLE',

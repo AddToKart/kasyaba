@@ -25,6 +25,51 @@ class BillReminder {
   final int? leadDays;
 }
 
+const String kPaydayPromptTitle = 'Sumahod ka na ba?';
+const String kPaydayPromptBody =
+    'Today is your payday. Record your income so your safe-to-spend stays right.';
+const String kAllowancePromptTitle = 'Dumating na ba ang allowance mo?';
+const String kAllowancePromptBody =
+    'Today is your allowance day. Record it so your safe-to-spend stays right.';
+const String kDailySpendingTitle = 'Ano ang ginastos mo today?';
+const String kDailySpendingBody =
+    'Take a few seconds to record what you spent.';
+const String kSavingsPromptTitle = 'Do you want to save money?';
+const String kSavingsPromptBody =
+    'Add to a savings goal, or start one, in Plan.';
+
+/// The evening hour for the daily spending question.
+const TimeOfDay kDailySpendingTime = TimeOfDay(hour: 20, minute: 0);
+
+/// The next [time] strictly after [now].
+DateTime nextDailyTime(DateTime now, TimeOfDay time) {
+  final today = DateTime(now.year, now.month, now.day, time.hour, time.minute);
+  return today.isAfter(now)
+      ? today
+      : DateTime(now.year, now.month, now.day + 1, time.hour, time.minute);
+}
+
+/// The next [weekday] at [time] strictly after [now].
+DateTime nextWeeklyTime(DateTime now, int weekday, TimeOfDay time) {
+  final days = (weekday - now.weekday) % 7;
+  final candidate = DateTime(
+    now.year,
+    now.month,
+    now.day + days,
+    time.hour,
+    time.minute,
+  );
+  return candidate.isAfter(now)
+      ? candidate
+      : DateTime(
+          now.year,
+          now.month,
+          now.day + days + 7,
+          time.hour,
+          time.minute,
+        );
+}
+
 class NotificationService {
   NotificationService._();
   static final NotificationService instance = NotificationService._();
@@ -68,7 +113,11 @@ class NotificationService {
       // The plugin is unavailable in some environments (e.g. unit tests).
       return;
     }
+  }
 
+  /// Asks to send notifications. Called once the app is on screen, so the
+  /// question never appears over a blank window.
+  Future<void> requestPermission() async {
     // Permission requests must never crash startup (for example when the
     // Android 13+ permission dialog cannot be shown).
     try {
@@ -182,6 +231,7 @@ class NotificationService {
     required String? frequency,
     required String? schedule,
     TimeOfDay timeOfDay = const TimeOfDay(hour: 9, minute: 0),
+    bool isAllowance = false,
   }) async {
     final id = notificationIdFor('payday_reminder');
     try {
@@ -207,7 +257,12 @@ class NotificationService {
         return;
       }
 
-      await _schedule(id, 'Payday', 'Your payday is today.', notifyAt);
+      await _schedule(
+        id,
+        isAllowance ? kAllowancePromptTitle : kPaydayPromptTitle,
+        isAllowance ? kAllowancePromptBody : kPaydayPromptBody,
+        notifyAt,
+      );
     } catch (_) {
       return;
     }
@@ -245,6 +300,96 @@ class NotificationService {
         'Review your week in Kasyaba.',
         scheduled,
         matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+      );
+    } catch (_) {
+      return;
+    }
+  }
+
+  /// Schedules a single reminder. Returns false when the time has passed,
+  /// notifications are blocked, or the platform rejects the request, so the
+  /// caller never claims a reminder that will not arrive.
+  Future<bool> scheduleOneOff({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime when,
+  }) async {
+    if (!when.isAfter(DateTime.now())) return false;
+    try {
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (await android?.areNotificationsEnabled() == false) return false;
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        tz.TZDateTime.from(when, tz.UTC),
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _instantChannelId,
+            _instantChannelName,
+            channelDescription: 'Alerts and updates from Kasyaba',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Repeats every evening until turned off.
+  Future<void> syncDailySpendingReminder({required bool enabled}) async {
+    final id = notificationIdFor('daily_spending_reminder');
+    try {
+      if (!enabled) {
+        await _plugin.cancel(id);
+        return;
+      }
+      await _schedule(
+        id,
+        kDailySpendingTitle,
+        kDailySpendingBody,
+        nextDailyTime(DateTime.now(), kDailySpendingTime),
+        matchDateTimeComponents: DateTimeComponents.time,
+        channelId: _instantChannelId,
+        channelName: _instantChannelName,
+        channelDescription: 'Alerts and updates from Kasyaba',
+      );
+    } catch (_) {
+      return;
+    }
+  }
+
+  /// Repeats every Wednesday, between the weekly summaries.
+  Future<void> syncSavingsPrompt({
+    required bool enabled,
+    required TimeOfDay timeOfDay,
+  }) async {
+    final id = notificationIdFor('savings_prompt');
+    try {
+      if (!enabled) {
+        await _plugin.cancel(id);
+        return;
+      }
+      await _schedule(
+        id,
+        kSavingsPromptTitle,
+        kSavingsPromptBody,
+        nextWeeklyTime(DateTime.now(), DateTime.wednesday, timeOfDay),
+        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+        channelId: _instantChannelId,
+        channelName: _instantChannelName,
+        channelDescription: 'Alerts and updates from Kasyaba',
       );
     } catch (_) {
       return;

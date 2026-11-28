@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
-import '../../../shared/widgets/motion_components.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
@@ -16,7 +15,7 @@ import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
-import '../../dashboard/widgets/dashboard_tokens.dart';
+import '../../transactions/widgets/category_picker_sheet.dart';
 
 DateTime _dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
 
@@ -38,13 +37,27 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
   final _amountController = TextEditingController();
 
   DateTime _dueDate = _dateOnly(DateTime.now().add(const Duration(days: 7)));
-  String _repeats = 'Monthly'; // 'Once', 'Weekly', 'Monthly'
+  String _repeats = 'Monthly'; // One of [_repeatOptions].
   String _remindMe = '1 day before';
   String? _selectedCategoryId;
   String? _selectedCategoryName;
   bool _isSubmitting = false;
 
-  static const List<String> _repeatOptions = ['Once', 'Weekly', 'Monthly'];
+  static const List<String> _commonBills = [
+    'Rent',
+    'Electricity',
+    'Water',
+    'Internet',
+    'Phone plan',
+    'Tuition',
+  ];
+
+  static const List<String> _repeatOptions = [
+    'Monthly',
+    'Weekly',
+    'Every 2 weeks',
+    'Once',
+  ];
   static const List<String> _remindOptions = [
     'On the day',
     '1 day before',
@@ -243,6 +256,7 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
       final recurrencePayload = switch (_repeats.toLowerCase()) {
         'once' => 'none',
         'weekly' => 'weekly',
+        'every 2 weeks' => 'biweekly',
         'monthly' => 'monthly',
         _ => 'monthly',
       };
@@ -281,7 +295,6 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.kColors;
-    final topPadding = MediaQuery.paddingOf(context).top;
     final isOnline = ref.watch(isOnlineProvider);
 
     return Theme(
@@ -298,354 +311,408 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
         ),
       ),
       child: Scaffold(
-        backgroundColor: colors.canvas,
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: BoxDecoration(
-            color: colors.canvas,
-            gradient: colors.backgroundGradient,
-          ),
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              topPadding + 14,
-              20,
-              DashboardTokens.dockClearance,
-            ),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // ── Top Header Row (Back Button + Title) (Node 11:1515) ─────
-                  Row(
-                    children: [
-                      SpringTouch(
-                        scaleDown: 0.90,
-                        onTap: () {
-                          AppHaptics.selectionClick();
-                          _handleClose();
-                        },
-                        child: Container(
-                          width: 50,
-                          height: 50,
-                          decoration: BoxDecoration(
-                            color: colors.card,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: colors.cardBorder,
-                              width: 1,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.arrow_back_rounded,
-                            color: colors.textPrimary,
-                            size: 22,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'New bill',
-                          style: GoogleFonts.bricolageGrotesque(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            color: colors.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  // ── Name Card (Node 11:1521) ────────────────────────────────
-                  _buildInputRowCard(
-                    label: 'Name',
-                    child: TextFormField(
-                      controller: _nameController,
-                      maxLength: kMaxNameLength,
-                      buildCounter:
-                          (
-                            context, {
-                            required currentLength,
-                            required isFocused,
-                            maxLength,
-                          }) => null,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: colors.textPrimary,
-                      ),
-                      cursorColor: colors.textPrimary,
-                      decoration: InputDecoration(
-                        hintText: 'e.g. Internet bill',
-                        hintStyle: GoogleFonts.dmSans(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: colors.textPrimary.withValues(
-                            alpha: 0.4,
-                          ),
-                        ),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        filled: false,
-                        fillColor: Colors.transparent,
-                        contentPadding: EdgeInsets.zero,
-                      ),
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              children: [
+                // The dimmed area above the popup closes it.
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    label: 'Dismiss',
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _handleClose,
+                      child: const SizedBox.expand(),
                     ),
                   ),
-                  const SizedBox(height: 14),
-
-                  // ── Hero Amount Card (Node 11:1526) ─────────────────────────
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 21,
-                      vertical: 24,
-                    ),
+                ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: constraints.maxHeight > 24
+                        ? constraints.maxHeight - 24
+                        : constraints.maxHeight,
+                  ),
+                  child: Container(
+                    width: double.infinity,
                     decoration: BoxDecoration(
-                      color: colors.cardHero,
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(
-                        color: colors.cardBorderStrong,
-                        width: 1,
+                      color: colors.card,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(32),
+                      ),
+                      border: Border(
+                        top: BorderSide(color: colors.cardBorderStrong),
                       ),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          '₱',
-                          style: GoogleFonts.bricolageGrotesque(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            color: colors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: IntrinsicWidth(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minWidth: 96),
-                              child: TextFormField(
-                                controller: _amountController,
-                                inputFormatters: [currencyAmountInputFormatter],
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        12,
+                        20,
+                        16 + MediaQuery.paddingOf(context).bottom,
+                      ),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Center(
+                              child: Container(
+                                width: 44,
+                                height: 5,
+                                decoration: BoxDecoration(
+                                  color: colors.icon.withValues(alpha: 0.4),
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'New bill',
+                                    style: GoogleFonts.bricolageGrotesque(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold,
+                                      color: colors.textPrimary,
                                     ),
-                                style: GoogleFonts.bricolageGrotesque(
-                                  fontSize: 44,
-                                  fontWeight: FontWeight.bold,
-                                  color: colors.textPrimary,
-                                  height: 1.1,
-                                ),
-                                textAlign: TextAlign.left,
-                                cursorColor: colors.textPrimary,
-                                decoration: InputDecoration(
-                                  hintText: '0',
-                                  hintStyle: GoogleFonts.bricolageGrotesque(
-                                    fontSize: 44,
-                                    fontWeight: FontWeight.bold,
-                                    color: colors.textPrimary
-                                        .withValues(alpha: 0.35),
                                   ),
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  filled: false,
-                                  fillColor: Colors.transparent,
-                                  contentPadding: EdgeInsets.zero,
                                 ),
-                              ),
+                                IconButton.outlined(
+                                  tooltip: 'Close',
+                                  onPressed: () {
+                                    AppHaptics.selectionClick();
+                                    _handleClose();
+                                  },
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    color: colors.textPrimary,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
+                            const SizedBox(height: 10),
 
-                  // ── Due Date Card (Node 11:1530) ────────────────────────────
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _pickDueDate,
-                    child: _buildInputRowCard(
-                      label: 'Due date',
-                      child: Text(
-                        DateFormat('MMM d, yyyy').format(_dueDate),
-                        style: GoogleFonts.dmSans(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // ── REPEATS Section (Node 11:1535) ──────────────────────────
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'REPEATS',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.0,
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 10,
-                        children: _repeatOptions.map((opt) {
-                          final isSelected = _repeats == opt;
-                          return GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              AppHaptics.selectionClick();
-                              setState(() => _repeats = opt);
-                            },
-                            child: Container(
+                            // The amount, with the bill's name beneath it.
+                            Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 17,
-                                vertical: 11,
+                                horizontal: 21,
+                                vertical: 16,
                               ),
                               decoration: BoxDecoration(
-                                color: isSelected
-                                    ? colors.primaryButton
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(22),
-                                border: isSelected
-                                    ? null
-                                    : Border.all(
-                                        color: colors.icon
-                                            .withValues(alpha: 0.4),
-                                        width: 1,
-                                      ),
+                                color: colors.cardHero,
+                                borderRadius: BorderRadius.circular(28),
+                                border: Border.all(
+                                  color: colors.cardBorderStrong,
+                                ),
                               ),
-                              child: Text(
-                                opt,
-                                style: GoogleFonts.dmSans(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: isSelected
-                                      ? colors.onPrimaryButton
-                                      : colors.textPrimary,
+                              child: Column(
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        '₱',
+                                        style: GoogleFonts.bricolageGrotesque(
+                                          fontSize: 28,
+                                          fontWeight: FontWeight.bold,
+                                          color: colors.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: IntrinsicWidth(
+                                          child: ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minWidth: 96,
+                                            ),
+                                            child: TextFormField(
+                                              key: const ValueKey(
+                                                'bill-amount',
+                                              ),
+                                              controller: _amountController,
+                                              inputFormatters: [
+                                                currencyAmountInputFormatter,
+                                              ],
+                                              keyboardType:
+                                                  const TextInputType.numberWithOptions(
+                                                    decimal: true,
+                                                  ),
+                                              style:
+                                                  GoogleFonts.bricolageGrotesque(
+                                                    fontSize: 44,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: colors.textPrimary,
+                                                    height: 1.1,
+                                                  ),
+                                              cursorColor: colors.textPrimary,
+                                              decoration: InputDecoration(
+                                                hintText: '0',
+                                                hintStyle:
+                                                    GoogleFonts.bricolageGrotesque(
+                                                      fontSize: 44,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color: colors.textPrimary
+                                                          .withValues(
+                                                            alpha: 0.35,
+                                                          ),
+                                                    ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  TextFormField(
+                                    key: const ValueKey('bill-name'),
+                                    controller: _nameController,
+                                    textAlign: TextAlign.center,
+                                    textCapitalization:
+                                        TextCapitalization.sentences,
+                                    maxLength: kMaxNameLength,
+                                    onChanged: (_) => setState(() {}),
+                                    buildCounter:
+                                        (
+                                          context, {
+                                          required currentLength,
+                                          required isFocused,
+                                          maxLength,
+                                        }) => null,
+                                    style: GoogleFonts.dmSans(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: colors.textPrimary,
+                                    ),
+                                    cursorColor: colors.textPrimary,
+                                    decoration: InputDecoration(
+                                      hintText: 'Bill name, e.g. Internet',
+                                      hintStyle: GoogleFonts.dmSans(
+                                        fontSize: 15,
+                                        color: colors.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+
+                            // One tap fills in a common bill name.
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 10,
+                              children: [
+                                for (final name in _commonBills)
+                                  CategoryChoicePill(
+                                    label: name,
+                                    isSelected:
+                                        _nameController.text.trim() == name,
+                                    onTap: () => setState(
+                                      () => _nameController.text = name,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+
+                            // ── Due Date Card (Node 11:1530) ────────────────────────────
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _pickDueDate,
+                              child: _buildInputRowCard(
+                                label: 'Due date',
+                                child: Text(
+                                  DateFormat(
+                                    _dueDate.year == DateTime.now().year
+                                        ? 'EEE, MMM d'
+                                        : 'MMM d, yyyy',
+                                  ).format(_dueDate),
+                                  style: GoogleFonts.dmSans(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: colors.textPrimary,
+                                  ),
                                 ),
                               ),
                             ),
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
+                            const SizedBox(height: 14),
 
-                  // ── REMIND ME Section (Node 11:1545) ────────────────────────
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'REMIND ME',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.0,
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 10,
-                        children: _remindOptions.map((opt) {
-                          final isSelected = _remindMe == opt;
-                          return GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              AppHaptics.selectionClick();
-                              setState(() => _remindMe = opt);
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 11,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? colors.primaryButton
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(22),
-                                border: isSelected
-                                    ? null
-                                    : Border.all(
-                                        color: colors.icon
-                                            .withValues(alpha: 0.4),
-                                        width: 1,
+                            // ── REPEATS Section (Node 11:1535) ──────────────────────────
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'REPEATS',
+                                  style: GoogleFonts.dmSans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1.0,
+                                    color: colors.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 10,
+                                  children: _repeatOptions.map((opt) {
+                                    final isSelected = _repeats == opt;
+                                    return GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        AppHaptics.selectionClick();
+                                        setState(() => _repeats = opt);
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 17,
+                                          vertical: 11,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? colors.primaryButton
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(
+                                            22,
+                                          ),
+                                          border: isSelected
+                                              ? null
+                                              : Border.all(
+                                                  color: colors.icon.withValues(
+                                                    alpha: 0.4,
+                                                  ),
+                                                  width: 1,
+                                                ),
+                                        ),
+                                        child: Text(
+                                          opt,
+                                          style: GoogleFonts.dmSans(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                            color: isSelected
+                                                ? colors.onPrimaryButton
+                                                : colors.textPrimary,
+                                          ),
+                                        ),
                                       ),
-                              ),
-                              child: Text(
-                                opt,
-                                style: GoogleFonts.dmSans(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: isSelected
-                                      ? colors.onPrimaryButton
-                                      : colors.textPrimary,
+                                    );
+                                  }).toList(),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+
+                            // ── REMIND ME Section (Node 11:1545) ────────────────────────
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'REMIND ME',
+                                  style: GoogleFonts.dmSans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1.0,
+                                    color: colors.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 10,
+                                  children: _remindOptions.map((opt) {
+                                    final isSelected = _remindMe == opt;
+                                    return GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        AppHaptics.selectionClick();
+                                        setState(() => _remindMe = opt);
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 11,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? colors.primaryButton
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(
+                                            22,
+                                          ),
+                                          border: isSelected
+                                              ? null
+                                              : Border.all(
+                                                  color: colors.icon.withValues(
+                                                    alpha: 0.4,
+                                                  ),
+                                                  width: 1,
+                                                ),
+                                        ),
+                                        child: Text(
+                                          opt,
+                                          style: GoogleFonts.dmSans(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                            color: isSelected
+                                                ? colors.onPrimaryButton
+                                                : colors.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+
+                            // ── Category Card (Node 11:1564) ────────────────────────────
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _showCategoryPicker,
+                              child: _buildInputRowCard(
+                                label: 'Category',
+                                child: Text(
+                                  _selectedCategoryName ?? 'Select category',
+                                  style: GoogleFonts.dmSans(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: _selectedCategoryName == null
+                                        ? colors.textSecondary
+                                        : colors.textPrimary,
+                                  ),
                                 ),
                               ),
                             ),
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
+                            const SizedBox(height: 24),
 
-                  // ── Category Card (Node 11:1564) ────────────────────────────
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _showCategoryPicker,
-                    child: _buildInputRowCard(
-                      label: 'Category',
-                      child: Text(
-                        _selectedCategoryName ?? 'Select category',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: _selectedCategoryName == null
-                              ? colors.textSecondary
-                              : colors.textPrimary,
+                            if (!isOnline) ...[
+                              const NeedsInternetNotice(
+                                message:
+                                    'Creating a bill needs an internet connection. Bills are generated on the server.',
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+
+                            // ── CTA Button (Node 11:1570) ───────────────────────────────
+                            PillButton(
+                              label: 'Save bill',
+                              onPressed: _isSubmitting || !isOnline
+                                  ? null
+                                  : _handleSave,
+                              isLoading: _isSubmitting,
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 24),
-
-                  if (!isOnline) ...[
-                    const NeedsInternetNotice(
-                      message:
-                          'Creating a bill needs an internet connection. Bills are generated on the server.',
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-
-                  // ── CTA Button (Node 11:1570) ───────────────────────────────
-                  PillButton(
-                    label: 'Save bill',
-                    onPressed: _isSubmitting || !isOnline ? null : _handleSave,
-                    isLoading: _isSubmitting,
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

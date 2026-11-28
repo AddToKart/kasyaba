@@ -36,6 +36,8 @@ abstract class KasyabaColorScheme {
   Color get accentTeal;
   Color get dockFill;
   Color get dockBorder;
+  Color get dockSelected;
+  Color get onDockSelected;
   Color get inputFill;
   Color get inputBorder;
   Color get skeletonFill;
@@ -118,6 +120,12 @@ class KasyabaColorsDark extends KasyabaColorScheme {
 
   @override
   Color get dockBorder => KasyabaTokens.poloBlue30;
+
+  @override
+  Color get dockSelected => KasyabaTokens.cello;
+
+  @override
+  Color get onDockSelected => const Color(0xFFC9DCEA);
 
   @override
   Color get inputFill => KasyabaTokens.bigStone;
@@ -220,6 +228,12 @@ class KasyabaColorsLight extends KasyabaColorScheme {
 
   @override
   Color get dockBorder => const Color(0xFFDCE5EE);
+
+  @override
+  Color get dockSelected => const Color(0xFFE1ECF6);
+
+  @override
+  Color get onDockSelected => const Color(0xFF0D1826);
 
   @override
   Color get inputFill => const Color(0xFFF1F5F9);

@@ -1,4 +1,3 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -129,8 +128,9 @@ void main() {
       expect(find.text('M'), findsOneWidget);
       expect(find.text('Mary'), findsOneWidget);
 
-      // 2. Hero Card: "DAILY SAFE SPEND", "Total balance", formatted values
-      expect(find.text('DAILY SAFE SPEND'), findsOneWidget);
+      // 2. Hero Card: "SAFE TO SPEND TODAY", "Total balance", formatted values
+      expect(find.text('SAFE TO SPEND TODAY'), findsOneWidget);
+      expect(find.textContaining('Spent today'), findsOneWidget);
       expect(find.text('Total balance'), findsOneWidget);
       expect(find.text('₱825,149.80'), findsOneWidget);
 
@@ -148,26 +148,15 @@ void main() {
       expect(find.text('KasyaBa?'), findsOneWidget);
       expect(find.text('Test a purchase if you can afford it.'), findsOneWidget);
 
-      // 5. "Month-end forecast" Card
-      expect(find.text('Month-end forecast'), findsOneWidget);
-      expect(find.text('₱757,499.80'), findsOneWidget);
-      expect(find.text('Bills covered'), findsOneWidget);
-      expect(find.byType(LineChart), findsOneWidget);
-      expect(find.text('Actual'), findsOneWidget);
-      expect(find.text('Projected'), findsOneWidget);
-      expect(find.text('Bill due'), findsOneWidget);
-
-      // 6. "Spending this month" Card
-      expect(find.text('Spending this month'), findsOneWidget);
+      // 5. Spending card; Home no longer carries the month-end forecast.
+      expect(find.text('Month-end forecast'), findsNothing);
+      expect(find.textContaining('spent this month'), findsOneWidget);
       expect(find.text('Shopping'), findsOneWidget);
       expect(find.text('Entertainment'), findsOneWidget);
       expect(find.text('Education'), findsOneWidget);
       expect(find.text('₱51,000.00'), findsOneWidget);
 
       // 7. "More" Card
-      expect(find.text('More'), findsOneWidget);
-      expect(find.text('Goals'), findsOneWidget);
-      expect(find.text('Bills'), findsOneWidget);
       expect(find.text('Recent activity'), findsOneWidget);
     });
   });

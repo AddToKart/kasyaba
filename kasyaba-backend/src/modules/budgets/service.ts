@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import { prisma } from '../../config/database';
 import { NotFoundError, ValidationError } from '../../lib/errors';
+import { ledgerNow } from '../../lib/ledger-time';
 import { endOfZonedMonth, startOfZonedMonth } from '../../lib/zoned-dates';
 import type { CreateBudgetInput, UpdateBudgetInput } from './validation';
 
@@ -79,7 +80,9 @@ export async function getBudgetStatus(userId: string, month: string) {
   const timeZone = user?.timezone ?? 'UTC';
   const monthStart = startOfZonedMonth(anchorDate, timeZone);
   const monthEnd = endOfZonedMonth(anchorDate, timeZone);
-  const actualThrough = monthEnd < new Date() ? monthEnd : new Date();
+  // Today's entries count from midnight on the local calendar.
+  const now = ledgerNow();
+  const actualThrough = monthEnd < now ? monthEnd : now;
 
   // Get active budgets for this period
   const budgets = await prisma.budget.findMany({
@@ -143,17 +146,27 @@ export async function getBudgetStatus(userId: string, month: string) {
     };
   });
 
-  const totalBudget = budgets.reduce(
+  // The same rule as the dashboard: a budget for all spending measures all
+  // spending; otherwise only the categories that have a budget are counted.
+  const overall = budgets.filter((budget) => budget.categoryId == null);
+  const counted = overall.length > 0 ? overall : budgets;
+  const totalBudget = counted.reduce(
     (sum, b) => sum.plus(b.amount.toString()),
     new Decimal(0),
   );
+  const totalSpent = overall.length > 0
+    ? totalExpenses
+    : counted.reduce(
+        (sum, b) => sum.plus(categoryTotals.get(b.categoryId!) ?? 0),
+        new Decimal(0),
+      );
 
   return {
     month,
     totalBudget: totalBudget.toFixed(2),
-    totalSpent: totalExpenses.toFixed(2),
+    totalSpent: totalSpent.toFixed(2),
     overallPercent: totalBudget.gt(0)
-      ? totalExpenses.div(totalBudget).mul(100).toDecimalPlaces(1).toNumber()
+      ? totalSpent.div(totalBudget).mul(100).toDecimalPlaces(1).toNumber()
       : 0,
     budgetCount: budgets.length,
     budgets: statuses,

@@ -45,7 +45,8 @@ void main() {
     expect(find.text('Vacation Trip'), findsOneWidget);
     expect(find.text('20%'), findsOneWidget);
     expect(find.text('Deposit'), findsNWidgets(2));
-    expect(find.text('Can I afford it?'), findsOneWidget);
+    // KasyaBa? is reached from Home and Forecast, as in Figma.
+    expect(find.text('Can I afford it?'), findsNothing);
   });
 
   testWidgets('GoalDetailScreen renders hero card and details', (tester) async {
@@ -94,11 +95,11 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('New goal'), findsOneWidget);
+    expect(find.text('Add a new goal'), findsOneWidget);
     expect(find.text('Name'), findsOneWidget);
     expect(find.text('Target amount'), findsOneWidget);
     expect(find.text('Target date'), findsOneWidget);
-    expect(find.text('Create goal'), findsOneWidget);
+    expect(find.text('Create Goal'), findsOneWidget);
   });
 
   testWidgets('GoalDepositSheet displays dynamic calculation and CTA', (

@@ -4,6 +4,8 @@ import { toDecimalOrZero } from '../../lib/decimal';
 import { daysInMonth, daysBetween } from '../../lib/dates';
 import { endOfZonedMonth, formatZonedDate, getZonedParts, startOfZonedDay, startOfZonedMonth } from '../../lib/zoned-dates';
 import * as alertService from '../alerts/service';
+import { ledgerNow } from '../../lib/ledger-time';
+import { isPayday, paycheckAmount, paydaysLeftInMonth } from '../../lib/paydays';
 
 type Confidence = 'high' | 'medium' | 'low';
 type HealthGrade = 'Excellent' | 'Good' | 'Fair' | 'Needs Attention';
@@ -26,7 +28,7 @@ export async function computeSnapshot(
   userId: string,
   providedTimeZone?: string,
 ): Promise<ForecastResult> {
-  const now = new Date();
+  const now = ledgerNow();
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -270,8 +272,38 @@ export async function computeSnapshot(
     expensesMTD.plus(scheduledExpenses),
   );
 
+  // The balance already holds whatever arrived before now, recorded or not
+  // (a new account starts from an opening balance). With pay set up, only the
+  // paydays still ahead are added. The usual monthly income above stays the
+  // baseline for the health score.
+  let incomeStillExpected = projectedMonthEndIncomeVal.minus(incomeMTD);
+  if (salaryAmount.gt(0)) {
+    const pay = {
+      paydayFrequency: user?.paydayFrequency,
+      paydaySchedule: user?.paydaySchedule,
+    };
+    const today = new Date(Date.UTC(nowParts.year, nowParts.month - 1, nowParts.day));
+    let paychecks = paydaysLeftInMonth(today, pay);
+    if (isPayday(today, pay)) {
+      const receivedToday = await prisma.incomeEntry.aggregate({
+        where: {
+          userId,
+          status: 'posted',
+          receivedAt: { gte: today, lt: new Date(today.getTime() + 86_400_000) },
+        },
+        _sum: { amount: true },
+      });
+      if (toDecimalOrZero(receivedToday._sum.amount).lte(0)) paychecks += 1;
+    }
+    incomeStillExpected = Decimal.max(
+      paycheckAmount(salaryAmount, pay.paydayFrequency).times(paychecks),
+      scheduledIncome,
+    );
+  }
+  const expectedMonthIncome = incomeMTD.plus(incomeStillExpected);
+
   const predictedMonthEndBalance = actualBalance
-    .plus(projectedMonthEndIncomeVal.minus(incomeMTD))
+    .plus(incomeStillExpected)
     .minus(projectedMonthEndExpensesVal.minus(expensesMTD));
 
   // --- 7. Savings ---
@@ -300,7 +332,7 @@ export async function computeSnapshot(
     incomeMonthToDate: incomeMTD.toFixed(2),
     expensesMonthToDate: expensesMTD.toFixed(2),
     savingsMonthToDate: savingsMTD.toFixed(2),
-    projectedMonthEndIncome: projectedMonthEndIncomeVal.toFixed(2),
+    projectedMonthEndIncome: expectedMonthIncome.toFixed(2),
     projectedMonthEndExpenses: projectedMonthEndExpensesVal.toFixed(2),
     predictedMonthEndBalance: predictedMonthEndBalance.toFixed(2),
     healthScore: healthResult.score,
@@ -416,7 +448,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
     where: {
       userId,
       status: 'posted',
-      spentAt: { gte: monthStart, lte: now },
+      spentAt: { gte: monthStart, lte: ledgerNow(now) },
     },
     _sum: { amount: true },
   });
@@ -546,7 +578,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
         where: {
           userId,
           goalId: { in: goalIds },
-          contributedAt: { gte: threeMonthsAgo, lte: now },
+          contributedAt: { gte: threeMonthsAgo, lte: ledgerNow(now) },
         },
         _sum: { amount: true },
       }),
@@ -560,6 +592,11 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
 
     for (const goal of goals) {
       if (!goal.targetDate) continue;
+      // A goal needs a month of history before its pace means anything.
+      const ageInDays = goal.createdAt
+        ? (now.getTime() - goal.createdAt.getTime()) / 86_400_000
+        : null;
+      if (ageInDays != null && ageInDays < 30) continue;
 
       const totalContributed = totalsMap.get(goal.id) ?? new Decimal(0);
       const targetAmount = toDecimalOrZero(goal.targetAmount);
@@ -570,7 +607,8 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       const monthsUntilTarget = daysBetween(now, goal.targetDate) / 30;
       if (monthsUntilTarget <= 0) continue;
 
-      const averageMonthly = (recentMap.get(goal.id) ?? new Decimal(0)).div(3);
+      const monthsOfHistory = ageInDays == null ? 3 : Math.min(3, Math.max(1, ageInDays / 30));
+      const averageMonthly = (recentMap.get(goal.id) ?? new Decimal(0)).div(monthsOfHistory);
       const neededMonthly = remaining.div(monthsUntilTarget);
       if (averageMonthly.lt(neededMonthly)) {
         const key = `${userId}:savings_goal:${goal.id}`;
@@ -641,16 +679,21 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
   const expensesMTD = toDecimalOrZero(currentSnapshot.expensesMonthToDate);
   const incomeMTD = toDecimalOrZero(currentSnapshot.incomeMonthToDate);
 
-  if (expensesMTD.gt(0) && (incomeMTD.lte(0) || expensesMTD.gt(incomeMTD.times(0.8)))) {
+  // Compared with the usual monthly pay when that is higher than what has been
+  // recorded so far; with neither there is nothing to compare spending with.
+  const monthlyPay = toDecimalOrZero(user.salaryAmount);
+  const usualIncome = Decimal.max(incomeMTD, monthlyPay);
+  const incomeLabel = monthlyPay.gt(incomeMTD) ? 'monthly pay' : 'recorded income';
+  if (usualIncome.gt(0) && expensesMTD.gt(usualIncome.times(0.8))) {
     const key = `${userId}:expense_spike:${currentYearMonth}`;
-    const severity = expensesMTD.gt(incomeMTD) ? 'critical' : 'warning';
+    const severity = expensesMTD.gt(usualIncome) ? 'critical' : 'warning';
     await alertService.createAlert({
       userId,
       snapshotId: currentSnapshot.id,
       type: 'budget_overrun',
       severity,
       title: severity === 'critical' ? 'High expense spike warning' : 'Elevated spending rate',
-      message: `Your month-to-date expenses (₱${expensesMTD.toFixed(2)}) reach ${incomeMTD.gt(0) ? expensesMTD.div(incomeMTD).times(100).toFixed(0) : '100'}% of your recorded income (₱${incomeMTD.toFixed(2)}).`,
+      message: `Your month-to-date expenses (₱${expensesMTD.toFixed(2)}) reach ${expensesMTD.div(usualIncome).times(100).toFixed(0)}% of your ${incomeLabel} (₱${usualIncome.toFixed(2)}).`,
       reasonData: { expensesMTD: expensesMTD.toNumber(), incomeMTD: incomeMTD.toNumber() },
       effectiveDate: now,
       deduplicationKey: key,
@@ -666,7 +709,13 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
     toDecimalOrZero(currentSnapshot.expensesMonthToDate).gt(0) ||
     toDecimalOrZero(currentSnapshot.actualBalance).gt(0);
 
-  if (!hasFinancialActivity) {
+  const hasPaySetup = toDecimalOrZero(user.salaryAmount).gt(0);
+  // The welcome asks for pay settings, so it goes once they are saved.
+  if (hasPaySetup) {
+    await alertService.resolveAlertsByKey(userId, `${userId}:welcome`);
+  }
+
+  if (!hasFinancialActivity && !hasPaySetup) {
     // New account with no transactions or balance yet: clear premature health warnings
     await alertService.resolveAlertsByKey(userId, `${userId}:health_score:`);
 
@@ -691,7 +740,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       type: 'month_end',
       severity: healthGrade === 'Needs Attention' ? 'critical' : 'warning',
       title: `Financial Health: ${healthGrade}`,
-      message: `Your health score needs attention due to high spending relative to income or balance threshold. Check recovery steps below.`,
+      message: `Your health score needs attention due to high spending relative to income or balance threshold. Open Forecast to see your recovery steps.`,
       reasonData: { healthGrade, healthScore: currentSnapshot.healthScore },
       effectiveDate: now,
       deduplicationKey: key,

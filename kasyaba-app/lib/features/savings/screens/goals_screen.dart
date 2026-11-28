@@ -20,14 +20,16 @@ import '../../../shared/widgets/motion_components.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
-import '../../dashboard/widgets/kasyaba_affordability_sheet.dart';
 import '../widgets/goal_deposit_sheet.dart';
 
 /// ─────────────────────────────────────────────────────────────
 ///  Goals Screen (Figma Node 42:6585)
 /// ─────────────────────────────────────────────────────────────
 class GoalsScreen extends ConsumerWidget {
-  const GoalsScreen({super.key});
+  /// True inside the Plan tab, which supplies the header and background.
+  final bool embedded;
+
+  const GoalsScreen({super.key, this.embedded = false});
 
   Widget _buildGoalIcon(BuildContext context, String name) {
     final lower = name.toLowerCase();
@@ -84,8 +86,13 @@ class GoalsScreen extends ConsumerWidget {
     final isOnline = ref.watch(isOnlineProvider);
 
     return Scaffold(
-      backgroundColor: context.kColors.canvas,
+      backgroundColor: embedded ? Colors.transparent : context.kColors.canvas,
       body: KasyabaBackground(
+        gradient: embedded
+            ? const LinearGradient(
+                colors: [Colors.transparent, Colors.transparent],
+              )
+            : null,
         child: SafeArea(
           bottom: false,
           child: RefreshIndicator(
@@ -98,9 +105,9 @@ class GoalsScreen extends ConsumerWidget {
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 20,
-                24,
+                embedded ? 8 : 24,
                 20,
                 DashboardTokens.dockClearance,
               ),
@@ -108,50 +115,52 @@ class GoalsScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // ─── Header: Goals & Add Button (Figma Node 11:1981) ───
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Goals',
-                        style: GoogleFonts.bricolageGrotesque(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                          color: context.kColors.textPrimary,
+                  if (!embedded) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Goals',
+                          style: GoogleFonts.bricolageGrotesque(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
+                            color: context.kColors.textPrimary,
+                          ),
                         ),
-                      ),
-                      SpringTouch(
-                        scaleDown: 0.88,
-                        onTap: isOnline
-                            ? () {
-                                AppHaptics.lightImpact();
-                                context.push('/goals/new');
-                              }
-                            : null,
-                        child: Opacity(
-                          opacity: isOnline ? 1 : 0.5,
-                          child: Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: context.kColors.primaryButton,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: SvgPicture.asset(
-                              'assets/images/goal_plus.svg',
-                              width: 22,
-                              height: 22,
-                              colorFilter: ColorFilter.mode(
-                                context.kColors.onPrimaryButton,
-                                BlendMode.srcIn,
+                        SpringTouch(
+                          scaleDown: 0.88,
+                          onTap: isOnline
+                              ? () {
+                                  AppHaptics.lightImpact();
+                                  context.push('/goals/new');
+                                }
+                              : null,
+                          child: Opacity(
+                            opacity: isOnline ? 1 : 0.5,
+                            child: Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: context.kColors.primaryButton,
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: SvgPicture.asset(
+                                'assets/images/goal_plus.svg',
+                                width: 22,
+                                height: 22,
+                                colorFilter: ColorFilter.mode(
+                                  context.kColors.onPrimaryButton,
+                                  BlendMode.srcIn,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (!isOnline) ...[
                     const OfflineStatusBadge(
                       snapshotKey: CacheService.snapshotKeyGoals,
@@ -199,81 +208,83 @@ class GoalsScreen extends ConsumerWidget {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // ─── Total Saved Hero Card (Figma Node 11:1987) ───
-                          FadeSlideEntrance.staggered(
-                            index: 0,
-                            child: KasyabaCard(
-                              padding: const EdgeInsets.all(19),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Total saved',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 14,
-                                      color: context.kColors.textSecondary,
+                          if (goals.isNotEmpty) ...[
+                            // ─── Total Saved Hero Card (Figma Node 11:1987) ───
+                            FadeSlideEntrance.staggered(
+                              index: 0,
+                              child: KasyabaCard(
+                                padding: const EdgeInsets.all(19),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Total saved',
+                                      style: GoogleFonts.dmSans(
+                                        fontSize: 14,
+                                        color: context.kColors.textSecondary,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.baseline,
-                                    textBaseline: TextBaseline.alphabetic,
-                                    children: [
-                                      Text(
-                                        '${CurrencyFormatter.format(totalSaved)} ',
-                                        style: GoogleFonts.bricolageGrotesque(
-                                          fontSize: 28,
-                                          fontWeight: FontWeight.w700,
-                                          color: context.kColors.textPrimary,
-                                        ),
-                                      ),
-                                      Text(
-                                        'of ${CurrencyFormatter.format(totalTarget)}',
-                                        style: GoogleFonts.dmSans(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w500,
-                                          color: context.kColors.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  // 8px progress bar
-                                  Container(
-                                    height: 8,
-                                    decoration: BoxDecoration(
-                                      color: context.kColors.icon.withValues(
-                                        alpha: 0.2,
-                                      ),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: LayoutBuilder(
-                                      builder: (context, constraints) {
-                                        final fillWidth =
-                                            constraints.maxWidth *
-                                            overallProgress;
-                                        return Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: AnimatedContainer(
-                                            duration: AppMotion.bouncy,
-                                            curve: Curves.easeOutCubic,
-                                            width: fillWidth,
-                                            decoration: BoxDecoration(
-                                              color: context.kColors.success,
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                            ),
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.baseline,
+                                      textBaseline: TextBaseline.alphabetic,
+                                      children: [
+                                        Text(
+                                          '${CurrencyFormatter.format(totalSaved)} ',
+                                          style: GoogleFonts.bricolageGrotesque(
+                                            fontSize: 28,
+                                            fontWeight: FontWeight.w700,
+                                            color: context.kColors.textPrimary,
                                           ),
-                                        );
-                                      },
+                                        ),
+                                        Text(
+                                          'of ${CurrencyFormatter.format(totalTarget)}',
+                                          style: GoogleFonts.dmSans(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w500,
+                                            color: context.kColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: 12),
+                                    // 8px progress bar
+                                    Container(
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: context.kColors.icon.withValues(
+                                          alpha: 0.2,
+                                        ),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: LayoutBuilder(
+                                        builder: (context, constraints) {
+                                          final fillWidth =
+                                              constraints.maxWidth *
+                                              overallProgress;
+                                          return Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: AnimatedContainer(
+                                              duration: AppMotion.bouncy,
+                                              curve: Curves.easeOutCubic,
+                                              width: fillWidth,
+                                              decoration: BoxDecoration(
+                                                color: context.kColors.success,
+                                                borderRadius:
+                                                    BorderRadius.circular(4),
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 14),
+                            const SizedBox(height: 14),
+                          ],
 
                           // ─── Empty state if no goals ───
                           if (goals.isEmpty)
@@ -283,15 +294,7 @@ class GoalsScreen extends ConsumerWidget {
                                 icon: Icons.savings_outlined,
                                 title: 'No savings goals yet',
                                 message:
-                                    'Create a goal for an emergency fund, gadget, or trip to track progress.',
-                                action: PillButton(
-                                  label: 'Add your first goal',
-                                  onPressed: isOnline
-                                      ? () => context.push('/goals/new')
-                                      : null,
-                                  height: 48,
-                                  expand: false,
-                                ),
+                                    'Set a savings goal and track your progress as you save.',
                               ),
                             ),
 
@@ -369,7 +372,7 @@ class GoalsScreen extends ConsumerWidget {
                                             alignment: Alignment.center,
                                             child: _buildGoalIcon(
                                               context,
-                                              goal.name,
+                                              goal.category ?? goal.name,
                                             ),
                                           ),
                                           const SizedBox(width: 12),
@@ -463,7 +466,7 @@ class GoalsScreen extends ConsumerWidget {
                                               children: [
                                                  Text(
                                                    statusLabel != null
-                                                       ? '$statusLabel - $dateText'
+                                                       ? '$statusLabel · $dateText'
                                                        : dateText,
                                                    style: GoogleFonts.dmSans(
                                                      fontSize: 14,
@@ -519,51 +522,6 @@ class GoalsScreen extends ConsumerWidget {
                             );
                           }),
 
-                          const SizedBox(height: 6),
-
-                          // ─── Footer: Planning a purchase? Can I afford it? (Figma Node 11:2063) ───
-                          FadeSlideEntrance.staggered(
-                            index: 1 + goals.length,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  'Planning a purchase?\u00A0',
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 14,
-                                    color: context.kColors.textSecondary,
-                                  ),
-                                ),
-                                GestureDetector(
-                                  onTap: () {
-                                    AppHaptics.lightImpact();
-                                    // Open affordability bottom sheet or route to forecast
-                                    KasyabaAffordabilitySheet.show(context);
-                                  },
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      border: Border(
-                                        bottom: BorderSide(
-                                          color:
-                                              context.kColors.secondaryBorder,
-                                          width: 2,
-                                        ),
-                                      ),
-                                    ),
-                                    padding: const EdgeInsets.only(bottom: 2),
-                                    child: Text(
-                                      'Can I afford it?',
-                                      style: GoogleFonts.dmSans(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        color: context.kColors.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
                         ],
                       );
                     },

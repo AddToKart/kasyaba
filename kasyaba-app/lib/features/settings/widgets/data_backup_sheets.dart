@@ -9,7 +9,9 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/auth/auth_provider.dart';
+import '../../../core/utils/calendar_day.dart';
 import '../../../core/errors/error_messages.dart';
+import '../../../core/files/device_files.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -132,13 +134,18 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
     try {
       final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
       final filename = 'kasyaba_backup_$timestamp.json';
-      final path = await DataExportHelper.saveToFile(
-        filename: filename,
-        content: content,
-      );
+      final savedAs = await ref
+          .read(deviceFilesProvider)
+          .saveText(
+            filename: filename,
+            mimeType: 'application/json',
+            content: content,
+          );
+      // Null means the person closed Android's save screen.
+      if (savedAs == null) return;
       await _recordBackupTimestamp(ref);
       if (!mounted) return;
-      KasyabaToast.showSuccess(context, 'Backup saved.', subtitle: path);
+      KasyabaToast.showSuccess(context, 'Backup saved.', subtitle: savedAs);
       Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {
@@ -339,7 +346,9 @@ class _RestoreBackupSheet extends ConsumerStatefulWidget {
 class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
   final _jsonController = TextEditingController();
   BackupValidationResult? _validationResult;
+  String? _pickedName;
   bool _isRestoring = false;
+  bool _isPicking = false;
 
   @override
   void initState() {
@@ -350,11 +359,42 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
   void _onTextChanged() {
     final text = _jsonController.text.trim();
     if (text.isEmpty) {
-      setState(() => _validationResult = null);
+      // A chosen file stays selected until something is pasted over it.
+      if (_pickedName == null) setState(() => _validationResult = null);
       return;
     }
     final res = DataExportHelper.validateBackup(text);
-    setState(() => _validationResult = res);
+    setState(() {
+      _pickedName = null;
+      _validationResult = res;
+    });
+  }
+
+  /// Reads a backup chosen on Android's file screen. The text is checked
+  /// directly instead of being put in the paste box, which is slow with large
+  /// files.
+  Future<void> _chooseFile() async {
+    if (_isPicking || _isRestoring) return;
+    setState(() => _isPicking = true);
+    try {
+      final content = await ref.read(deviceFilesProvider).pickText();
+      if (content == null || !mounted) return;
+      final res = DataExportHelper.validateBackup(content.trim());
+      _jsonController.clear();
+      setState(() {
+        _pickedName = 'Backup file loaded';
+        _validationResult = res;
+      });
+    } catch (error) {
+      if (mounted) {
+        KasyabaToast.showError(
+          context,
+          'Could not open that file. You can paste the backup text instead.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPicking = false);
+    }
   }
 
   @override
@@ -446,8 +486,27 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
                 subtitle: 'Restore your complete ledger offline or online',
               ),
               const SizedBox(height: 16),
+              PillButton(
+                label: 'Choose backup file',
+                icon: Icons.folder_open_rounded,
+                variant: PillButtonVariant.secondary,
+                isLoading: _isPicking,
+                onPressed: _isPicking || _isRestoring ? null : _chooseFile,
+              ),
+              if (_pickedName != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _pickedName!,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 12.5,
+                    color: context.kColors.textSecondary,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
               Text(
-                'PASTE BACKUP JSON',
+                'OR PASTE BACKUP JSON',
                 style: GoogleFonts.dmSans(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
@@ -503,7 +562,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
                   title: null,
                   titleColor: context.kColors.textPrimary,
                   message:
-                      'Paste your Kasyaba JSON backup above. It will be verified against our strict deterministic schema before restoring.',
+                      'Choose your Kasyaba backup file, or paste its text. We check it before changing anything.',
                   messageColor: context.kColors.textSecondary,
                 )
               else if (!res.isValid)
@@ -642,18 +701,7 @@ class _ExportCsvSheetState extends ConsumerState<_ExportCsvSheet> {
     }
   }
 
-  DateTime _parseDate(dynamic value) {
-    final raw = value?.toString() ?? '';
-    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(raw);
-    if (match != null) {
-      return DateTime(
-        int.parse(match.group(1)!),
-        int.parse(match.group(2)!),
-        int.parse(match.group(3)!),
-      );
-    }
-    return DateTime.tryParse(raw) ?? DateTime.now();
-  }
+  DateTime _parseDate(dynamic value) => calendarDay(value) ?? DateTime.now();
 
   TransactionEntry _mapTransaction(Map<String, dynamic> item) {
     final type = item['type']?.toString() ?? 'expense';
@@ -754,12 +802,11 @@ class _ExportCsvSheetState extends ConsumerState<_ExportCsvSheet> {
     try {
       final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
       final filename = 'kasyaba_transactions_$timestamp.csv';
-      final path = await DataExportHelper.saveToFile(
-        filename: filename,
-        content: content,
-      );
-      if (!mounted) return;
-      KasyabaToast.showSuccess(context, 'CSV saved.', subtitle: path);
+      final savedAs = await ref
+          .read(deviceFilesProvider)
+          .saveText(filename: filename, mimeType: 'text/csv', content: content);
+      if (savedAs == null || !mounted) return;
+      KasyabaToast.showSuccess(context, 'CSV saved.', subtitle: savedAs);
       Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {

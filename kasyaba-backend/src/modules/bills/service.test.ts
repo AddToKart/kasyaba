@@ -292,3 +292,38 @@ describe('listBills', () => {
     expect(result).toEqual({ rows: [], page: 1, limit: 10, total: 0 });
   });
 });
+
+describe('every-2-weeks bills', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function dueDatesFor(startsOn: string, now: string) {
+    setNow(now);
+    vi.mocked(prisma.billTemplate.findMany).mockResolvedValue([
+      makeTemplate({ recurrence: 'biweekly', startsOn: new Date(startsOn) }),
+    ] as never);
+    await generateBillInstances(userId);
+    return upsertedDueDates().map(isoDate);
+  }
+
+  it('stays on the same fortnight counted from an old start date', async () => {
+    const dates = await dueDatesFor('2026-10-05T00:00:00.000Z', '2026-11-06T10:00:00.000Z');
+    expect(dates).toEqual([
+      '2026-11-16',
+      '2026-11-30',
+      '2026-12-14',
+      '2026-12-28',
+    ]);
+  });
+
+  it('includes a bill due today', async () => {
+    const dates = await dueDatesFor('2026-10-23T00:00:00.000Z', '2026-11-06T10:00:00.000Z');
+    expect(dates[0]).toBe('2026-11-06');
+  });
+
+  it('starts on a future start date without back-filling', async () => {
+    const dates = await dueDatesFor('2026-11-20T00:00:00.000Z', '2026-11-06T10:00:00.000Z');
+    expect(dates.slice(0, 2)).toEqual(['2026-11-20', '2026-12-04']);
+  });
+});

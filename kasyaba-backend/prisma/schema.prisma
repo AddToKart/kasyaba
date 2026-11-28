@@ -25,6 +25,7 @@ enum GoalStatus {
 enum BillRecurrence {
   none
   weekly
+  biweekly
   monthly
 }
 
@@ -74,6 +75,8 @@ model User {
   salaryAmount            Decimal? @db.Decimal(14, 2)
   paydayFrequency        String?  @default("semi-monthly")
   paydaySchedule         String?  @default("15th & 30th")
+  // 'salary', 'allowance' or 'other'; empty until the person has said.
+  incomeType             String?
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
   lastLoginAt            DateTime?
@@ -244,6 +247,7 @@ model SavingsGoal {
   name         String
   targetAmount Decimal    @db.Decimal(14, 2)
   targetDate   DateTime?
+  category     String?
   status       GoalStatus @default(active)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt

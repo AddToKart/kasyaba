@@ -85,7 +85,7 @@ class PrivacyAndAboutScreen extends StatelessWidget {
               '1. Purpose: Kasyaba provides deterministic personal financial calculations (safe-to-spend, cash buffer, payday countdown, installment math).\n\n'
               '2. No Financial Advice: Kasyaba is a financial calculation and budgeting tool, not a registered investment or banking advisor.\n\n'
               '3. Data Ownership: You own 100% of your financial data. You may export or purge your records at any time without penalty.\n\n'
-              '4. Online-first architecture: your ledger syncs to your private authenticated account; day-to-day math runs on-device for instant feedback; planning, health scoring, and forecast verdicts are computed on our server.',
+              '4. Online-first architecture: your ledger syncs to your private authenticated account; day-to-day math and KasyaBa? verdicts run on-device for instant feedback; goal delays, a safer purchase date, planning, health scoring, and forecasts are computed on our server.',
               style: GoogleFonts.dmSans(
                 fontSize: 14,
                 color: context.kColors.textSecondary,
@@ -125,9 +125,9 @@ class PrivacyAndAboutScreen extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               '• Zero AI & No Trackers: Kasyaba never shares or submits your numbers, salary, or account transactions to third-party AI models (OpenAI, Gemini, etc.) or ad networks.\n\n'
-              '• Online-first + on-device math: Your ledger lives on our server. Daily safe-to-spend math, payday countdowns, statutory deductions, and simulator math run deterministically on your device for instant feedback. Planning, health scores, snapshots, and forecast verdicts are computed on our server.\n\n'
+              '• Online-first + on-device math: Your ledger lives on our server. Daily safe-to-spend math, payday countdowns, statutory deductions, KasyaBa? verdicts, and simulator math run deterministically on your device for instant feedback. KasyaBa? sends the item name and price to our server to estimate goal delays and a safer date. Planning, health scores, snapshots, and forecasts are computed on our server.\n\n'
               '• Secure Sync & Backup: Your records are encrypted in transit (HTTPS/TLS) and sync to your private Kasyaba account so you can access your wallets across devices.\n\n'
-              '• Data Privacy Act (RA 10173): We respect your privacy rights. We never track your activity, never profile your spending, and never sell your personal information.',
+              '• Data Privacy Act (RA 10173): We respect your privacy rights. We use no advertising or analytics trackers and never sell your personal information. Spending patterns and forecasts are worked out from your own records, to show them to you.',
               style: GoogleFonts.dmSans(
                 fontSize: 14,
                 color: context.kColors.textSecondary,

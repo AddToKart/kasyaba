@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../auth/widgets/auth_widgets.dart';
+import '../widgets/money_setup_card.dart';
+import '../../../core/providers/onboarding_provider.dart';
+import '../../tour/tour.dart';
+import '../../transactions/widgets/category_picker_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -41,31 +46,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     super.dispose();
   }
 
-  double _perPaycheck(double monthlySalary, String? frequency) {
-    switch ((frequency ?? 'semi-monthly').toLowerCase()) {
-      case 'monthly':
-        return monthlySalary;
-      case 'weekly':
-        return monthlySalary * 12 / 52;
-      case 'bi-weekly':
-        return monthlySalary * 12 / 26;
-      case 'semi-monthly':
-      default:
-        return monthlySalary / 2;
-    }
-  }
-
-  String _budgetSubtitle(AsyncValue<BudgetStatus> statusAsync) {
-    final status = statusAsync.valueOrNull;
-    if (status == null || status.budgetCount == 0) {
-      return 'View budget status';
-    }
-    if (status.overallPercent >= 100) {
-      return 'Over budget this month';
-    }
-    return '${status.overallPercent.round()}% of budget used this month';
-  }
-
   void _showSalarySheet(UserProfile profile) {
     _salaryController.clear();
     _grossSalaryController.clear();
@@ -80,6 +60,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     String paydayFreq = profile.paydayFrequency ?? 'semi-monthly';
     String paydaySched = profile.paydaySchedule ?? '15th & 30th';
+    var isAllowance =
+        (profile.incomeType ?? ref.read(incomeTypeProvider).valueOrNull) ==
+        'allowance';
 
     void recomputeBreakdown() {
       final gross = double.tryParse(_grossSalaryController.text.trim()) ?? 0.0;
@@ -106,7 +89,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Salary & Payday Settings',
+                    isAllowance
+                        ? 'Allowance Settings'
+                        : 'Salary & Payday Settings',
                     style: GoogleFonts.bricolageGrotesque(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
@@ -115,7 +100,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Set your salary and payout schedule so Kasyaba can accurately compute your daily safe-to-spend and forecast your money.',
+                    isAllowance
+                        ? 'Set your allowance and when it arrives so Kasyaba can compute your daily safe-to-spend and forecast your money.'
+                        : 'Set your salary and payout schedule so Kasyaba can accurately compute your daily safe-to-spend and forecast your money.',
                     style: GoogleFonts.dmSans(
                       fontSize: 14,
                       color: context.kColors.textSecondary,
@@ -123,6 +110,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: 18),
                   SlidingSegmentedPill(
+                    key: const ValueKey('income-type'),
+                    items: const ['Salary', 'Allowance (student)'],
+                    selectedIndex: isAllowance ? 1 : 0,
+                    height: 52,
+                    borderRadius: 26,
+                    pillRadius: 22,
+                    backgroundColor: context.kColors.card,
+                    activeColor: context.kColors.primaryButton,
+                    activeTextColor: context.kColors.onPrimaryButton,
+                    inactiveTextColor: context.kColors.textSecondary,
+                    fontSize: 13,
+                    onChanged: (index) {
+                      AppHaptics.selectionClick();
+                      setModalState(() {
+                        isAllowance = index == 1;
+                        // Payslip deductions only apply to a salary.
+                        if (isAllowance) isCalculatorMode = false;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  if (!isAllowance) SlidingSegmentedPill(
                     items: const ['Direct Net Pay', 'PH Statutory Calc'],
                     selectedIndex: isCalculatorMode ? 1 : 0,
                     height: 52,
@@ -147,10 +156,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
                     child: Text(
-                      !isCalculatorMode
+                      isAllowance
+                          ? 'Enter the total allowance you usually receive in a month.'
+                          : !isCalculatorMode
                           ? 'Enter the actual take-home pay deposited into your account each month.'
                           : 'Enter your basic salary before deductions. Kasyaba will automatically compute PH SSS, PhilHealth, Pag-IBIG, and tax deductions.',
-                      key: ValueKey(isCalculatorMode),
+                      key: ValueKey('$isAllowance-$isCalculatorMode'),
                       style: GoogleFonts.dmSans(
                         fontSize: 13,
                         color: context.kColors.textSecondary,
@@ -170,7 +181,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ? KeyedSubtree(
                               key: const ValueKey('direct_mode'),
                               child: _sheetInputField(
-                                label: 'Monthly Net Take-Home Salary',
+                                label: isAllowance
+                                    ? 'Monthly Allowance'
+                                    : 'Monthly Net Take-Home Salary',
                                 controller: _salaryController,
                                 hint: '0.00',
                               ),
@@ -290,7 +303,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: 14),
                   _sheetDropdown(
-                    label: 'Payout Frequency',
+                    label: isAllowance ? 'How Often' : 'Payout Frequency',
                     value: paydayFreq,
                     items: const [
                       DropdownMenuItem(
@@ -318,22 +331,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: 14),
                   _sheetDropdown(
-                    label: 'Payout Schedule',
+                    label: isAllowance ? 'Allowance Days' : 'Payout Schedule',
                     value: paydaySched,
-                    items: const [
-                      DropdownMenuItem(
+                    items: [
+                      if (!const [
+                        '15th & 30th',
+                        '10th & 25th',
+                        'End of Month',
+                        'Custom / Other',
+                      ].contains(paydaySched))
+                        DropdownMenuItem(
+                          value: paydaySched,
+                          child: Text(
+                            // A saved date reads as "Every Tuesday".
+                            paydaySched.startsWith('from ')
+                                ? describePaydaySchedule(
+                                    paydayFreq,
+                                    paydaySched,
+                                  )
+                                : paydaySched,
+                          ),
+                        ),
+                      const DropdownMenuItem(
                         value: '15th & 30th',
                         child: Text('15th & 30th (Standard PH)'),
                       ),
-                      DropdownMenuItem(
+                      const DropdownMenuItem(
                         value: '10th & 25th',
                         child: Text('10th & 25th'),
                       ),
-                      DropdownMenuItem(
+                      const DropdownMenuItem(
                         value: 'End of Month',
                         child: Text('End of Month (Last working day)'),
                       ),
-                      DropdownMenuItem(
+                      const DropdownMenuItem(
                         value: 'Custom / Other',
                         child: Text('Custom / Other'),
                       ),
@@ -348,7 +379,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     if (!isOnline) ...[
                       const NeedsInternetNotice(
                         message:
-                            'Saving salary and payday settings needs an internet connection.',
+                            'Saving these settings needs an internet connection.',
                       ),
                       const SizedBox(height: 12),
                     ],
@@ -379,7 +410,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 if (finalSalary == null || finalSalary <= 0) {
                                   KasyabaToast.showError(
                                     sheetContext,
-                                    'Enter your monthly net salary.',
+                                    isAllowance
+                                        ? 'Enter your monthly allowance.'
+                                        : 'Enter your monthly net salary.',
                                   );
                                   return;
                                 }
@@ -390,17 +423,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 await ref
                                     .read(transactionMutatorProvider)
                                     .updateProfile(
+                                      incomeType: isAllowance
+                                          ? 'allowance'
+                                          : 'salary',
                                       salaryAmount: finalSalary,
                                       paydayFrequency: paydayFreq,
                                       paydaySchedule: paydaySched,
                                     );
+                                final userId = ref.read(authProvider).userId;
+                                if (userId != null) {
+                                  await ref
+                                      .read(onboardingProvider.notifier)
+                                      .saveIncomeType(
+                                        userId,
+                                        isAllowance ? 'allowance' : 'salary',
+                                      );
+                                  ref.invalidate(incomeTypeProvider);
+                                }
                                 if (sheetContext.mounted) {
                                   Navigator.of(sheetContext).pop();
                                 }
                                 if (mounted) {
                                   KasyabaToast.showSuccess(
                                     context,
-                                    'Salary settings updated.',
+                                    isAllowance
+                                        ? 'Allowance settings updated.'
+                                        : 'Salary settings updated.',
                                   );
                                 }
                               } catch (error) {
@@ -410,7 +458,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     friendlyErrorMessage(
                                       error,
                                       fallback:
-                                          'Could not update your salary settings. Please try again.',
+                                          'Could not save these settings. Please try again.',
                                     ),
                                   );
                                 }
@@ -748,7 +796,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Choose a strong password with at least 8 characters.',
+                  'Use at least 8 characters, including a number.',
                   style: GoogleFonts.dmSans(
                     fontSize: 14,
                     color: context.kColors.textSecondary,
@@ -809,6 +857,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onToggleObscure: () =>
                       setModalState(() => obscureNew = !obscureNew),
                 ),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: newPasswordController,
+                  builder: (_, value, _) =>
+                      PasswordStrengthBar(password: value.text),
+                ),
                 const SizedBox(height: 14),
                 _sheetPasswordInputField(
                   label: 'CONFIRM NEW PASSWORD',
@@ -835,10 +888,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             );
                             return;
                           }
-                          if (newPass.length < 8) {
+                          if (!passwordIsLongEnough(newPass)) {
                             setModalState(
                               () => sheetError =
                                   'New password must be at least 8 characters.',
+                            );
+                            return;
+                          }
+                          if (!passwordHasNumber(newPass)) {
+                            setModalState(
+                              () => sheetError =
+                                  'New password needs at least one number.',
                             );
                             return;
                           }
@@ -1153,7 +1213,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
     final profileAsync = ref.watch(userProfileProvider);
-    final budgetStatusAsync = ref.watch(budgetStatusProvider);
     final themeMode = ref.watch(themeModeProvider);
 
     final displayName = authState.displayName ?? 'User';
@@ -1306,6 +1365,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: _themeModeLabel(themeMode),
                     onTap: _showAppearanceSheet,
                   ),
+                  _divider(),
+                  _SettingsRow(
+                    title: 'Take the tour',
+                    subtitle: 'A one-minute walk through the app',
+                    onTap: () =>
+                        ref.read(tourStepProvider.notifier).state = 0,
+                  ),
                 ]),
               ),
               const SizedBox(height: 20),
@@ -1318,19 +1384,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 index: 4,
                 child: _settingsCard([
                   _SettingsRow(
+                    icon: Icons.account_balance_wallet_outlined,
                     title: 'Accounts and wallets',
-                    subtitle: 'Cash, bank and e-wallets',
+                    subtitle: _walletSubtitle(),
                     onTap: () => context.push('/accounts'),
                   ),
                   _divider(),
                   _SettingsRow(
-                    title: 'Budgets',
-                    subtitle: _budgetSubtitle(budgetStatusAsync),
-                    onTap: () => context.push('/budgets'),
+                    icon: Icons.receipt_long_outlined,
+                    title: 'Categories',
+                    subtitle: 'Shared by Activity and Plan',
+                    onTap: () =>
+                        showCategoryPickerSheet(context, selectedName: null),
                   ),
                   _divider(),
                   _SettingsRow(
-                    title: 'Notifications',
+                    icon: Icons.notifications_none_rounded,
+                    title: 'Reminders',
                     subtitle: 'Bill reminders and budget alerts',
                     onTap: () => context.push('/settings/notifications'),
                   ),
@@ -1422,112 +1492,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildSalaryCard(UserProfile profile) {
-    final salary = profile.salaryAmount;
-    final schedule = profile.paydaySchedule ?? '15th & 30th';
-
-    return Container(
-      padding: const EdgeInsets.all(19),
-      decoration: BoxDecoration(
-        color: context.kColors.card,
-        borderRadius: BorderRadius.circular(KasyabaTokens.radiusCard),
-        border: Border.all(color: context.kColors.cardBorder, width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Salary and payday',
-                style: GoogleFonts.dmSans(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: context.kColors.textPrimary,
-                ),
-              ),
-              if (salary != null)
-                Tooltip(
-                  message: 'Edit salary & payday settings',
-                  child: SpringTouch(
-                    onTap: () => _showSalarySheet(profile),
-                    child: Text(
-                      'Edit',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: context.kColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          if (salary == null) ...[
-            Text(
-              'No salary set',
-              style: GoogleFonts.bricolageGrotesque(
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-                color: context.kColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Add your net pay to unlock safe-to-spend, payday, and forecast calculations.',
-              style: GoogleFonts.dmSans(
-                fontSize: 14,
-                fontWeight: FontWeight.w400,
-                color: context.kColors.textSecondary,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 14),
-            PillButton(
-              label: 'Set salary',
-              variant: PillButtonVariant.secondary,
-              height: 48,
-              onPressed: () => _showSalarySheet(profile),
-            ),
-          ] else ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  '${CurrencyFormatter.format(salary)} ',
-                  style: GoogleFonts.bricolageGrotesque(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                    color: context.kColors.textPrimary,
-                  ),
-                ),
-                Text(
-                  'per month',
-                  style: GoogleFonts.dmSans(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: context.kColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Paid on the $schedule · ${CurrencyFormatter.format(_perPaycheck(salary, profile.paydayFrequency))} each',
-              style: GoogleFonts.dmSans(
-                fontSize: 14,
-                fontWeight: FontWeight.w400,
-                color: context.kColors.textSecondary,
-              ),
-            ),
-          ],
-        ],
-      ),
+  /// "3 accounts · ₱23,149.80", once both figures have loaded.
+  String _walletSubtitle() {
+    final accounts = ref.watch(accountsProvider).valueOrNull;
+    final balances = ref.watch(accountBalancesProvider).valueOrNull;
+    if (accounts == null || accounts.isEmpty || balances == null) {
+      return 'Cash, bank and e-wallets';
+    }
+    final total = accounts.fold<double>(
+      0,
+      (sum, account) => sum + (balances[account.id] ?? 0),
     );
+    final noun = accounts.length == 1 ? 'account' : 'accounts';
+    return '${accounts.length} $noun · ${CurrencyFormatter.format(total)}';
   }
+
+  Widget _buildSalaryCard(UserProfile profile) => MoneySetupCard(
+    profile: profile,
+    onEdit: () => _showSalarySheet(profile),
+  );
 
   Widget _sectionHeader(String label) {
     return Padding(
@@ -1562,11 +1545,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 }
 
 class _SettingsRow extends StatelessWidget {
+  final IconData? icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
 
   const _SettingsRow({
+    this.icon,
     required this.title,
     required this.subtitle,
     required this.onTap,
@@ -1580,6 +1565,18 @@ class _SettingsRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 15),
         child: Row(
           children: [
+            if (icon != null) ...[
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: context.kColors.cardBorderStrong),
+                ),
+                child: Icon(icon, size: 20, color: context.kColors.textPrimary),
+              ),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { authenticate } from '../../middleware/auth';
 import * as dashboardService from './service';
 import { evaluatePurchaseAffordability } from '../forecasting/purchase-check';
+import { getForecastInsights } from '../forecasting/insights';
 import { sendSuccess } from '../../lib/response';
 import { validate } from '../../middleware/validate';
 import { z } from 'zod';
@@ -31,6 +32,12 @@ export function registerRoutes(app: import('express').Router) {
       const period = (req.query.period as string) || 'month';
       const dashboard = await dashboardService.getDashboard(req.userId!, period);
       sendSuccess(res, dashboard);
+    } catch (err) { next(err); }
+  });
+
+  app.get('/api/v1/forecasting/insights', authenticate, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      sendSuccess(res, await getForecastInsights(req.userId!));
     } catch (err) { next(err); }
   });
 

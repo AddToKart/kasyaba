@@ -14,11 +14,12 @@ import '../../features/accounts/screens/accounts_screen.dart';
 import '../../features/planning/screens/planning_screen.dart';
 import '../../features/planning/screens/math_breakdown_screen.dart';
 import '../../core/utils/deterministic_math.dart';
-import '../../features/budgets/screens/budgets_screen.dart';
-import '../../features/savings/screens/goals_screen.dart';
+import '../../features/plan/screens/plan_screen.dart';
+import '../../features/onboarding/screens/onboarding_screen.dart';
+import '../../core/providers/onboarding_provider.dart';
+import '../../features/kasyaba/screens/kasya_check_screen.dart';
 import '../../features/savings/screens/create_goal_screen.dart';
 import '../../features/savings/screens/goal_detail_screen.dart';
-import '../../features/bills/screens/bills_screen.dart';
 import '../../features/bills/screens/add_bill_screen.dart';
 import '../../features/alerts/screens/alerts_screen.dart';
 import '../../features/settings/screens/settings_screen.dart';
@@ -38,6 +39,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   final isInitializing =
       ref.watch(authProvider.select((s) => s.isInitializing));
 
+  final needsOnboarding = ref.watch(needsOnboardingProvider);
+
   return GoRouter(
     initialLocation: '/splash',
     redirect: (context, state) {
@@ -52,7 +55,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Hold the app on the splash screen until the stored session has been
       // resolved so authenticated users never see a login flash.
       if (isInitializing) return isSplash ? null : '/splash';
-      if (isSplash) return isLoggedIn ? '/dashboard' : '/login';
+      final isOnboarding = state.matchedLocation == '/onboarding';
+      if (needsOnboarding) return isOnboarding ? null : '/onboarding';
+      if (isSplash || isOnboarding) {
+        return isLoggedIn ? '/dashboard' : '/login';
+      }
 
       if (!isLoggedIn && !isAuthRoute) return '/login';
       if (isLoggedIn && isAuthRoute) return '/dashboard';
@@ -62,6 +69,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
       ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
@@ -129,6 +140,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
           ),
           GoRoute(
+            path: kasyaCheckRoute,
+            pageBuilder: (context, state) =>
+                MotionPageTransitions.slideUpTransition(
+                  key: state.pageKey,
+                  child: const KasyaCheckScreen(),
+                ),
+          ),
+          GoRoute(
             path: '/planning/breakdown',
             pageBuilder: (context, state) {
               final extraCalc = state.extra as DailySafeSpendCalculation?;
@@ -138,36 +157,23 @@ final routerProvider = Provider<GoRouter>((ref) {
               );
             },
           ),
-          GoRoute(
-            path: '/goals',
-            pageBuilder: (context, state) =>
-                MotionPageTransitions.fadeTransition(
-                  key: state.pageKey,
-                  child: const GoalsScreen(),
-                ),
-          ),
-          GoRoute(
-            path: '/bills',
-            pageBuilder: (context, state) =>
-                MotionPageTransitions.fadeTransition(
-                  key: state.pageKey,
-                  child: const BillsScreen(),
-                ),
-          ),
+          // Budgets, Goals and Bills are the three segments of the Plan tab.
+          // They share one page key so switching segments keeps the header.
+          for (final tab in PlanTab.values)
+            GoRoute(
+              path: tab.path,
+              pageBuilder: (context, state) =>
+                  MotionPageTransitions.fadeTransition(
+                    key: const ValueKey('plan'),
+                    child: PlanScreen(tab: tab),
+                  ),
+            ),
           GoRoute(
             path: '/settings',
             pageBuilder: (context, state) =>
                 MotionPageTransitions.fadeTransition(
                   key: state.pageKey,
                   child: const SettingsScreen(),
-                ),
-          ),
-          GoRoute(
-            path: '/budgets',
-            pageBuilder: (context, state) =>
-                MotionPageTransitions.fadeTransition(
-                  key: state.pageKey,
-                  child: const BudgetsScreen(),
                 ),
           ),
           GoRoute(
@@ -183,11 +189,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Sub-routes without bottom navigation bar
       GoRoute(
         path: '/transactions/add',
-        pageBuilder: (context, state) =>
-            MotionPageTransitions.slideUpTransition(
-              key: state.pageKey,
-              child: AddTransactionScreen(initialType: state.extra as String?),
-            ),
+        pageBuilder: (context, state) => MotionPageTransitions.sheetTransition(
+          key: state.pageKey,
+          barrierColor: context.kColors.scrim,
+          child: AddTransactionScreen(initialType: state.extra as String?),
+        ),
       ),
       GoRoute(
         path: '/transactions/edit',
@@ -221,8 +227,9 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             );
           }
-          return MotionPageTransitions.slideUpTransition(
+          return MotionPageTransitions.sheetTransition(
             key: state.pageKey,
+            barrierColor: context.kColors.scrim,
             child: AddTransactionScreen(transaction: transaction),
           );
         },
@@ -269,11 +276,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/bills/add',
-        pageBuilder: (context, state) =>
-            MotionPageTransitions.slideUpTransition(
-              key: state.pageKey,
-              child: AddBillScreen(initialName: state.extra as String?),
-            ),
+        pageBuilder: (context, state) => MotionPageTransitions.sheetTransition(
+          key: state.pageKey,
+          barrierColor: context.kColors.scrim,
+          child: AddBillScreen(initialName: state.extra as String?),
+        ),
       ),
       GoRoute(
         path: '/goals/new',
@@ -281,7 +288,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             MotionPageTransitions.slideUpTransition(
               key: state.pageKey,
               child: CreateGoalScreen(
-                existingGoal: state.extra as SavingsGoal?,
+                existingGoal: switch (state.extra) {
+                  final SavingsGoal goal => goal,
+                  _ => null,
+                },
+                draft: switch (state.extra) {
+                  final GoalDraft draft => draft,
+                  _ => null,
+                },
               ),
             ),
       ),

@@ -10,12 +10,14 @@ export const createGoalSchema = z.object({
   name: z.string().min(1, 'Goal name is required').max(200),
   targetAmount: amountSchema,
   targetDate: dateOnlySchema.optional(),
+  category: z.string().trim().min(1).max(100).optional(),
 });
 
 export const updateGoalSchema = z.object({
   name: z.string().min(1).max(200).optional(),
   targetAmount: amountSchema.optional(),
   targetDate: dateOnlySchema.nullable().optional(),
+  category: z.string().trim().min(1).max(100).nullable().optional(),
   status: z.enum(['active', 'completed', 'paused', 'cancelled']).optional(),
 });
 

@@ -159,7 +159,8 @@ void main() {
       final queued = jsonDecode(pending.single.json) as Map<String, dynamic>;
       expect(queued['goalId'], 'g1');
       expect(queued['amount'], '250.00');
-      expect(queued['contributedAt'], endsWith('Z'));
+      // Dated by calendar day, like every other entry.
+      expect(queued['contributedAt'], matches(r'^\d{4}-\d{2}-\d{2}$'));
       final mutationId = queued['clientMutationId'];
       expect(mutationId, isNotEmpty);
 

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/features/planning/screens/planning_screen.dart';
 
@@ -74,7 +76,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     // Title and Header Subtitle (Node 92:38)
-    expect(find.text('Affordability Forecasting'), findsOneWidget);
+    expect(find.text('KasyaBa?'), findsOneWidget);
     expect(
       find.text(
           'Simulate any purchase before you spend. Evaluates bill conflicts, cash buffer, and savings goal delays.'),
@@ -96,8 +98,24 @@ void main() {
     expect(find.text('Planned transactions'), findsOneWidget);
   });
 
-  testWidgets('tapping Test a purchase opens KasyaBa purchase simulator modal',
-      (tester) async {
+  testWidgets('tapping Test a purchase opens the KasyaBa check', (
+    tester,
+  ) async {
+    final router = GoRouter(
+      initialLocation: '/planning',
+      routes: [
+        GoRoute(
+          path: '/planning',
+          builder: (context, state) => const PlanningScreen(),
+        ),
+        GoRoute(
+          path: kasyaCheckRoute,
+          builder: (context, state) =>
+              const Scaffold(body: Text('kasya check opened')),
+        ),
+      ],
+    );
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -106,38 +124,16 @@ void main() {
           billsProvider.overrideWith((ref) async => []),
           goalsProvider.overrideWith((ref) async => []),
         ],
-        child: const MaterialApp(
-          home: PlanningScreen(),
-        ),
+        child: MaterialApp.router(routerConfig: router),
       ),
     );
 
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    final testButton = find.text('Test a purchase');
-    expect(testButton, findsOneWidget);
-
-    await tester.tap(testButton);
+    await tester.tap(find.text('Test a purchase'));
     await tester.pumpAndSettle();
 
-    // Modal sheet appears with Evaluate affordability title, tabs, and action button
-    expect(find.text('Evaluate affordability'), findsNWidgets(2));
-    expect(find.text('Pay in full'), findsOneWidget);
-    expect(find.text('Installment'), findsOneWidget);
-
-    // Tap Installment tab -> smooth sliding animation reveals installment tenure & rate
-    await tester.tap(find.text('Installment'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('INSTALLMENT TENURE'), findsOneWidget);
-    expect(find.text('MONTHLY INTEREST RATE'), findsOneWidget);
-    expect(find.text('3m'), findsOneWidget);
-
-    // Tap Pay in full -> smooth sliding animation contracts back
-    await tester.tap(find.text('Pay in full'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('INSTALLMENT TENURE'), findsNothing);
+    expect(find.text('kasya check opened'), findsOneWidget);
   });
 }

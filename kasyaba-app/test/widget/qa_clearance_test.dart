@@ -15,7 +15,7 @@ import 'package:kasyaba/features/alerts/screens/alerts_screen.dart';
 import 'package:kasyaba/features/bills/screens/bills_screen.dart';
 import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
 import 'package:kasyaba/features/dashboard/screens/dashboard_screen.dart';
-import 'package:kasyaba/features/dashboard/widgets/kasyaba_affordability_sheet.dart';
+import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
 import 'package:kasyaba/features/planning/screens/planning_screen.dart';
 import 'package:kasyaba/features/savings/screens/goals_screen.dart';
 import 'package:kasyaba/features/savings/widgets/goal_deposit_sheet.dart';
@@ -49,6 +49,10 @@ void main() {
   registerScreenClearanceTest(
     'TransactionsScreen',
     () => const TransactionsScreen(),
+  );
+  registerScreenClearanceTest(
+    'KasyaCheckScreen',
+    () => const KasyaCheckScreen(),
   );
   registerScreenClearanceTest('BillsScreen', () => const BillsScreen());
   registerScreenClearanceTest(
@@ -89,27 +93,6 @@ void main() {
       );
 
       await tester.tap(find.text('Open deposit'));
-      await qaSettle(tester);
-
-      _expectSheetBottomClearance(tester);
-    },
-  );
-
-  testWidgets(
-    'affordability CTA keeps the dock clearance with the keyboard closed',
-    (tester) async {
-      final harness = QaHarness();
-      await harness.pumpScreen(
-        tester,
-        QaSheetLauncher(
-          label: 'Open affordability',
-          onLaunch: (context) => showKasyaBaAffordabilitySheet(context),
-        ),
-        overrides: qaDefaultDataOverrides(),
-        viewport: _qaDockViewport,
-      );
-
-      await tester.tap(find.text('Open affordability'));
       await qaSettle(tester);
 
       _expectSheetBottomClearance(tester);

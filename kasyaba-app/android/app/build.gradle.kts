@@ -50,6 +50,8 @@ android {
 
     buildTypes {
         release {
+            // Keeps scheduled reminders working after code shrinking.
+            proguardFiles("proguard-rules.pro")
             ndk {
                 debugSymbolLevel = "none"
             }

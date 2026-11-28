@@ -1,6 +1,7 @@
 import type { BillTemplate } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { ConflictError, NotFoundError } from '../../lib/errors';
+import { ledgerDay } from '../../lib/ledger-time';
 import { endOfZonedDay, startOfZonedDay, zonedDateAnchorUtc } from '../../lib/zoned-dates';
 import type { CreateBillTemplateInput, UpdateBillTemplateInput } from './validation';
 
@@ -288,7 +289,7 @@ export async function markBillPaid(userId: string, billId: string, accountId: st
         categoryId,
         amount: bill.amount,
         description: `${bill.name} (paid bill)`,
-        spentAt: new Date(),
+        spentAt: ledgerDay(),
       },
     });
 
@@ -391,6 +392,23 @@ export async function generateBillInstances(userId: string, monthsAhead = 2) {
           monthIndex = 0;
           year += 1;
         }
+      }
+    } else if (template.recurrence === 'biweekly') {
+      // Every second week counted from the start date itself, so the fortnight
+      // never drifts to the other week.
+      const period = 14 * DAY_MS;
+      const behind = todayAnchorUtc.getTime() - startsOn.getTime();
+      let cursor = new Date(
+        startsOn.getTime() + Math.max(0, Math.ceil(behind / period)) * period,
+      );
+
+      while (cursor <= endDate) {
+        if (template.endsOn && cursor > template.endsOn) break;
+
+        if (cursor >= todayAnchorUtc) {
+          await upsertBillInstance(userId, template, cursor, created);
+        }
+        cursor = new Date(cursor.getTime() + period);
       }
     } else if (template.recurrence === 'weekly') {
       const weekDay = template.dayOfWeek ?? startsOn.getUTCDay();

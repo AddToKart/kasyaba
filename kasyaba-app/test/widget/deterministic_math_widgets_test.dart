@@ -67,14 +67,17 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify "Kasya Ba Today?" pill & text are rendered
-      expect(find.text('KASYA BA TODAY?'), findsOneWidget);
-      expect(find.text('DAILY SAFE SPEND'), findsOneWidget);
+      // The safe-to-spend card is labelled as in Figma.
+      expect(find.text('SAFE TO SPEND TODAY'), findsOneWidget);
       expect(find.text('Breakdown'), findsOneWidget);
       expect(find.textContaining('/ day'), findsWidgets);
 
       // Tap on breakdown to open the new-generation math breakdown route
       await tester.tap(find.text('Breakdown'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('is worked out'), findsOneWidget);
+      await tester.ensureVisible(find.text('See the full formula'));
+      await tester.tap(find.text('See the full formula'));
       await tester.pumpAndSettle();
 
       // Verify breakdown screen contents
@@ -139,13 +142,17 @@ void main() {
       // Verify Quick Start Checklist is visible for fresh user
       expect(find.text('QUICK SETUP GUIDE'), findsOneWidget);
       expect(find.text('Log your starting balance or salary'), findsOneWidget);
-      expect(find.text('Configure salary & payday schedule'), findsOneWidget);
+      expect(find.text('Set up your salary or allowance'), findsOneWidget);
       expect(find.text('Add your upcoming bills & goals'), findsOneWidget);
       expect(find.text('+ Add Starting Cash'), findsOneWidget);
       expect(find.text('+ Set Up'), findsOneWidget);
 
       // Open the new-generation math breakdown route
       await tester.tap(find.text('Breakdown'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('is worked out'), findsOneWidget);
+      await tester.ensureVisible(find.text('See the full formula'));
+      await tester.tap(find.text('See the full formula'));
       await tester.pumpAndSettle();
 
       // Verify itemized goal contributions on the breakdown screen
@@ -177,7 +184,8 @@ void main() {
         id: 'b1',
         name: 'Rent',
         amount: 8000.0,
-        dueDate: DateTime.now().add(const Duration(days: 5)),
+        // Due today, so it always falls before the next payday on any date.
+        dueDate: DateTime.now(),
         status: 'unpaid',
       );
 

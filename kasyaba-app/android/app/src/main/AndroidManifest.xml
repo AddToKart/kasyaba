@@ -4,9 +4,8 @@
          merged from the plugin manifest; declaring it here again is
          redundant. Runtime requests still happen in Dart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Exact-alarm scheduling is used by local bill reminders. USE_EXACT_ALARM
-         is intentionally absent (Play restricted-permission policy). -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Reminders use inexact scheduling, so no exact-alarm permission is
+         requested (neither SCHEDULE_EXACT_ALARM nor USE_EXACT_ALARM). -->
     <application
         android:label="Kasyaba"
         android:name="${applicationName}"
@@ -41,6 +40,10 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Shows scheduled reminders when their time arrives. Without this
+             receiver, scheduled notifications are never displayed. -->
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <!-- Restores scheduled reminders after a restart or an app update. -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

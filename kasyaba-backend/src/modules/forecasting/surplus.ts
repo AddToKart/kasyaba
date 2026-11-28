@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import { prisma } from '../../config/database';
 import { toDecimalOrZero } from '../../lib/decimal';
+import { ledgerNow } from '../../lib/ledger-time';
 
 export interface DailySurplusContext {
   salaryAmount?: Decimal | number | string | null;
@@ -18,7 +19,7 @@ export async function calculateDailySurplus(
   userId: string,
   context?: DailySurplusContext,
 ): Promise<Decimal> {
-  const now = new Date();
+  const now = ledgerNow();
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 86400000);
 
   let salaryAmount = context?.salaryAmount !== undefined

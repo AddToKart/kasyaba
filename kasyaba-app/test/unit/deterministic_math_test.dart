@@ -449,11 +449,8 @@ void main() {
         targetDate: targetDate.toIso8601String(),
       );
 
-      final days = DateTime.parse(
-        targetDate.toIso8601String(),
-      ).difference(DateTime.now()).inDays;
-      final expected = 30000 / (days > 0 ? days : 1) * 30;
-      expect(goalMonthlyNeed(goal), closeTo(expected, 0.01));
+      // Sixty calendar days away, whatever the time of day.
+      expect(goalMonthlyNeed(goal), closeTo(30000 / 60 * 30, 0.01));
     });
 
     test('falls back to a 365-day horizon', () {

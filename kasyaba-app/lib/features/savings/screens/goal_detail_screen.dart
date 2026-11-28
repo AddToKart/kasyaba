@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import '../../../core/utils/calendar_day.dart';
 
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
@@ -487,7 +488,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
           final amount =
               double.tryParse(item['amount']?.toString() ?? '0') ?? 0.0;
           final dateRaw = item['contributedAt']?.toString();
-          final dt = dateRaw != null ? DateTime.tryParse(dateRaw) : null;
+          final dt = calendarDay(dateRaw);
           final dateFmt = dt != null
               ? DateFormat('MMM d, yyyy').format(dt)
               : 'Unknown date';

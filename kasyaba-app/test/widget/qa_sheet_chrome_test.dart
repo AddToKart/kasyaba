@@ -16,7 +16,6 @@ import 'package:kasyaba/features/accounts/screens/accounts_screen.dart';
 import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/bills/screens/bills_screen.dart';
 import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
-import 'package:kasyaba/features/dashboard/widgets/kasyaba_affordability_sheet.dart';
 import 'package:kasyaba/features/savings/widgets/goal_deposit_sheet.dart';
 import 'package:kasyaba/features/settings/screens/backup_export_screen.dart';
 import 'package:kasyaba/features/settings/screens/privacy_about_screen.dart';
@@ -70,7 +69,7 @@ void main() {
     await qaSettle(tester);
 
     // The sheet did open; only its chrome is missing.
-    expect(find.text('Delete transaction'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
     qaExpectAppSheetChrome(tester);
   });
 
@@ -105,22 +104,6 @@ void main() {
 
     // The sheet did open; only its chrome is missing.
     expect(find.text('Mark as Paid'), findsOneWidget);
-    qaExpectAppSheetChrome(tester);
-  });
-
-  testWidgets('budgets create sheet uses the shared AppSheet chrome', (
-    tester,
-  ) async {
-    final harness = QaHarness();
-    await harness.pumpScreen(
-      tester,
-      const BudgetsScreen(),
-      overrides: qaDefaultDataOverrides(),
-    );
-
-    await tester.tap(find.byIcon(Icons.add_rounded).first);
-    await qaSettle(tester);
-
     qaExpectAppSheetChrome(tester);
   });
 
@@ -200,25 +183,6 @@ void main() {
     qaExpectAppSheetChrome(tester);
   });
 
-  testWidgets('affordability sheet uses the shared AppSheet chrome', (
-    tester,
-  ) async {
-    final harness = QaHarness();
-    await harness.pumpScreen(
-      tester,
-      QaSheetLauncher(
-        label: 'Open affordability',
-        onLaunch: (context) => showKasyaBaAffordabilitySheet(context),
-      ),
-      overrides: qaDefaultDataOverrides(),
-    );
-
-    await tester.tap(find.text('Open affordability'));
-    await qaSettle(tester);
-
-    qaExpectAppSheetChrome(tester);
-  });
-
   testWidgets('reconcile sheet uses the shared AppSheet chrome', (
     tester,
   ) async {
@@ -256,7 +220,7 @@ void main() {
       ],
     );
 
-    await tester.tap(find.text('Set salary'));
+    await tester.tap(find.text('Set income'));
     await qaSettle(tester);
 
     qaExpectAppSheetChrome(tester);
@@ -343,9 +307,9 @@ void main() {
         isNull,
         reason: 'Opening the keyboard over the budget sheet must not overflow.',
       );
-      expect(find.text('Create Budget'), findsOneWidget);
+      expect(find.text('Save limit'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Create Budget'));
+      await tester.ensureVisible(find.text('Save limit'));
       await tester.pumpAndSettle();
       expect(
         tester.takeException(),

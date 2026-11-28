@@ -2,6 +2,7 @@
 // from the active semantic palette in both dark and light modes.
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,11 +13,14 @@ import 'package:kasyaba/features/splash/screens/splash_screen.dart';
 import 'package:kasyaba/shared/widgets/kasyaba_date_picker.dart';
 
 Widget _themed(ThemeMode mode, Widget home) {
-  return MaterialApp(
-    theme: AppTheme().light,
-    darkTheme: AppTheme().dark,
-    themeMode: mode,
-    home: home,
+  // The shell reads whether the guided tour is running.
+  return ProviderScope(
+    child: MaterialApp(
+      theme: AppTheme().light,
+      darkTheme: AppTheme().dark,
+      themeMode: mode,
+      home: home,
+    ),
   );
 }
 
@@ -107,12 +111,13 @@ void main() {
           .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
           .where(
             (pill) =>
-                _decorationOf(pill)?.color == colors.primaryButton,
+                _decorationOf(pill)?.color == colors.dockSelected,
           );
       expect(selectedPills, hasLength(1));
 
       final home = tester.widget<Text>(find.text('Home'));
-      expect(home.style?.color, colors.onPrimaryButton);
+      expect(home.style?.color, colors.onDockSelected);
+      expect(find.text('Plan'), findsOneWidget);
 
       final activity = tester.widget<Text>(find.text('Activity'));
       expect(activity.style?.color, colors.textSecondary);

@@ -7,7 +7,7 @@ const amountSchema = z
   .refine((value) => Number(value) > 0, 'Amount must be greater than zero');
 
 const recurrenceSchema = z
-  .preprocess((val) => (val === 'once' ? 'none' : val), z.enum(['none', 'weekly', 'monthly']))
+  .preprocess((val) => (val === 'once' ? 'none' : val), z.enum(['none', 'weekly', 'biweekly', 'monthly']))
   .default('monthly');
 
 export const createBillTemplateSchema = z
@@ -34,7 +34,7 @@ export const updateBillTemplateSchema = z
     defaultAmount: amountSchema.optional(),
     categoryId: z.string().uuid().nullable().optional(),
     recurrence: z
-      .preprocess((val) => (val === 'once' ? 'none' : val), z.enum(['none', 'weekly', 'monthly']))
+      .preprocess((val) => (val === 'once' ? 'none' : val), z.enum(['none', 'weekly', 'biweekly', 'monthly']))
       .optional(),
     dayOfWeek: z.number().int().min(0).max(6).nullable().optional(),
     dayOfMonth: z.number().int().min(1).max(31).nullable().optional(),

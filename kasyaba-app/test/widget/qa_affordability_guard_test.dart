@@ -1,116 +1,130 @@
-// Regression coverage for the affordability sheet:
-//  * live-data failure is visible and blocks evaluation
-//  * no fabricated work-hours math (₱255.68/hr, ₱45,000 salary) when the
-//    profile has no salary
+// Regression coverage for the KasyaBa? purchase check:
+//  * live-data failure is visible and blocks the check
+//  * the whole flow runs from the keypad to a verdict on the device
+//  * no salary is fabricated when the profile has none
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kasyaba/core/providers/api_providers.dart';
-import 'package:kasyaba/features/dashboard/widgets/kasyaba_affordability_sheet.dart';
+import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
+import 'package:kasyaba/shared/widgets/pill_button.dart';
 
 import 'support/qa_harness.dart';
 
+const _phone = Size(800, 1600);
+
+Future<void> _type(WidgetTester tester, String amount) async {
+  for (final key in amount.split('')) {
+    await tester.tap(find.byKey(ValueKey('keypad-$key')));
+    await tester.pump();
+  }
+}
+
+PillButton _checkButton(WidgetTester tester) =>
+    tester.widget<PillButton>(find.widgetWithText(PillButton, 'Check it'));
+
+Future<QaHarness> _open(
+  WidgetTester tester, {
+  List<Override>? overrides,
+}) async {
+  final harness = QaHarness();
+  await harness.pumpScreen(
+    tester,
+    const KasyaCheckScreen(),
+    overrides: overrides ?? qaDefaultDataOverrides(),
+    viewport: _phone,
+  );
+  return harness;
+}
+
 void main() {
-  Future<QaHarness> openAffordabilitySheet(
-    WidgetTester tester, {
-    required List<Override> overrides,
-  }) async {
-    final harness = QaHarness();
-    await harness.pumpScreen(
+  testWidgets('a data error shows the warning and disables the check', (
+    tester,
+  ) async {
+    await _open(
       tester,
-      QaSheetLauncher(
-        label: 'Open affordability',
-        onLaunch: (context) => showKasyaBaAffordabilitySheet(context),
-      ),
-      overrides: overrides,
+      overrides: <Override>[
+        dashboardProvider.overrideWith(
+          (ref) async => throw StateError('qa dashboard offline'),
+        ),
+        accountsProvider.overrideWith((ref) async => const <Account>[]),
+        plannedTransactionsProvider.overrideWith(
+          (ref) async => const <TransactionEntry>[],
+        ),
+        accountBalancesProvider.overrideWith(
+          (ref) async => const <String, double>{},
+        ),
+        billsProvider.overrideWith((ref) async => const <BillItem>[]),
+        goalsProvider.overrideWith((ref) async => const <SavingsGoal>[]),
+        userProfileProvider.overrideWith((ref) async => qaDefaultProfile()),
+      ],
     );
 
-    await tester.tap(find.text('Open affordability'));
-    await tester.pumpAndSettle();
-    expect(find.text('Evaluate affordability'), findsWidgets);
-    return harness;
-  }
+    await _type(tester, '500');
+    await qaSettle(tester);
 
-  testWidgets(
-    'dashboard error shows the live-data warning and disables Evaluate',
-    (tester) async {
-      await openAffordabilitySheet(
-        tester,
-        overrides: <Override>[
-          dashboardProvider.overrideWith(
-            (ref) async => throw StateError('qa dashboard offline'),
-          ),
-          accountBalancesProvider.overrideWith(
-            (ref) async => const <String, double>{},
-          ),
-          billsProvider.overrideWith((ref) async => const <BillItem>[]),
-          goalsProvider.overrideWith((ref) async => const <SavingsGoal>[]),
-          userProfileProvider.overrideWith(
-            (ref) async => qaDefaultProfile(),
-          ),
-        ],
-      );
+    expect(
+      find.text('Live account data is unavailable. Reconnect and try again.'),
+      findsOneWidget,
+    );
+    expect(_checkButton(tester).onPressed, isNull);
+    expect(find.textContaining('of your safe money'), findsNothing);
+  });
 
-      expect(
-        find.text('Live account data is unavailable. Reconnect and try again.'),
-        findsOneWidget,
-      );
+  testWidgets('keypad to verdict, entirely on the device', (tester) async {
+    final harness = await _open(tester);
 
-      final evaluate = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Evaluate affordability'),
-      );
-      expect(
-        evaluate.onPressed,
-        isNull,
-        reason: 'Evaluate must stay disabled while live account data failed.',
-      );
-    },
-  );
+    expect(_checkButton(tester).onPressed, isNull);
 
-  testWidgets(
-    'no work-hours numbers are fabricated when userProfile.salaryAmount is null',
-    (tester) async {
-      await openAffordabilitySheet(
-        tester,
-        overrides: <Override>[
-          dashboardProvider.overrideWith((ref) async => qaDefaultDashboard),
-          accountBalancesProvider.overrideWith(
-            (ref) async => const <String, double>{qaAccountId: 25000},
-          ),
-          billsProvider.overrideWith((ref) async => const <BillItem>[]),
-          goalsProvider.overrideWith((ref) async => const <SavingsGoal>[]),
-          userProfileProvider.overrideWith(
-            (ref) async => qaDefaultProfile(),
-          ),
-        ],
-      );
+    // Safe cash is the ₱12,345.67 fixture balance (no bills or goals).
+    await _type(tester, '10000');
+    await qaSettle(tester);
+    expect(find.text('₱ 10,000'), findsOneWidget);
+    expect(find.text('Medyo kasya · uses 81% of your safe money'), findsOneWidget);
 
-      // Salary is null; confirm the fixture never accidentally supplies one.
-      expect(find.textContaining('45,000'), findsNothing);
+    await tester.tap(find.text('Check it'));
+    await qaSettle(tester);
 
-      final priceField = find.byWidgetPredicate(
-        (widget) =>
-            widget is TextField && widget.decoration?.hintText == '50,000',
-      );
-      expect(priceField, findsOneWidget);
-      await tester.enterText(priceField, '25000');
-      await tester.pumpAndSettle();
+    expect(find.text('Medyo Kasya.'), findsOneWidget);
+    expect(find.text('PAY IN FULL'), findsOneWidget);
+    expect(find.text('Add as planned expense'), findsOneWidget);
+    expect(find.text('Save for it as a goal'), findsOneWidget);
+    expect(find.textContaining('Remind me on'), findsOneWidget);
+    expect(find.textContaining('45,000'), findsNothing);
+    // The verdict is computed on the device. The server is asked once, for
+    // goal delays and timing based on the user's saving habits.
+    expect(
+      harness.adapter.calls('POST', '/forecasting/purchase-check'),
+      hasLength(1),
+    );
+    expect(find.text('If you buy it'), findsOneWidget);
+    expect(find.textContaining('cannot be estimated yet'), findsOneWidget);
 
-      await tester.tap(
-        find.widgetWithText(FilledButton, 'Evaluate affordability'),
-      );
-      await tester.pumpAndSettle();
+    // The tip switches to the shortest installment that becomes Kasya.
+    await tester.tap(find.text('Try'));
+    await qaSettle(tester);
+    expect(find.text('Kasya.'), findsOneWidget);
+    expect(find.text('PAY IN INSTALLMENT (3 MONTHS)'), findsOneWidget);
 
-      // The evaluation result is on screen, so the assertion below is about
-      // the actual rendered result card, not an empty state.
-      expect(find.text('Safely affordable'), findsOneWidget);
+    await tester.ensureVisible(find.byIcon(Icons.info_outline_rounded));
+    await tester.tap(find.byIcon(Icons.info_outline_rounded));
+    await qaSettle(tester);
+    expect(find.text('How we calculate?'), findsOneWidget);
+    expect(find.text('Test your purchase'), findsOneWidget);
+  });
 
-      expect(find.textContaining('work hours ·'), findsNothing);
-      expect(find.textContaining('255.68'), findsNothing);
-      expect(find.textContaining('45,000'), findsNothing);
-      expect(find.textContaining('45000'), findsNothing);
-    },
-  );
+  testWidgets('a price above safe cash is Hindi Kasya with the shortfall', (
+    tester,
+  ) async {
+    await _open(tester);
+
+    await _type(tester, '20000');
+    await tester.tap(find.text('Check it'));
+    await qaSettle(tester);
+
+    expect(find.text('Hindi Kasya.'), findsOneWidget);
+    expect(find.text('Short by ₱7,654.33'), findsOneWidget);
+  });
 }
