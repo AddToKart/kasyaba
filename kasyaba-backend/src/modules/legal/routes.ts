@@ -18,7 +18,7 @@ export function registerRoutes(router: Router) {
         'Privacy Policy',
         `
         <h1>KASYABA Privacy Policy</h1>
-        <p class="updated">Last updated: November 28, 2026 &middot; Policy version 2.2</p>
+        <p class="updated">Last updated: November 29, 2026 &middot; Policy version 2.3</p>
         <p>KASYABA is developed and operated by <strong>Jelo Abihay</strong> (the &ldquo;KASYABA&rdquo; developer account published on Google Play). KASYABA is an online-first personal finance tracker. Your ledger is stored on our server, which is the source of truth for your account. The app adds on-device math for instant feedback and a local cache for continuity when connectivity is limited. This policy explains what we collect, where it is processed and stored, how long we keep it, and your rights under the <strong>Philippine Data Privacy Act of 2012 (Republic Act No. 10173)</strong>. KASYABA is strictly a personal budgeting, financial tracking, and forecasting utility: it is <strong>not a bank, financial institution, or lender</strong>, and it does not facilitate real-world money transfers, credit issuance, or loan disbursements. We do not sell your personal or financial data.</p>
 
         <h2>Architecture Summary</h2>
@@ -95,12 +95,13 @@ export function registerRoutes(router: Router) {
         <p>If we discover a personal data breach that qualifies for notification under RA 10173 and its Implementing Rules and Regulations, we will notify the National Privacy Commission and affected users within 72 hours of discovery, consistent with the applicable requirements.</p>
 
         <h2>9. Children&rsquo;s Privacy</h2>
-        <p>KASYABA is not directed to individuals under 13 years of age, and we do not knowingly collect personal data from minors.</p>
+        <p>Kasyaba is intended for users 18 years of age and older. We do not knowingly collect personal data from anyone under 18.</p>
 
         <h2>10. Contact &amp; Data Protection</h2>
         <p>KASYABA is developed and operated by <strong>Jelo Abihay</strong>. For inquiries regarding data privacy, or to exercise your rights under RA 10173, contact our support team at: <a href="mailto:${escapeHtml(env.SUPPORT_EMAIL)}">${escapeHtml(env.SUPPORT_EMAIL)}</a></p>
 
         <h2>11. Policy Version &amp; Changelog</h2>
+        <p><strong>Version 2.3 &mdash; November 29, 2026:</strong> stated that Kasyaba is intended for users 18 years of age and older.</p>
         <p><strong>Version 2.2 &mdash; November 28, 2026:</strong> described spending patterns and recovery suggestions, what KasyaBa? sends to the server, and the additional items kept on the device; noted that your income type is now saved to your account; corrected the in-app menu names and how deletion by email works.</p>
         <p><strong>Version 2.1 &mdash; November 6, 2026:</strong> added the developer identity, a not-a-bank / not-a-lender scope statement, a concrete 30-day infrastructure-backup bound, absolute legal-page URLs, and clarified that the offline queue is account-tagged and never shown to a different account.</p>
         <p><strong>Version 2.0 &mdash; November 6, 2026:</strong> rewritten for the online-first architecture. Clarified which calculations run on the server and which run on-device; disclosed the plaintext device cache and offline queue; corrected the export scope, encryption wording, retention statement, and breach-notification commitment.</p>
