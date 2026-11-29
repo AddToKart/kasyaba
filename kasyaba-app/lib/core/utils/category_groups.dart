@@ -33,6 +33,8 @@ const Map<CategoryGroup, List<String>> _suggestions = {
 const Map<CategoryGroup, List<String>> _keywords = {
   CategoryGroup.food: ['food', 'dining', 'grocer', 'eating', 'coffee', 'snack'],
   CategoryGroup.bills: [
+    'amorti',
+    'loan',
     'utilit',
     'bill',
     'rent',

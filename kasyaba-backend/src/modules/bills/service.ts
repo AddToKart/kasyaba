@@ -229,6 +229,8 @@ export async function listBills(userId: string, query: Record<string, any>) {
             recurrence: true,
             categoryId: true,
             reminderLeadDays: true,
+            // When the last payment of a loan or installment falls.
+            endsOn: true,
           },
         },
       },

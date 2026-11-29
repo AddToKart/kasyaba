@@ -73,7 +73,9 @@ void main() {
     expect(find.textContaining('of your safe money'), findsNothing);
   });
 
-  testWidgets('keypad to verdict, entirely on the device', (tester) async {
+  testWidgets('keypad to verdict, from the money on the device', (
+    tester,
+  ) async {
     final harness = await _open(tester);
 
     expect(_checkButton(tester).onPressed, isNull);
@@ -82,7 +84,7 @@ void main() {
     await _type(tester, '10000');
     await qaSettle(tester);
     expect(find.text('₱ 10,000'), findsOneWidget);
-    expect(find.text('Medyo kasya · uses 81% of your safe money'), findsOneWidget);
+    expect(find.text('Until payday: Medyo kasya · uses 81% of safe money'), findsOneWidget);
 
     await tester.tap(find.text('Check it'));
     await qaSettle(tester);
@@ -93,8 +95,8 @@ void main() {
     expect(find.text('Save for it as a goal'), findsOneWidget);
     expect(find.textContaining('Remind me on'), findsOneWidget);
     expect(find.textContaining('45,000'), findsNothing);
-    // The verdict is computed on the device. The server is asked once, for
-    // goal delays and timing based on the user's saving habits.
+    // The money until payday is worked out on the device. The purchase check
+    // is asked once, for goal delays and timing from the saving habits.
     expect(
       harness.adapter.calls('POST', '/forecasting/purchase-check'),
       hasLength(1),

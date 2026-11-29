@@ -130,7 +130,7 @@ void main() {
 
         // Group 2
         expect(find.text('Goal milestones'), findsOneWidget);
-        expect(find.text('When a goal reaches 25%, 50%, 75%'), findsOneWidget);
+        expect(find.text('Progress at 25%, 50%, 75% and delays'), findsOneWidget);
         expect(find.text('Weekly summary'), findsOneWidget);
         expect(find.text('Every Sunday evening'), findsOneWidget);
 
@@ -173,9 +173,14 @@ void main() {
 
         await tester.pumpAndSettle();
 
-        expect(find.text('Delete everything?'), findsOneWidget);
-        expect(find.text('This permanently deletes:'), findsOneWidget);
-        expect(find.text('Back up first'), findsOneWidget);
+        expect(find.text('Delete your account?'), findsOneWidget);
+        // The waiting period is explained before anything is asked.
+        expect(find.textContaining('30 days after you ask'), findsOneWidget);
+        expect(
+          find.textContaining('Signing in again lets you keep your account'),
+          findsOneWidget,
+        );
+        expect(find.text('Download my data first'), findsOneWidget);
         expect(find.text('Type'), findsOneWidget);
         expect(find.text('Password'), findsOneWidget);
         expect(find.text('Delete account and data'), findsOneWidget);
@@ -268,18 +273,25 @@ void main() {
       await tester.tap(find.byType(FigmaToggleSwitch).at(2));
       await tester.pumpAndSettle();
       expect(
-        storage.values[NotificationPreferencesNotifier.paydayReminderKey],
+        storage.values[NotificationPreferencesNotifier.balanceAlertsKey],
         'false',
       );
 
       await tester.tap(find.byType(FigmaToggleSwitch).at(3));
       await tester.pumpAndSettle();
       expect(
-        storage.values[NotificationPreferencesNotifier.goalMilestonesKey],
+        storage.values[NotificationPreferencesNotifier.paydayReminderKey],
         'false',
       );
 
       await tester.tap(find.byType(FigmaToggleSwitch).at(4));
+      await tester.pumpAndSettle();
+      expect(
+        storage.values[NotificationPreferencesNotifier.goalMilestonesKey],
+        'false',
+      );
+
+      await tester.tap(find.byType(FigmaToggleSwitch).at(5));
       await tester.pumpAndSettle();
       expect(
         storage.values[NotificationPreferencesNotifier.weeklySummaryKey],

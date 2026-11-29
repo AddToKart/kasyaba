@@ -159,7 +159,9 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
         ? defaultCategoriesList
         : fetched;
     final names = [
-      for (final category in categories.take(8)) category.name,
+      for (final category
+          in categories.where((c) => c.name != 'Amortization').take(8))
+        category.name,
     ];
     // A category chosen from "More" stays visible.
     final chosen = _category;

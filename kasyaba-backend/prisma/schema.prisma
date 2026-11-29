@@ -77,6 +77,8 @@ model User {
   paydaySchedule         String?  @default("15th & 30th")
   // 'salary', 'allowance' or 'other'; empty until the person has said.
   incomeType             String?
+  // Set while the account waits to be deleted. Signing in again clears it.
+  deletionScheduledAt    DateTime?
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
   lastLoginAt            DateTime?
@@ -96,6 +98,7 @@ model User {
   financialAlerts       FinancialAlert[]
   passwordResetOtps     PasswordResetOtp[]
 
+  @@index([deletionScheduledAt])
   @@map("users")
 }
 

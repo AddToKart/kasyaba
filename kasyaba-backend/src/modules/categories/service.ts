@@ -8,6 +8,8 @@ const DEFAULT_CATEGORIES = [
   { name: 'Transportation', iconKey: 'directions_car' },
   { name: 'Utilities', iconKey: 'bolt' },
   { name: 'Rent', iconKey: 'home' },
+  // Loan payments for things being paid off, such as a car or a house.
+  { name: 'Amortization', iconKey: 'real_estate_agent' },
   { name: 'Education', iconKey: 'school' },
   { name: 'Healthcare', iconKey: 'local_hospital' },
   { name: 'Entertainment', iconKey: 'movie' },

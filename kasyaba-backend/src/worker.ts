@@ -5,6 +5,7 @@ import { logger } from './lib/logger';
 import * as forecastingService from './modules/forecasting/service';
 import * as billService from './modules/bills/service';
 import { pruneExpiredSessions } from './modules/auth/session-prune';
+import { purgeDueAccounts } from './modules/auth/account-deletion';
 
 const USER_BATCH_SIZE = 200;
 const SESSION_PRUNE_CRON = '30 3 * * *';
@@ -13,6 +14,7 @@ const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 let snapshotJobRunning = false;
 let billGenerationJobRunning = false;
 let sessionPruneJobRunning = false;
+let accountPurgeJobRunning = false;
 
 /**
  * Iterates all users with keyset pagination so the worker never loads the
@@ -181,6 +183,29 @@ async function runSessionPruneJob() {
   }
 }
 
+async function runAccountPurgeJob() {
+  if (accountPurgeJobRunning) {
+    logger.warn('Account purge job skipped: previous run still in progress');
+    return;
+  }
+  accountPurgeJobRunning = true;
+  const jobRunId = await startJobRun('account_purge');
+
+  try {
+    const purged = await purgeDueAccounts(new Date());
+    await finishJobRun(jobRunId, { status: 'completed', processedCount: purged });
+    logger.info({ purged }, 'Account purge job completed');
+  } catch (err) {
+    await finishJobRun(jobRunId, {
+      status: 'failed',
+      errorSummary: err instanceof Error ? err.message : String(err),
+    });
+    logger.error({ err }, 'Account purge job failed');
+  } finally {
+    accountPurgeJobRunning = false;
+  }
+}
+
 /**
  * A worker restart can leave `running` rows behind. Mark them failed so
  * operational dashboards never show permanently in-progress jobs.
@@ -234,6 +259,15 @@ async function main() {
     { timezone: env.WORKER_TIMEZONE },
   );
 
+  // Remove accounts whose waiting period is over.
+  cron.schedule(
+    '15 * * * *',
+    () => {
+      runAccountPurgeJob().catch((err) => logger.error({ err }, 'Account purge cron failed'));
+    },
+    { timezone: env.WORKER_TIMEZONE },
+  );
+
   logger.info(
     {
       snapshotCron: env.SNAPSHOT_CRON,
@@ -246,6 +280,7 @@ async function main() {
   // Run initial bill generation on startup
   logger.info('Running initial bill generation...');
   await runBillGenerationJob();
+  await runAccountPurgeJob();
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Worker shutting down...');

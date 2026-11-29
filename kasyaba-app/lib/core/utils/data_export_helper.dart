@@ -103,7 +103,7 @@ class DataExportHelper {
         if (decoded is! Map<String, dynamic>) {
           return const BackupValidationResult(
             isValid: false,
-            errorMessage: 'Backup must be a JSON object.',
+            errorMessage: 'The file must contain a JSON object.',
           );
         }
         json = decoded;
@@ -118,7 +118,7 @@ class DataExportHelper {
     } else {
       return const BackupValidationResult(
         isValid: false,
-        errorMessage: 'Invalid backup data type.',
+        errorMessage: 'This kind of file is not supported.',
       );
     }
 
@@ -169,7 +169,7 @@ class DataExportHelper {
       return const BackupValidationResult(
         isValid: false,
         errorMessage:
-            'Unrecognized backup schema. No accounts, transactions, or user records found.',
+            'This is not a Kasyaba data file. No accounts, transactions, or user records found.',
       );
     }
 

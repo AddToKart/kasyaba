@@ -67,7 +67,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         expect(tester.takeException(), isNull);
         if (name == 'SplashScreen') {
-          expect(find.text('KASYABA'), findsOneWidget);
+          expect(find.byType(Image), findsNWidgets(2));
         }
       }
     });

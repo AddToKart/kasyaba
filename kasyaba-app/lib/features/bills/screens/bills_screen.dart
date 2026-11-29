@@ -784,9 +784,13 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     final days = _dateOnly(bill.dueDate).difference(today).inDays;
     final repeats = _billRecurrenceLabel(bill.recurrence);
     final due = 'Due ${DateFormat('MMM d').format(bill.dueDate)}';
-    final subtitle = repeats == null || repeats == 'One-time'
+    final repeating = repeats == null || repeats == 'One-time'
         ? due
         : '$due · repeats ${repeats.toLowerCase()}';
+    // Loans and installments say when they finish.
+    final subtitle = bill.endsOn == null || repeats == 'One-time'
+        ? repeating
+        : '$repeating · last payment ${DateFormat('MMM yyyy').format(bill.endsOn!)}';
     final (pill, pillColor) = switch (status) {
       BillDisplayStatus.paid => ('Paid', colors.success),
       BillDisplayStatus.overdue => (

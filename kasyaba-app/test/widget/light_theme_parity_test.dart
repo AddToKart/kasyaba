@@ -37,7 +37,6 @@ import 'package:kasyaba/features/settings/screens/delete_account_screen.dart';
 import 'package:kasyaba/features/settings/screens/notification_settings_screen.dart';
 import 'package:kasyaba/features/settings/screens/privacy_about_screen.dart';
 import 'package:kasyaba/features/settings/screens/settings_screen.dart';
-import 'package:kasyaba/features/splash/screens/splash_screen.dart';
 import 'package:kasyaba/features/transactions/screens/transactions_screen.dart';
 import 'package:kasyaba/shared/widgets/popup_form.dart';
 
@@ -74,12 +73,6 @@ void main() {
   _popupPanelCases();
 
   final screens = <_ScreenCase>[
-    _ScreenCase(
-      'SplashScreen',
-      () => const SplashScreen(),
-      overrides: () => const <Override>[],
-      settle: false,
-    ),
     _ScreenCase(
       'LoginScreen',
       () => const LoginScreen(),
@@ -172,7 +165,7 @@ void main() {
             reason: '${screen.name} threw while building in $modeLabel mode.',
           );
           if (screen.name == 'SplashScreen') {
-            expect(find.text('KASYABA'), findsOneWidget);
+            expect(find.byType(Image), findsNWidgets(2));
           }
         }
 

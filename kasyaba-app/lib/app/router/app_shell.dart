@@ -137,6 +137,7 @@ class _LuxuryFloatingDock extends StatelessWidget {
     TourTargets.navProfile,
   ];
   static const double _forecastRise = 31;
+  static const double _maxLabelScale = 1.1;
 
   static const _destinations = [
     _NavDestination(
@@ -230,7 +231,11 @@ class _LuxuryFloatingDock extends StatelessWidget {
       ),
     );
 
-    return Center(
+    // The bar has a fixed height, so its short labels grow only a little with
+    // the phone's text size. The rest of the app follows it fully.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: _maxLabelScale,
+      child: Center(
       heightFactor: 1.0,
       child: Container(
         constraints: const BoxConstraints(maxWidth: 370),
@@ -257,6 +262,7 @@ class _LuxuryFloatingDock extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -418,19 +424,22 @@ class _NavItem extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 3),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    destination.label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: GoogleFonts.dmSans(
-                      color: labelColor,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                      letterSpacing: -0.2,
+              // Shrinks to the room left under the icon.
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      destination.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: GoogleFonts.dmSans(
+                        color: labelColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        letterSpacing: -0.2,
+                      ),
                     ),
                   ),
                 ),

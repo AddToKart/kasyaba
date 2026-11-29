@@ -48,7 +48,7 @@ class AuthInterceptor extends Interceptor {
   final Ref _ref;
   final Dio _dio;
   final void Function() _onSessionExpired;
-  Future<void>? _refreshFuture;
+  Future<bool>? _refreshFuture;
 
   AuthInterceptor(this._ref, this._dio, this._onSessionExpired);
 
@@ -86,9 +86,15 @@ class AuthInterceptor extends Interceptor {
       return handler.next(err);
     }
 
-    final refreshFuture = _refreshFuture ??= _refreshToken();
+    // Waiting requests share one refresh. Dio runs each request's interceptor
+    // in its own error zone, and a failed future cannot cross zones, so the
+    // outcome is shared as a value. Otherwise only one request would ever finish.
+    final refreshFuture = _refreshFuture ??= _refreshToken().then(
+      (_) => true,
+      onError: (_) => false,
+    );
     try {
-      await refreshFuture;
+      if (!await refreshFuture) return handler.next(err);
       options.extra['_authRetry'] = true;
       return handler.resolve(await _dio.fetch(options));
     } catch (_) {

@@ -23,6 +23,49 @@ class _FakeSecureStorage extends SecureStorageService {
 Future<void> _flushAsyncWork() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  test('each server alert follows its own switch', () {
+    const types = [
+      'budget_overrun',
+      'bill_due',
+      'savings_goal',
+      'low_balance',
+      'month_end',
+    ];
+    List<bool> allowed(NotificationPreferences prefs) => [
+      for (final type in types) prefs.allowsAlert(type),
+    ];
+
+    expect(allowed(NotificationPreferences()), [true, true, true, true, true]);
+    expect(allowed(NotificationPreferences(budgetAlerts: false)), [
+      false,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(allowed(NotificationPreferences(billReminders: false)), [
+      true,
+      false,
+      true,
+      true,
+      true,
+    ]);
+    expect(allowed(NotificationPreferences(goalMilestones: false)), [
+      true,
+      true,
+      false,
+      true,
+      true,
+    ]);
+    expect(allowed(NotificationPreferences(balanceAlerts: false)), [
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
   group('NotificationPreferences', () {
     test('uses defaults and clamps days before', () {
       final defaults = NotificationPreferences();

@@ -13,6 +13,7 @@ import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/preference_providers.dart';
+import '../../../core/providers/projection_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/calendar_day.dart';
 import '../../../core/utils/deterministic_math.dart';
@@ -20,7 +21,9 @@ import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../widgets/forecast_insights_section.dart';
+import '../widgets/projection_section.dart';
 import '../../kasyaba/screens/kasya_check_screen.dart';
+import '../../kasyaba/widgets/quick_picks.dart';
 import '../../dashboard/widgets/kasyaba_safe_spend_breakdown_sheet.dart';
 
 /// ─────────────────────────────────────────────────────────────
@@ -70,6 +73,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
           onRefresh: () async {
             ref.invalidate(planningProvider);
             ref.invalidate(dashboardProvider);
+            ref.invalidate(projectionProvider);
           },
           child: ListView(
             padding: EdgeInsets.fromLTRB(
@@ -165,6 +169,13 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                         ),
                         const SizedBox(height: 20),
 
+                        // Common purchases, one tap from a check.
+                        QuickPicks(
+                          onPick: (preset) =>
+                              openKasyaCheck(context, preset: preset),
+                        ),
+                        const SizedBox(height: 20),
+
                         // ── 3. Allocation Card (Node 92:57) ──────────────
                         FadeSlideEntrance.staggered(
                           index: 1,
@@ -172,6 +183,8 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                         ),
                         const SizedBox(height: 16),
                       ],
+
+                      const ProjectionSection(),
 
                       // ── 4. Assumptions Card (Node 92:106) ────────────
                       planningAsync.when(
@@ -356,7 +369,6 @@ class _SafeSpendHeroCard extends StatelessWidget {
 
               // Total balance row
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
                     'Total balance',
@@ -365,13 +377,20 @@ class _SafeSpendHeroCard extends StatelessWidget {
                       fontSize: 14,
                     ),
                   ),
-                  Text(
-                    CurrencyFormatter.format(totalBalance),
-                    style: GoogleFonts.dmSans(
-                      color: context.kColors.textPrimary,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      fontFeatures: CurrencyFormatter.tabularFigures,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FittedBox(
+                      alignment: Alignment.centerRight,
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        CurrencyFormatter.format(totalBalance),
+                        style: GoogleFonts.dmSans(
+                          color: context.kColors.textPrimary,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          fontFeatures: CurrencyFormatter.tabularFigures,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -500,18 +519,18 @@ class _AllocationCard extends StatelessWidget {
             const SizedBox(height: 14),
 
             // Legend Row
-            Row(
+            Wrap(
+              spacing: 14,
+              runSpacing: 6,
               children: [
                 _LegendItem(
                   color: context.kColors.accentViolet,
                   label: 'Free $freePct%',
                 ),
-                const SizedBox(width: 14),
                 _LegendItem(
                   color: context.kColors.accentTeal,
                   label: 'Goals $goalsPct%',
                 ),
-                const SizedBox(width: 14),
                 _LegendItem(
                   color: context.kColors.warning,
                   label: 'Bills $billsPct%',

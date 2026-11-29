@@ -22,6 +22,7 @@ import 'package:kasyaba/core/api/api_client.dart';
 import 'package:kasyaba/core/auth/auth_provider.dart';
 import 'package:kasyaba/core/database/database.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
+import 'package:kasyaba/core/providers/projection_provider.dart';
 import 'package:kasyaba/core/storage/secure_storage_service.dart';
 import 'package:kasyaba/shared/widgets/app_sheet.dart';
 
@@ -583,6 +584,65 @@ PlanningOverview qaDefaultPlanningOverview() {
   );
 }
 
+/// What the server's 12-month projection looks like, starting this month.
+Map<String, dynamic> qaProjectionJson({
+  String firstShortfallOn = '',
+  List<Map<String, dynamic>> payments = const [],
+}) {
+  final now = DateTime.now();
+  String month(int offset) {
+    final date = DateTime(now.year, now.month + offset);
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}';
+  }
+
+  return <String, dynamic>{
+    'startingBalance': '10000.00',
+    'nextPayday': {'date': '${month(1)}-15', 'amount': '15000.00'},
+    'months': [
+      for (var i = 0; i <= 12; i++)
+        {
+          'month': month(i),
+          'isRestOfMonth': i == 0,
+          'openingBalance': '${10000 + 2000 * i}.00',
+          'income': '30000.00',
+          'paydays': ['${month(i)}-15', '${month(i)}-28'],
+          'everydaySpending': '20000.00',
+          'bills': '5000.00',
+          'loans': '3000.00',
+          'goalSavings': '0.00',
+          'plannedExpenses': '0.00',
+          'installment': '0.00',
+          'purchase': '0.00',
+          'leftOver': '2000.00',
+          'closingBalance': '${12000 + 2000 * i}.00',
+          'lowestBalance': '1500.00',
+          'lowestOn': '${month(i)}-10',
+        },
+    ],
+    'lowest': {'balance': '1500.00', 'date': '${month(0)}-10'},
+    'firstShortfallOn': firstShortfallOn.isEmpty ? null : firstShortfallOn,
+    'thisMonth': {
+      'month': month(0),
+      'income': '30000.00',
+      'expenses': {'everyday': '12000.00', 'planned': '500.00', 'total': '12500.00'},
+      'obligations': {
+        'bills': '5000.00',
+        'loans': '3000.00',
+        'goalSavings': '1000.00',
+        'total': '9000.00',
+      },
+      'moneyLeft': '8500.00',
+    },
+    'installmentPayments': payments,
+    'assumptions': {
+      'hasPay': true,
+      'everydaySpendingMonthly': '20000.00',
+      'everydayBasis': 'history',
+      'everydayHistoryDays': 90,
+    },
+  };
+}
+
 /// A complete, deterministic set of financial providers for screen mounts.
 List<Override> qaDefaultDataOverrides({
   UserProfile? profile,
@@ -594,6 +654,8 @@ List<Override> qaDefaultDataOverrides({
   DashboardData? dashboard,
   PlanningOverview? planning,
   List<TransactionEntry>? transactions,
+  List<Category>? categories,
+  Future<Projection> Function(ProjectionQuery query)? projection,
 }) {
   final resolvedProfile = profile ?? qaDefaultProfile();
   final resolvedAccounts = accounts ?? const <Account>[qaDefaultAccount, qaSecondAccount];
@@ -610,6 +672,11 @@ List<Override> qaDefaultDataOverrides({
       transactions ?? const <TransactionEntry>[];
 
   return <Override>[
+    projectionProvider.overrideWith(
+      (ref, query) =>
+          projection?.call(query) ??
+          Future.value(Projection.fromJson(qaProjectionJson())),
+    ),
     plannedTransactionsProvider.overrideWith(
       (ref) async => const <TransactionEntry>[],
     ),
@@ -621,7 +688,9 @@ List<Override> qaDefaultDataOverrides({
     alertsProvider.overrideWith((ref) async => resolvedAlerts),
     dashboardProvider.overrideWith((ref) async => resolvedDashboard),
     budgetStatusProvider.overrideWith((ref) async => BudgetStatus.empty()),
-    categoriesProvider.overrideWith((ref) async => defaultCategoriesList),
+    categoriesProvider.overrideWith(
+      (ref) async => categories ?? defaultCategoriesList,
+    ),
     transactionsProvider.overrideWith((ref) async => resolvedTransactions),
     paginatedTransactionsProvider.overrideWith(
       (ref) async => PaginatedTransactions(

@@ -16,6 +16,8 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   email: z.string().email().max(254).transform((e) => e.toLowerCase()),
   password: z.string().min(1, 'Password is required').max(128),
+  // Keeps an account that is waiting to be deleted.
+  cancelDeletion: z.boolean().optional(),
 });
 
 export const googleAuthSchema = z.object({

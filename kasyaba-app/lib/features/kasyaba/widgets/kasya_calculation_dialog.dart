@@ -165,7 +165,7 @@ class _KasyaCalculationDialog extends StatelessWidget {
             const SizedBox(height: 6),
             _note(
               context,
-              'Calculated on your device. The same numbers always give the same answer.',
+              'These figures are calculated on your device. When you are online, our server also checks the next 12 months. If the purchase does not fit them, the answer is Hindi kasya.',
             ),
           ],
         ),

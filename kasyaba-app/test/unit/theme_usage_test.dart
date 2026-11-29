@@ -36,6 +36,9 @@ const Set<String> _allowlistedFiles = <String>{
   'app/theme/kasyaba_color_scheme.dart',
   'app/theme/app_theme.dart',
   'features/dashboard/widgets/dashboard_tokens.dart',
+  // The brand splash is one fixed navy in both themes, because Android's own
+  // launch screen shows before the app knows the theme and must match it.
+  'features/splash/screens/splash_screen.dart',
 };
 
 const String _authWidgets = 'features/auth/widgets/auth_widgets.dart';
@@ -85,7 +88,6 @@ final List<_ExceptionRule> _authExceptions = <_ExceptionRule>[
 
 /// Routed screens converted by the LT-D waves.
 const List<String> _migratedScreens = <String>[
-  'features/splash/screens/splash_screen.dart',
   'features/auth/screens/login_screen.dart',
   'features/auth/screens/register_screen.dart',
   'features/auth/screens/forgot_password_screen.dart',

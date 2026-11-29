@@ -38,6 +38,14 @@ export class NotFoundError extends AppError {
   }
 }
 
+/** The account exists but is waiting to be deleted. */
+export class AccountPendingDeletionError extends AppError {
+  constructor(statusCode: 403 | 409, message: string, fields?: Record<string, string>) {
+    super(statusCode, 'ACCOUNT_PENDING_DELETION', message, fields);
+    this.name = 'AccountPendingDeletionError';
+  }
+}
+
 export class ConflictError extends AppError {
   constructor(message = 'Resource already exists') {
     super(409, 'CONFLICT', message);

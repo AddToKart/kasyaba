@@ -6,6 +6,12 @@ class CategoryIconHelper {
 
   static IconData getIcon(String categoryName) {
     final lower = categoryName.toLowerCase().trim();
+    // Checked first, so a "car amortization" is not shown as transport.
+    if (lower.contains('amorti') ||
+        lower.contains('loan') ||
+        lower.contains('installment')) {
+      return Icons.real_estate_agent_outlined;
+    }
     if (lower.contains('food') ||
         lower.contains('dining') ||
         lower.contains('restaurant') ||

@@ -43,39 +43,16 @@ void main() {
     final mode = entry.key;
     final colors = entry.value;
 
-    testWidgets('splash resolves ${mode.name} semantic surfaces', (
+    testWidgets('splash keeps the brand navy in ${mode.name} mode', (
       tester,
     ) async {
       await tester.pumpWidget(_themed(mode, const SplashScreen()));
-      // The splash owns an indeterminate progress indicator; a fixed pump is
-      // enough to lay out the first frame.
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(tester.takeException(), isNull);
-
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-      expect(scaffold.backgroundColor, colors.canvas);
-
-      final title = tester.widget<Text>(find.text('KASYABA'));
-      expect(title.style?.color, colors.textPrimary);
-
-      final loader = tester.widget<CircularProgressIndicator>(
-        find.byType(CircularProgressIndicator),
-      );
-      expect(loader.color, colors.primaryButton);
-
-      final logoCircle = tester.widgetList<Container>(
-        find.byType(Container),
-      ).firstWhere((container) {
-        final decoration = container.decoration as BoxDecoration?;
-        return decoration?.shape == BoxShape.circle;
-      });
-      final circleDecoration = logoCircle.decoration as BoxDecoration;
-      expect(circleDecoration.color, colors.canvas);
-      expect(
-        (circleDecoration.border as Border).top.color,
-        colors.cardBorder,
-      );
+      // Android's launch screen uses the same colour, whatever the theme.
+      expect(scaffold.backgroundColor, kSplashBackground);
     });
 
     testWidgets('dock uses ${mode.name} tokens and renders all nav SVGs', (

@@ -121,7 +121,7 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
           _isLoading = false;
           _errorMessage = friendlyErrorMessage(
             error,
-            fallback: 'Failed to export financial backup.',
+            fallback: 'Could not prepare your data. Please try again.',
           );
         });
       }
@@ -133,7 +133,7 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
     setState(() => _isSaving = true);
     try {
       final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
-      final filename = 'kasyaba_backup_$timestamp.json';
+      final filename = 'kasyaba_data_$timestamp.json';
       final savedAs = await ref
           .read(deviceFilesProvider)
           .saveText(
@@ -145,7 +145,7 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
       if (savedAs == null) return;
       await _recordBackupTimestamp(ref);
       if (!mounted) return;
-      KasyabaToast.showSuccess(context, 'Backup saved.', subtitle: savedAs);
+      KasyabaToast.showSuccess(context, 'Data saved.', subtitle: savedAs);
       Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {
@@ -153,7 +153,7 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
           context,
           friendlyErrorMessage(
             error,
-            fallback: 'Could not save the backup file. Please try again.',
+            fallback: 'Could not save the file. Please try again.',
           ),
         );
       }
@@ -168,7 +168,7 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
       // Clipboard copies are not backups; timestamps are only recorded when a
       // backup file is actually saved to the device.
       if (!mounted) return;
-      KasyabaToast.showSuccess(context, 'Backup JSON copied to clipboard.');
+      KasyabaToast.showSuccess(context, 'Data copied to clipboard.');
       Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {
@@ -176,7 +176,7 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
           context,
           friendlyErrorMessage(
             error,
-            fallback: 'Could not copy the backup. Please try again.',
+            fallback: 'Could not copy your data. Please try again.',
           ),
         );
       }
@@ -207,7 +207,7 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
               _SheetHeader(
                 icon: Icons.cloud_download_rounded,
                 accent: context.kColors.icon,
-                title: 'Export Backup',
+                title: 'Download data',
                 badge: 'PORTABLE JSON',
                 subtitle: 'Snapshot generated $formattedTime',
               ),
@@ -240,7 +240,7 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'BACKUP PAYLOAD CONTENTS',
+                        "WHAT'S IN YOUR FILE",
                         style: GoogleFonts.dmSans(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
@@ -316,7 +316,7 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
                 ),
                 const SizedBox(height: 20),
                 PillButton(
-                  label: 'Save Backup File to Device',
+                  label: 'Save file to device',
                   icon: Icons.download_rounded,
                   isLoading: _isSaving,
                   onPressed: _isSaving ? null : () => _saveFile(jsonPretty),
@@ -382,14 +382,14 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
       final res = DataExportHelper.validateBackup(content.trim());
       _jsonController.clear();
       setState(() {
-        _pickedName = 'Backup file loaded';
+        _pickedName = 'File loaded';
         _validationResult = res;
       });
     } catch (error) {
       if (mounted) {
         KasyabaToast.showError(
           context,
-          'Could not open that file. You can paste the backup text instead.',
+          "Could not open that file. You can paste the file's text instead.",
         );
       }
     } finally {
@@ -440,7 +440,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
       if (mounted) {
         KasyabaToast.showSuccess(
           context,
-          'Backup restored.',
+          'Data restored.',
           subtitle:
               '${restoreRes["counts"]?["accounts"] ?? res.accountCount} wallets and ${restoreRes["counts"]?["expenses"] ?? res.expenseCount} expenses synchronized.',
         );
@@ -453,7 +453,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
           context,
           friendlyErrorMessage(
             error,
-            fallback: 'Failed to restore backup payload.',
+            fallback: 'Could not restore your data.',
           ),
         );
       }
@@ -481,13 +481,13 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
               _SheetHeader(
                 icon: Icons.cloud_upload_rounded,
                 accent: context.kColors.success,
-                title: 'Import Backup',
+                title: 'Restore data',
                 badge: 'SCHEMA VALIDATED',
                 subtitle: 'Restore your complete ledger offline or online',
               ),
               const SizedBox(height: 16),
               PillButton(
-                label: 'Choose backup file',
+                label: 'Choose file',
                 icon: Icons.folder_open_rounded,
                 variant: PillButtonVariant.secondary,
                 isLoading: _isPicking,
@@ -506,7 +506,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
               ],
               const SizedBox(height: 14),
               Text(
-                'OR PASTE BACKUP JSON',
+                'OR PASTE THE FILE TEXT',
                 style: GoogleFonts.dmSans(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
@@ -562,7 +562,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
                   title: null,
                   titleColor: context.kColors.textPrimary,
                   message:
-                      'Choose your Kasyaba backup file, or paste its text. We check it before changing anything.',
+                      'Choose a file you downloaded from Kasyaba, or paste its text. We check it before changing anything.',
                   messageColor: context.kColors.textSecondary,
                 )
               else if (!res.isValid)
@@ -573,7 +573,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
                   iconColor: context.kColors.danger,
                   title: null,
                   titleColor: context.kColors.danger,
-                  message: res.errorMessage ?? 'Invalid backup format.',
+                  message: res.errorMessage ?? 'This file is not in the right format.',
                   messageColor: context.kColors.danger,
                 )
               else
@@ -599,7 +599,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Valid Backup Detected (${res.totalRecordsCount} records)',
+                              'File checked (${res.totalRecordsCount} records)',
                               style: GoogleFonts.dmSans(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
@@ -658,7 +658,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
               PillButton(
                 label: _isRestoring
                     ? 'Restoring Ledger...'
-                    : 'Restore & Sync Backup',
+                    : 'Restore this file',
                 icon: Icons.sync_rounded,
                 isLoading: _isRestoring,
                 onPressed: (_validationResult?.isValid == true && !_isRestoring)
@@ -876,7 +876,7 @@ class _ExportCsvSheetState extends ConsumerState<_ExportCsvSheet> {
               _SheetHeader(
                 icon: Icons.table_chart_rounded,
                 accent: context.kColors.warning,
-                title: 'Export to CSV',
+                title: 'Download as CSV',
                 badge: 'SPREADSHEET READY',
                 subtitle: 'Compatible with Excel, Google Sheets & Numbers',
               ),

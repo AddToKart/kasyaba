@@ -75,10 +75,10 @@ void main() {
         expect(find.text('MONEY'), findsOneWidget);
         expect(find.text('Accounts and wallets'), findsOneWidget);
         expect(find.text('Categories'), findsOneWidget);
-        expect(find.text('Reminders'), findsOneWidget);
+        expect(find.text('Notifications'), findsOneWidget);
 
         expect(find.text('YOUR DATA'), findsOneWidget);
-        expect(find.text('Backup and export'), findsOneWidget);
+        expect(find.text('Download data'), findsOneWidget);
         expect(find.text('Privacy policy'), findsOneWidget);
         expect(find.text('About Kasyaba'), findsOneWidget);
 
@@ -119,15 +119,14 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Backup and export'), findsOneWidget);
-      expect(find.text('Last backup'), findsOneWidget);
+      expect(find.text('Download data'), findsNWidgets(2));
+      expect(find.text('Last download'), findsOneWidget);
       expect(find.text('Never'), findsOneWidget);
-      expect(find.text('Back up'), findsOneWidget);
-      expect(find.text('Create backup'), findsOneWidget);
+      expect(find.text('All your data'), findsOneWidget);
       expect(find.text('Restore'), findsOneWidget);
       expect(find.text('Choose file'), findsOneWidget);
-      expect(find.text('Export to CSV'), findsOneWidget);
-      expect(find.text('Export transactions'), findsOneWidget);
+      expect(find.text('Transactions only'), findsOneWidget);
+      expect(find.text('Download transactions'), findsOneWidget);
     });
 
     testWidgets(
@@ -237,7 +236,7 @@ void main() {
       await tester.tap(find.text('Open Restore'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Import Backup'), findsOneWidget);
+      expect(find.text('Restore data'), findsOneWidget);
       expect(find.text('SCHEMA VALIDATED'), findsOneWidget);
 
       // Type invalid JSON
@@ -251,7 +250,7 @@ void main() {
       await tester.enterText(inputField, '{"some": "data"}');
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Unrecognized backup schema'), findsOneWidget);
+      expect(find.textContaining('not a Kasyaba data file'), findsOneWidget);
 
       // Type valid full backup JSON
       await tester.enterText(inputField, '''
@@ -264,8 +263,8 @@ void main() {
       ''');
       await tester.pumpAndSettle();
 
-      expect(find.text('Valid Backup Detected (2 records)'), findsOneWidget);
-      expect(find.text('Restore & Sync Backup'), findsOneWidget);
+      expect(find.text('File checked (2 records)'), findsOneWidget);
+      expect(find.text('Restore this file'), findsOneWidget);
     });
   });
 }

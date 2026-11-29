@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -12,6 +13,7 @@ import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/onboarding_provider.dart';
+import '../../../core/utils/bill_schedule.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
@@ -40,6 +42,9 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
   late final TextEditingController _nameController;
   final _amountController = TextEditingController();
 
+  /// Empty for a bill that does not end.
+  final _paymentsController = TextEditingController();
+
   DateTime _dueDate = _dateOnly(DateTime.now().add(const Duration(days: 7)));
   String _repeats = 'Monthly'; // One of [_repeatOptions].
   String _remindMe = '1 day before';
@@ -54,6 +59,8 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
     'Internet',
     'Phone plan',
     'Tuition',
+    'Car amortization',
+    'House amortization',
   ];
 
   static const List<String> _repeatOptions = [
@@ -88,7 +95,52 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
         if (!added.contains(name.toLowerCase())) name,
     ];
     final others = _commonBills.where((name) => !picked.contains(name));
-    return [...picked, ...others].take(math.max(6, picked.length)).toList();
+    final everyday = [
+      ...picked,
+      ...others.where((n) => !_isAmortization(n)),
+    ].take(math.max(6, picked.length));
+    // Loans are always offered, after the everyday bills.
+    return [...everyday, ...others.where(_isAmortization)];
+  }
+
+  static bool _isAmortization(String name) =>
+      name.toLowerCase().contains('amortization');
+
+  /// Picking a loan's name also fills in the Amortization category.
+  Future<void> _useName(String name) async {
+    setState(() => _nameController.text = name);
+    if (!_isAmortization(name) || _selectedCategoryId != null) return;
+
+    final amortization = await findAmortizationCategory(ref);
+    // The user may have typed or picked something else while it loaded.
+    if (!mounted ||
+        amortization == null ||
+        _selectedCategoryId != null ||
+        _nameController.text != name) {
+      return;
+    }
+    setState(() {
+      _selectedCategoryId = amortization.id;
+      _selectedCategoryName = amortization.name;
+    });
+  }
+
+  /// How the chosen repeat is sent to the server.
+  String get _recurrence => switch (_repeats.toLowerCase()) {
+    'once' => 'none',
+    'weekly' => 'weekly',
+    'every 2 weeks' => 'biweekly',
+    _ => 'monthly',
+  };
+
+  int? get _payments {
+    final count = int.tryParse(_paymentsController.text.trim());
+    return _recurrence == 'none' || count == null || count < 1 ? null : count;
+  }
+
+  DateTime? get _lastPayment {
+    final count = _payments;
+    return count == null ? null : lastPaymentDate(_dueDate, _recurrence, count);
   }
 
   @override
@@ -101,6 +153,7 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
   void dispose() {
     _nameController.dispose();
     _amountController.dispose();
+    _paymentsController.dispose();
     super.dispose();
   }
 
@@ -273,18 +326,12 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
     try {
       AppHaptics.mediumImpact();
       final mutator = ref.read(transactionMutatorProvider);
-      final recurrencePayload = switch (_repeats.toLowerCase()) {
-        'once' => 'none',
-        'weekly' => 'weekly',
-        'every 2 weeks' => 'biweekly',
-        'monthly' => 'monthly',
-        _ => 'monthly',
-      };
       await mutator.addBill(
         name: name,
         amount: amount,
         startsOn: _dueDate,
-        recurrence: recurrencePayload,
+        recurrence: _recurrence,
+        endsOn: _lastPayment,
         categoryId: _selectedCategoryId,
         reminderLeadDays: _remindLeadDays[_remindMe] ?? 1,
       );
@@ -348,7 +395,7 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
               CategoryChoicePill(
                 label: name,
                 isSelected: _nameController.text.trim() == name,
-                onTap: () => setState(() => _nameController.text = name),
+                onTap: () => _useName(name),
               ),
           ],
         ),
@@ -435,6 +482,50 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
           ],
         ),
         const SizedBox(height: 14),
+
+        // A loan or installment ends after a number of payments; most bills
+        // do not end.
+        if (_recurrence != 'none') ...[
+          PopupRowCard(
+            label: 'Payments',
+            child: TextField(
+              key: const ValueKey('bill-payments'),
+              controller: _paymentsController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(3),
+              ],
+              onChanged: (_) => setState(() {}),
+              style: GoogleFonts.dmSans(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: colors.textPrimary,
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'No end',
+                hintStyle: GoogleFonts.dmSans(
+                  fontSize: 16,
+                  color: colors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+            child: Text(
+              _lastPayment == null
+                  ? 'For a loan or amortization, enter how many payments are left.'
+                  : 'Last payment: ${DateFormat('MMM d, yyyy').format(_lastPayment!)}.',
+              style: GoogleFonts.dmSans(
+                fontSize: 12.5,
+                color: colors.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
 
         // ── REMIND ME Section (Node 11:1545) ────────────────────────
         Column(

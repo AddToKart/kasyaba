@@ -1400,8 +1400,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _divider(),
                   _SettingsRow(
                     icon: Icons.notifications_none_rounded,
-                    title: 'Reminders',
-                    subtitle: 'Bill reminders and budget alerts',
+                    title: 'Notifications',
+                    subtitle: 'Choose which alerts you get',
                     onTap: () => context.push('/settings/notifications'),
                   ),
                 ]),
@@ -1432,8 +1432,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 index: 8,
                 child: _settingsCard([
                   _SettingsRow(
-                    title: 'Backup and export',
-                    subtitle: 'JSON backup, restore, CSV for Excel',
+                    title: 'Download data',
+                    subtitle: 'Your data, CSV for Excel, and restore',
                     onTap: () => context.push('/settings/backup'),
                   ),
                   _divider(),

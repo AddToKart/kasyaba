@@ -5,6 +5,7 @@ import { prisma } from "../../config/database";
 import { signAccessToken, signResetToken, verifyResetToken } from "../../middleware/auth";
 import { sendOtpEmail } from "../../lib/email";
 import {
+  AccountPendingDeletionError,
   AppError,
   ConflictError,
   NotFoundError,
@@ -12,6 +13,12 @@ import {
   ValidationError,
 } from "../../lib/errors";
 import { assertRestoreOwnership } from './restore-ownership';
+import {
+  deletionDateFrom,
+  formatDeletionDate,
+  isDeletionDue,
+  purgeAccount,
+} from './account-deletion';
 import { env } from "../../config/env";
 import { Prisma } from "@prisma/client";
 import { logger } from "../../lib/logger";
@@ -69,7 +76,18 @@ export async function registerUser(input: RegisterInput) {
     where: { email: input.email },
   });
   if (existing) {
-    throw new ConflictError("Email already registered");
+    if (existing.deletionScheduledAt == null) {
+      throw new ConflictError("Email already registered");
+    }
+    if (!isDeletionDue(existing.deletionScheduledAt, new Date())) {
+      throw new AccountPendingDeletionError(
+        409,
+        "This email belongs to an account that is waiting to be deleted. " +
+          "Sign in to keep it, or register again after it has been deleted.",
+      );
+    }
+    // The wait is over and the cleanup has not run yet.
+    await purgeAccount(existing.id);
   }
 
   const passwordHash = await argon2.hash(input.password);
@@ -101,9 +119,28 @@ export async function loginUser(input: LoginInput) {
     throw new UnauthorizedError("Invalid email or password");
   }
 
+  // Only someone who knows the password learns about a pending deletion, and
+  // it is cancelled only when they ask for that.
+  const scheduled = user.deletionScheduledAt;
+  if (scheduled != null) {
+    const now = new Date();
+    if (isDeletionDue(scheduled, now)) {
+      await purgeAccount(user.id);
+      throw new UnauthorizedError("Invalid email or password");
+    }
+    if (input.cancelDeletion !== true) {
+      throw new AccountPendingDeletionError(
+        403,
+        `This account is set to be deleted on ${formatDeletionDate(scheduled)}. ` +
+          "To keep it, sign in with the latest version of the app.",
+        { deletionScheduledAt: scheduled.toISOString() },
+      );
+    }
+  }
+
   await prisma.user.update({
     where: { id: user.id },
-    data: { lastLoginAt: new Date() },
+    data: { lastLoginAt: new Date(), deletionScheduledAt: null },
   });
 
   return createSession(user.id, user.email, true, user.displayName);
@@ -142,6 +179,13 @@ export async function googleAuth(idToken: string) {
       OR: [{ email }, { googleSubject }],
     },
   });
+
+  if (user?.deletionScheduledAt) {
+    throw new AccountPendingDeletionError(
+      403,
+      "This account is waiting to be deleted. Sign in with your password to keep it.",
+    );
+  }
 
   if (user) {
     if (user.googleSubject) {
@@ -314,14 +358,21 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
   }));
 }
 
-export async function deleteAccount(userId: string, password?: string): Promise<void> {
+/**
+ * Schedules the account for deletion and signs it out everywhere. Nothing is
+ * removed until the waiting period ends.
+ */
+export async function deleteAccount(
+  userId: string,
+  password?: string,
+): Promise<{ deletionScheduledAt: string }> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) {
     throw new NotFoundError('User not found');
   }
 
-  // Re-authenticate before an irreversible deletion. Google-only accounts
-  // (no password hash) are confirmed by the active session alone.
+  // Re-authenticate before deletion. Google-only accounts (no password hash)
+  // are confirmed by the active session alone.
   if (user.passwordHash) {
     if (!password) {
       throw new ValidationError(
@@ -333,30 +384,20 @@ export async function deleteAccount(userId: string, password?: string): Promise<
     if (!valid) throw new UnauthorizedError('Incorrect password');
   }
 
-  await prisma.$transaction(
-    async (tx) => {
-      // Delete dependents explicitly in FK-safe order. PostgreSQL enforces
-      // RESTRICT on account and category references, so child rows must be
-      // removed before their parents. This mirrors prisma/schema.prisma.
-      await tx.financialAlert.deleteMany({ where: { userId } });
-      await tx.financialSnapshot.deleteMany({ where: { userId } });
-      await tx.savingsContribution.deleteMany({ where: { userId } });
-      await tx.savingsGoal.deleteMany({ where: { userId } });
-      await tx.billInstance.deleteMany({ where: { userId } });
-      await tx.billTemplate.deleteMany({ where: { userId } });
-      await tx.budget.deleteMany({ where: { userId } });
-      await tx.accountTransfer.deleteMany({ where: { userId } });
-      await tx.incomeEntry.deleteMany({ where: { userId } });
-      await tx.expenseEntry.deleteMany({ where: { userId } });
-      await tx.financialAccount.deleteMany({ where: { userId } });
-      await tx.expenseCategory.deleteMany({ where: { userId } });
-      await tx.authSession.deleteMany({ where: { userId } });
-      await tx.user.delete({ where: { id: userId } });
-    },
-    // Large accounts can hold years of records; the default 5s interactive
-    // transaction limit is too tight for the full cascade.
-    { timeout: 30000 },
-  );
+  // Asking again does not push the date back.
+  const scheduledAt = user.deletionScheduledAt ?? deletionDateFrom(new Date());
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { deletionScheduledAt: scheduledAt },
+    }),
+    prisma.authSession.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+  ]);
+
+  return { deletionScheduledAt: scheduledAt.toISOString() };
 }
 
 export async function exportUserData(userId: string) {

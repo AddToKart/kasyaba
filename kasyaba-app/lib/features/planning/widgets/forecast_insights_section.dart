@@ -4,7 +4,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/theme/kasyaba_color_scheme.dart';
+import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/providers/api_providers.dart';
+import '../../../core/providers/preference_providers.dart';
+import '../../../core/providers/projection_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 
 /// Month-end forecast, spending patterns and recovery steps, all worked out
@@ -17,9 +20,25 @@ class ForecastInsightsSection extends ConsumerWidget {
     final colors = context.kColors;
     final insights = ref.watch(forecastInsightsProvider);
     final data = insights.valueOrNull;
-    // The dashboard already carries the prediction, so it still shows when the
-    // detailed insights cannot be loaded.
+    // The 12-month outlook on this page also reaches the end of this month. Its
+    // figure is used here, so the page never shows two different balances.
+    final outlook = ref.watch(isOnlineProvider)
+        ? ref.watch(
+            projectionProvider(
+              projectionQuery(
+                excludedAccountIds: ref.watch(excludedAccountsProvider),
+              ),
+            ),
+          )
+        : null;
+    final restOfMonth = outlook?.valueOrNull?.months.firstOrNull;
+    // Nothing is shown while it loads, so the number never changes in view.
+    final isWaiting =
+        outlook != null && outlook.isLoading && !outlook.hasValue;
+    // Without the outlook, the server's month-end estimate is used. The
+    // dashboard carries it too, so it shows even if the insights cannot load.
     final predicted =
+        restOfMonth?.closingBalance ??
         data?.predictedMonthEnd ??
         ref.watch(dashboardProvider).valueOrNull?.predictedMonthEnd.toDouble();
     if (predicted == null) return const SizedBox.shrink();
@@ -66,10 +85,14 @@ class ForecastInsightsSection extends ConsumerWidget {
 
     final recovery = data?.recovery;
 
+    final today = DateTime.now();
+    final monthEnd =
+        restOfMonth?.month ?? DateTime(today.year, today.month);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        panel([
+        if (!isWaiting) panel([
           Text('MONTH-END FORECAST', style: label),
           const SizedBox(height: 8),
           FittedBox(
@@ -85,10 +108,22 @@ class ForecastInsightsSection extends ConsumerWidget {
             ),
           ),
           Text(
-            'Estimated balance on ${DateFormat('MMM d').format(DateTime(DateTime.now().year, DateTime.now().month + 1, 0))}',
+            'Estimated balance on ${DateFormat('MMM d').format(DateTime(monthEnd.year, monthEnd.month + 1, 0))}',
             style: muted,
           ),
-          if (data != null) ...[
+          if (restOfMonth != null) ...[
+            line('Balance now', restOfMonth.openingBalance),
+            line('Income still expected', restOfMonth.income),
+            line(
+              'Spending and payments still expected',
+              restOfMonth.income - restOfMonth.leftOver,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'The same figure as "Rest of ${DateFormat('MMMM').format(restOfMonth.month)}" in your 12-month outlook. It counts paydays, bills, loan payments, planned entries, goal savings and estimated everyday spending.',
+              style: muted.copyWith(fontSize: 12),
+            ),
+          ] else if (data != null) ...[
             line('Expected income this month', data.projectedIncome),
             line('Expected spending this month', data.projectedExpenses),
             const SizedBox(height: 10),

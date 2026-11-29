@@ -57,9 +57,10 @@ Future<void> _openHostedUrl(BuildContext context, String url) async {
 
 const String _policySummary =
     '• Zero AI & No Trackers: Kasyaba never shares or submits your numbers, salary, or account transactions to third-party AI models (OpenAI, Gemini, etc.) or ad networks.\n\n'
-    '• Online-first + on-device math: Your ledger lives on our server. Daily safe-to-spend math, payday countdowns, statutory deductions, KasyaBa? verdicts, and simulator math run deterministically on your device for instant feedback. KasyaBa? sends the item name and price to our server to estimate goal delays and a safer date. Planning, health scores, snapshots, and forecasts are computed on our server.\n\n'
-    '• Secure Sync & Backup: Your records are encrypted in transit (HTTPS/TLS) and sync to your private Kasyaba account so you can access your wallets across devices.\n\n'
-    '• Data Privacy Act (RA 10173): We respect your privacy rights. We use no advertising or analytics trackers and never sell your personal information. Spending patterns and forecasts are worked out from your own records, to show them to you.';
+    '• Online-first + on-device math: Your ledger lives on our server. Daily safe-to-spend math, payday countdowns, statutory deductions, KasyaBa?\'s check of money until payday, and simulator math run deterministically on your device for instant feedback. When you are online, our server also checks the next 12 months, and KasyaBa? answers Hindi Kasya if the purchase does not fit them. KasyaBa? sends the item name and price to our server to estimate goal delays and a safer date, and to show the coming months also the amounts, number of installments and date. Planning, health scores, snapshots, forecasts, and the 12-month outlook are computed on our server.\n\n'
+    '• Secure sync: Your records are encrypted in transit (HTTPS/TLS) and sync to your private Kasyaba account so you can access your wallets across devices.\n\n'
+    '• Data Privacy Act (RA 10173): We respect your privacy rights. We use no advertising or analytics trackers and never sell your personal information. Spending patterns and forecasts are worked out from your own records, to show them to you.\n\n'
+    '• Deleting your account: deletion happens 30 days after you ask. Signing in during those days lets you keep the account, and its email cannot be used for a new account until it is deleted.';
 
 /// ─────────────────────────────────────────────────────────────
 ///  Privacy policy (Figma Node 42:6959)
@@ -67,9 +68,14 @@ const String _policySummary =
 class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
 
-  static void showPrivacyPolicySheet(BuildContext context) {
+  /// With [confirmReading], used at sign-up, the user confirms having read it
+  /// with a button at the end. Returns true when they do.
+  static Future<bool> showPrivacyPolicySheet(
+    BuildContext context, {
+    bool confirmReading = false,
+  }) async {
     AppHaptics.selectionClick();
-    showKasyabaSheet<void>(
+    final read = await showKasyabaSheet<bool>(
       context: context,
       builder: (ctx) => AppSheet(
         color: context.kColors.canvas,
@@ -111,12 +117,20 @@ class PrivacyPolicyScreen extends StatelessWidget {
               onPressed: () => _openHostedUrl(ctx, kPrivacyPolicyUrl),
             ),
             const SizedBox(height: 10),
-            PillButton(
-              label: 'Terms',
-              variant: PillButtonVariant.secondary,
-              onPressed: () => _openHostedUrl(ctx, kTermsUrl),
-            ),
-            const SizedBox(height: 10),
+            if (confirmReading) ...[
+              PillButton(
+                label: 'I have read the Privacy Policy',
+                onPressed: () => Navigator.of(ctx).pop(true),
+              ),
+              const SizedBox(height: 10),
+            ] else ...[
+              PillButton(
+                label: 'Terms',
+                variant: PillButtonVariant.secondary,
+                onPressed: () => _openHostedUrl(ctx, kTermsUrl),
+              ),
+              const SizedBox(height: 10),
+            ],
             PillButton(
               label: 'Close',
               variant: PillButtonVariant.secondary,
@@ -126,6 +140,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
         ),
       ),
     );
+    return read ?? false;
   }
 
   @override
@@ -240,9 +255,14 @@ class PrivacyPolicyScreen extends StatelessWidget {
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
-  static void showTermsSheet(BuildContext context) {
+  /// With [confirmReading], used at sign-up, the user confirms having read
+  /// them with a button at the end. Returns true when they do.
+  static Future<bool> showTermsSheet(
+    BuildContext context, {
+    bool confirmReading = false,
+  }) async {
     AppHaptics.selectionClick();
-    showKasyabaSheet<void>(
+    final read = await showKasyabaSheet<bool>(
       context: context,
       builder: (ctx) => AppSheet(
         color: context.kColors.canvas,
@@ -263,8 +283,8 @@ class AboutScreen extends StatelessWidget {
             Text(
               '1. Purpose: Kasyaba provides deterministic personal financial calculations (safe-to-spend, cash buffer, payday countdown, installment math).\n\n'
               '2. No Financial Advice: Kasyaba is a financial calculation and budgeting tool, not a registered investment or banking advisor.\n\n'
-              '3. Data Ownership: You own 100% of your financial data. You may export or purge your records at any time without penalty.\n\n'
-              '4. Online-first architecture: your ledger syncs to your private authenticated account; day-to-day math and KasyaBa? verdicts run on-device for instant feedback; goal delays, a safer purchase date, planning, health scoring, and forecasts are computed on our server.',
+              '3. Data Ownership: You own 100% of your financial data. You can download your records at any time without penalty. If you delete your account, it is removed after a 30-day waiting period; signing in during that time keeps it.\n\n'
+              '4. Online-first architecture: your ledger syncs to your private authenticated account; day-to-day math and KasyaBa?\'s check of money until payday run on-device for instant feedback; its 12-month check, which can change the answer to Hindi Kasya, goal delays, a safer purchase date, planning, health scoring, forecasts, and the 12-month outlook are computed on our server.',
               style: GoogleFonts.dmSans(
                 fontSize: 14,
                 color: context.kColors.textSecondary,
@@ -272,14 +292,25 @@ class AboutScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
+            if (confirmReading) ...[
+              PillButton(
+                label: 'I have read the Terms',
+                onPressed: () => Navigator.of(ctx).pop(true),
+              ),
+              const SizedBox(height: 10),
+            ],
             PillButton(
               label: 'Close',
+              variant: confirmReading
+                  ? PillButtonVariant.secondary
+                  : PillButtonVariant.primary,
               onPressed: () => Navigator.of(ctx).pop(),
             ),
           ],
         ),
       ),
     );
+    return read ?? false;
   }
 
   @override
@@ -301,7 +332,7 @@ class AboutScreen extends StatelessWidget {
                   child: Row(
                     children: [
                       Image.asset(
-                        'assets/images/brand/kasyaba_mark.png',
+                        'assets/images/brand/splash_logo.png',
                         width: 44,
                         height: 44,
                         fit: BoxFit.contain,

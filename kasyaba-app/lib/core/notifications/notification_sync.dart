@@ -64,11 +64,6 @@ final alertNotificationSyncProvider = Provider<void>((ref) {
   );
   if (!isAuthenticated) return;
 
-  final budgetAlertsEnabled = ref.watch(
-    notificationPreferencesProvider.select((prefs) => prefs.budgetAlerts),
-  );
-  if (!budgetAlertsEnabled) return;
-
   final storage = ref.watch(secureStorageProvider);
   var initialized = false;
   var seenIds = <String>{};
@@ -110,11 +105,15 @@ final alertNotificationSyncProvider = Provider<void>((ref) {
       if (unseenAlerts.isEmpty) return;
 
       for (final alert in unseenAlerts) {
-        await NotificationService.instance.showInstantNotification(
-          id: NotificationService.notificationIdFor(alert.id),
-          title: alert.title,
-          body: alert.message,
-        );
+        // Switched-off alerts are still marked as seen, so turning a switch
+        // back on does not bring old ones all at once.
+        if (ref.read(notificationPreferencesProvider).allowsAlert(alert.type)) {
+          await NotificationService.instance.showInstantNotification(
+            id: NotificationService.notificationIdFor(alert.id),
+            title: alert.title,
+            body: alert.message,
+          );
+        }
         seenIds.add(alert.id);
       }
       await persistSeenIds();

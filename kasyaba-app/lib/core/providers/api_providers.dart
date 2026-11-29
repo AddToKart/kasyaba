@@ -12,6 +12,7 @@ import '../api/category_resolver.dart';
 import '../auth/auth_provider.dart';
 import 'onboarding_provider.dart';
 import '../connectivity/connectivity_service.dart';
+import 'projection_provider.dart';
 
 part 'api_providers.freezed.dart';
 part 'api_providers.g.dart';
@@ -274,6 +275,17 @@ class Category with _$Category {
       _$CategoryFromJson(json);
 }
 
+/// The server's Amortization category, loading the list first if needed. Null
+/// when it cannot be loaded, or the server does not have it yet.
+Future<Category?> findAmortizationCategory(WidgetRef ref) async {
+  try {
+    final categories = await ref.read(categoriesProvider.future);
+    return categories.where((c) => c.name == 'Amortization').firstOrNull;
+  } catch (_) {
+    return null;
+  }
+}
+
 final List<Category> defaultCategoriesList = [
   Category(id: 'cat_food', name: 'Food & Dining', iconKey: 'restaurant'),
   Category(
@@ -283,6 +295,11 @@ final List<Category> defaultCategoriesList = [
   ),
   Category(id: 'cat_utilities', name: 'Utilities & Bills', iconKey: 'bolt'),
   Category(id: 'cat_rent', name: 'Rent & Housing', iconKey: 'home'),
+  Category(
+    id: 'cat_amortization',
+    name: 'Amortization',
+    iconKey: 'real_estate_agent',
+  ),
   Category(id: 'cat_education', name: 'Education', iconKey: 'school'),
   Category(id: 'cat_healthcare', name: 'Healthcare', iconKey: 'local_hospital'),
   Category(id: 'cat_entertainment', name: 'Entertainment', iconKey: 'movie'),
@@ -1404,6 +1421,7 @@ class BillItem with _$BillItem {
     String? categoryId,
     String? recurrence,
     @Default(1) int reminderLeadDays,
+    DateTime? endsOn,
   }) = _BillItem;
 
   factory BillItem.fromJson(Map<String, dynamic> json) {
@@ -1424,6 +1442,9 @@ class BillItem with _$BillItem {
           (json['reminderLeadDays'] as num?)?.toInt() ??
           (template?['reminderLeadDays'] as num?)?.toInt() ??
           1,
+      endsOn: DateTime.tryParse(
+        (json['endsOn'] ?? template?['endsOn'])?.toString() ?? '',
+      ),
     );
   }
 }
@@ -1763,6 +1784,7 @@ class TransactionMutator {
     _ref.invalidate(accountBalancesProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
+    _ref.invalidate(projectionProvider);
     _ref.invalidate(alertsProvider);
     final body = response.data;
     final data = body is Map ? body['data'] : null;
@@ -1775,6 +1797,7 @@ class TransactionMutator {
     _ref.invalidate(accountBalancesProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
+    _ref.invalidate(projectionProvider);
     _ref.invalidate(alertsProvider);
   }
 
@@ -1817,6 +1840,7 @@ class TransactionMutator {
     _ref.invalidate(accountsProvider);
     _ref.invalidate(accountBalancesProvider);
     _ref.invalidate(planningProvider);
+    _ref.invalidate(projectionProvider);
     _ref.invalidate(budgetStatusProvider);
     _ref.invalidate(goalsProvider);
     _ref.invalidate(billsProvider);
@@ -1849,6 +1873,7 @@ class TransactionMutator {
     _ref.invalidate(goalsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
+    _ref.invalidate(projectionProvider);
     _ref.invalidate(alertsProvider);
     return createdGoal;
   }
@@ -1874,6 +1899,7 @@ class TransactionMutator {
     _ref.invalidate(goalsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
+    _ref.invalidate(projectionProvider);
     _ref.invalidate(goalDetailProvider(goalId));
     _ref.invalidate(alertsProvider);
   }
@@ -1884,6 +1910,7 @@ class TransactionMutator {
     _ref.invalidate(goalsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
+    _ref.invalidate(projectionProvider);
     _ref.invalidate(goalDetailProvider(goalId));
     _ref.invalidate(alertsProvider);
   }
@@ -1925,6 +1952,7 @@ class TransactionMutator {
     _ref.invalidate(paginatedTransactionsProvider);
     _ref.invalidate(transactionsProvider);
     _ref.invalidate(planningProvider);
+    _ref.invalidate(projectionProvider);
     _ref.invalidate(goalDetailProvider(goalId));
     _ref.invalidate(alertsProvider);
   }
@@ -1936,6 +1964,7 @@ class TransactionMutator {
     String recurrence = 'monthly',
     String? categoryId,
     int reminderLeadDays = 1,
+    DateTime? endsOn,
   }) async {
     final normalizedRecurrence = recurrence.toLowerCase() == 'once'
         ? 'none'
@@ -1950,6 +1979,7 @@ class TransactionMutator {
       if (normalizedRecurrence == 'weekly') 'dayOfWeek': startsOn.weekday % 7,
       if (categoryId != null && categoryId.isNotEmpty) 'categoryId': categoryId,
       'reminderLeadDays': reminderLeadDays,
+      if (endsOn != null) 'endsOn': _dateOnlyPayload(endsOn),
     };
 
     await _dio.post('/bill-templates', data: data);
@@ -1957,6 +1987,7 @@ class TransactionMutator {
     _ref.invalidate(billsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
+    _ref.invalidate(projectionProvider);
     _ref.invalidate(alertsProvider);
   }
 
@@ -1971,6 +2002,7 @@ class TransactionMutator {
     _ref.invalidate(accountBalancesProvider);
     _invalidateTransactionProviders();
     _ref.invalidate(planningProvider);
+    _ref.invalidate(projectionProvider);
     _ref.invalidate(budgetStatusProvider);
     _ref.invalidate(goalsProvider);
     _ref.invalidate(alertsProvider);
@@ -1984,6 +2016,7 @@ class TransactionMutator {
     _ref.invalidate(accountBalancesProvider);
     _invalidateTransactionProviders();
     _ref.invalidate(planningProvider);
+    _ref.invalidate(projectionProvider);
     _ref.invalidate(budgetStatusProvider);
     _ref.invalidate(goalsProvider);
     _ref.invalidate(alertsProvider);
@@ -2009,6 +2042,7 @@ class TransactionMutator {
     _ref.invalidate(userProfileProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
+    _ref.invalidate(projectionProvider);
     _ref.invalidate(alertsProvider);
   }
 

@@ -73,7 +73,7 @@ void main() {
     test('rejects empty / irrelevant JSON payload', () {
       final result = DataExportHelper.validateBackup('{"foo": "bar", "num": 123}');
       expect(result.isValid, isFalse);
-      expect(result.errorMessage, contains('Unrecognized backup schema'));
+      expect(result.errorMessage, contains('not a Kasyaba data file'));
     });
 
     test('validates full Kasyaba envelope backup successfully', () {

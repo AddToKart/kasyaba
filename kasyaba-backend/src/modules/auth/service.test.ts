@@ -33,11 +33,17 @@ vi.mock("../../config/database", () => ({
     user: {
       findUnique: vi.fn(),
       delete: vi.fn(),
+      update: vi.fn(),
+    },
+    authSession: {
+      updateMany: vi.fn(),
     },
     expenseCategory: {
       deleteMany: vi.fn(),
     },
-    $transaction: vi.fn(async (cb) => cb(txMocks)),
+    $transaction: vi.fn(async (work) =>
+      Array.isArray(work) ? Promise.all(work) : work(txMocks),
+    ),
   },
 }));
 
@@ -55,12 +61,38 @@ describe("Auth Service - Account Management", () => {
       );
     });
 
-    it("cascades deletion across user records within a transaction", async () => {
+    it("only schedules deletion, 30 days ahead, and signs out everywhere", async () => {
       vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
         id: "user-123",
       } as never);
-      await expect(deleteAccount("user-123")).resolves.toBeUndefined();
-      expect(prisma.$transaction).toHaveBeenCalledOnce();
+      const before = Date.now();
+
+      const { deletionScheduledAt } = await deleteAccount("user-123");
+
+      const days = (Date.parse(deletionScheduledAt) - before) / 86_400_000;
+      expect(days).toBeGreaterThanOrEqual(30);
+      expect(days).toBeLessThan(30.001);
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: "user-123" },
+        data: { deletionScheduledAt: new Date(deletionScheduledAt) },
+      });
+      expect(prisma.authSession.updateMany).toHaveBeenCalledOnce();
+      // Nothing is removed yet.
+      expect(prisma.user.delete).not.toHaveBeenCalled();
+      expect(txMocks.user.delete).not.toHaveBeenCalled();
+      expect(txMocks.expenseEntry.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it("asking again keeps the first date", async () => {
+      const first = new Date("2026-12-01T00:00:00Z");
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        id: "user-123",
+        deletionScheduledAt: first,
+      } as never);
+
+      await expect(deleteAccount("user-123")).resolves.toEqual({
+        deletionScheduledAt: first.toISOString(),
+      });
     });
 
     it("requires password confirmation when the account has a password", async () => {
@@ -83,14 +115,14 @@ describe("Auth Service - Account Management", () => {
       );
     });
 
-    it("deletes when the correct password is supplied", async () => {
+    it("schedules deletion when the correct password is supplied", async () => {
       vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
         id: "user-123",
         passwordHash: DUMMY_HASH,
       } as never);
       await expect(
         deleteAccount("user-123", "kasyaba-timing-equalization-dummy"),
-      ).resolves.toBeUndefined();
+      ).resolves.toHaveProperty("deletionScheduledAt");
     });
   });
 

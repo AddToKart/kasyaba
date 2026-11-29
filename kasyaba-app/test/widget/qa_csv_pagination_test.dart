@@ -85,8 +85,8 @@ void main() {
         ],
       );
 
-      expect(find.text('Export transactions'), findsOneWidget);
-      await tester.tap(find.text('Export transactions'));
+      expect(find.text('Download transactions'), findsOneWidget);
+      await tester.tap(find.text('Download transactions'));
       await qaSettle(tester);
 
       final transactionCalls = harness.adapter.calls(

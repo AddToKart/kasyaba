@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:reactive_forms/reactive_forms.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/auth/auth_provider.dart';
+import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/kasyaba_toast.dart';
 import '../widgets/auth_widgets.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -61,14 +64,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     if (ref.read(authProvider).isLoading) return;
     formGroup.markAllAsTouched();
     if (!formGroup.valid) return;
+    final email = formGroup.control('email').value as String;
+    final password = formGroup.control('password').value as String;
+    final auth = ref.read(authProvider.notifier);
+    try {
+      await auth.login(email, password);
+      if (mounted) context.go('/dashboard');
+    } on AccountPendingDeletion catch (pending) {
+      await _offerToKeepAccount(email, password, pending.deletionDate);
+    } catch (_) {}
+  }
+
+  /// Signing in during the waiting period can cancel the deletion.
+  Future<void> _offerToKeepAccount(
+    String email,
+    String password,
+    DateTime? deletionDate,
+  ) async {
+    if (!mounted) return;
+    final when = deletionDate == null
+        ? 'soon'
+        : 'on ${DateFormat('MMMM d, yyyy').format(deletionDate.toLocal())}';
+    final keep = await showKasyabaConfirmDialog(
+      context,
+      title: 'Keep your account?',
+      message:
+          'This account is set to be deleted $when. Keep it to cancel the deletion and sign in. If you do nothing, it will still be deleted.',
+      confirmLabel: 'Keep my account',
+      cancelLabel: 'Not now',
+    );
+    if (keep != true || !mounted) return;
     try {
       await ref
           .read(authProvider.notifier)
-          .login(
-            formGroup.control('email').value as String,
-            formGroup.control('password').value as String,
-          );
-      if (mounted) context.go('/dashboard');
+          .login(email, password, cancelDeletion: true);
+      if (!mounted) return;
+      KasyabaToast.showSuccess(
+        context,
+        'Welcome back',
+        subtitle: 'Your account will not be deleted.',
+      );
+      context.go('/dashboard');
     } catch (_) {}
   }
 

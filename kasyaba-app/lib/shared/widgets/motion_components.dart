@@ -315,10 +315,13 @@ class SlidingSegmentedPill extends StatelessWidget {
                               ? (activeTextColor ?? colors.onPrimaryButton)
                               : (inactiveTextColor ?? colors.textSecondary),
                         ),
-                        child: Text(
-                          items[i],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        // A long label shrinks rather than being cut off.
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(items[i], maxLines: 1, softWrap: false),
+                          ),
                         ),
                       ),
                     ),

@@ -23,6 +23,8 @@ import 'package:kasyaba/features/settings/screens/settings_screen.dart';
 import 'package:kasyaba/features/transactions/screens/add_transaction_screen.dart';
 import 'package:kasyaba/features/transactions/screens/transactions_screen.dart';
 
+import 'package:kasyaba/shared/widgets/pill_button.dart';
+
 import 'support/qa_harness.dart';
 
 void main() {
@@ -232,7 +234,7 @@ void main() {
     final harness = QaHarness();
     await harness.pumpScreen(tester, const BackupExportScreen());
 
-    await tester.tap(find.text('Create backup'));
+    await tester.tap(find.widgetWithText(PillButton, 'Download data'));
     await qaSettle(tester);
 
     qaExpectAppSheetChrome(tester);
@@ -260,7 +262,7 @@ void main() {
       overrides: qaDefaultDataOverrides(),
     );
 
-    await tester.tap(find.text('Export transactions'));
+    await tester.tap(find.text('Download transactions'));
     await qaSettle(tester);
 
     qaExpectAppSheetChrome(tester);

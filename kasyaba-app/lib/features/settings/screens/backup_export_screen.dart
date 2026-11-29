@@ -86,7 +86,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
                     ),
                     const SizedBox(width: 14),
                     Text(
-                      'Backup and export',
+                      'Download data',
                       style: GoogleFonts.bricolageGrotesque(
                         fontSize: 24,
                         fontWeight: FontWeight.w700,
@@ -100,7 +100,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
               if (!isOnline) ...[
                 const NeedsInternetNotice(
                   message:
-                      'Backup, restore, and CSV export need a connection. Your saved data stays readable offline.',
+                      'Downloading and restoring need a connection. Your saved data stays readable offline.',
                 ),
                 const SizedBox(height: 14),
               ],
@@ -113,7 +113,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Last backup',
+                        'Last download',
                         style: GoogleFonts.dmSans(
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
@@ -131,7 +131,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Back up now so you do not lose your records if you change phones.',
+                        'Keep a copy so you do not lose your records if you change phones.',
                         style: GoogleFonts.dmSans(
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
@@ -148,10 +148,10 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
                 index: 2,
                 child: _BackupActionCard(
                   icon: Icons.file_download_outlined,
-                  title: 'Back up',
+                  title: 'All your data',
                   description:
-                      'Saves everything: accounts, transactions, goals and bills (JSON).',
-                  actionLabel: 'Create backup',
+                      'Accounts, transactions, goals and bills in one file (JSON) that you can restore.',
+                  actionLabel: 'Download data',
                   primary: true,
                   onPressed: !isOnline
                       ? null
@@ -168,7 +168,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
                   icon: Icons.file_upload_outlined,
                   title: 'Restore',
                   description:
-                      'Load a backup file. We check it before changing anything.',
+                      'Load a file you downloaded. We check it before changing anything.',
                   actionLabel: 'Choose file',
                   primary: false,
                   onPressed: isOnline ? () => showRestoreBackupSheet(context, ref) : null,
@@ -179,10 +179,10 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
                 index: 4,
                 child: _BackupActionCard(
                   icon: Icons.table_chart_outlined,
-                  title: 'Export to CSV',
+                  title: 'Transactions only',
                   description:
-                      'Your transactions as a spreadsheet for Excel or Google Sheets.',
-                  actionLabel: 'Export transactions',
+                      'A spreadsheet (CSV) for Excel or Google Sheets.',
+                  actionLabel: 'Download transactions',
                   primary: false,
                   onPressed: isOnline ? () => showExportCsvSheet(context, ref) : null,
                 ),

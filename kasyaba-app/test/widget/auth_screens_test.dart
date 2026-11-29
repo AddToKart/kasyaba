@@ -122,13 +122,49 @@ void main() {
       findsOneWidget,
     );
 
-    // Tapping the checkbox clears the validation error
-    await tester.tap(find.descendant(
+    final box = find.descendant(
       of: find.byType(AuthTermsCheckbox),
       matching: find.byType(AnimatedContainer),
-    ));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    );
+    bool isTicked() => find
+        .descendant(of: box, matching: find.byIcon(Icons.check_rounded))
+        .evaluate()
+        .isNotEmpty;
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> tapIt(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      await tester.tap(finder);
+      await settle();
+    }
+
+    // The box cannot be ticked first: tapping it opens the terms to read.
+    await tapIt(box);
+    expect(isTicked(), isFalse);
+    expect(find.text('Terms of Service'), findsOneWidget);
+    // Closing without confirming does not count as read.
+    await tapIt(find.text('Close'));
+    expect(find.text('Open and read both before ticking this box.'), findsOneWidget);
+
+    await tapIt(box);
+    await tapIt(find.text('I have read the Terms'));
+    expect(find.text('Terms read. Now read the privacy policy.'), findsOneWidget);
+    expect(isTicked(), isFalse);
+
+    // With only one read, tapping the box opens the other.
+    await tapIt(box);
+    await tapIt(find.text('I have read the Privacy Policy'));
+    expect(find.textContaining('before ticking'), findsNothing);
+    expect(isTicked(), isFalse);
+
+    // Now it ticks, which clears the validation error.
+    await tapIt(box);
+    expect(isTicked(), isTrue);
     expect(
       find.text('You must accept the Terms & Conditions to proceed'),
       findsNothing,

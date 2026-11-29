@@ -17,6 +17,7 @@ import '../../core/utils/deterministic_math.dart';
 import '../../features/plan/screens/plan_screen.dart';
 import '../../features/onboarding/screens/onboarding_screen.dart';
 import '../../core/providers/onboarding_provider.dart';
+import '../../features/kasyaba/data/purchase_presets.dart';
 import '../../features/kasyaba/screens/kasya_check_screen.dart';
 import '../../features/savings/screens/create_goal_screen.dart';
 import '../../features/savings/screens/goal_detail_screen.dart';
@@ -144,7 +145,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) =>
                 MotionPageTransitions.slideUpTransition(
                   key: state.pageKey,
-                  child: const KasyaCheckScreen(),
+                  child: KasyaCheckScreen(
+                    preset: state.extra is PurchasePreset
+                        ? state.extra as PurchasePreset
+                        : null,
+                  ),
                 ),
           ),
           GoRoute(

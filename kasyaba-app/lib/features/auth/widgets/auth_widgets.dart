@@ -406,7 +406,7 @@ class KasyabaLogoMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Image.asset(
-      'assets/images/brand/kasyaba_mark.png',
+      'assets/images/brand/splash_logo.png',
       width: 46 * scale,
       height: 46 * scale,
       fit: BoxFit.contain,
@@ -1024,12 +1024,20 @@ class AuthTermsCheckbox extends StatelessWidget {
   final VoidCallback onTapTerms;
   final VoidCallback onTapPrivacy;
 
+  /// Which of the two documents the user has opened and read to the end.
+  final bool termsRead;
+  final bool privacyRead;
+
   const AuthTermsCheckbox({
     super.key,
     required this.formControlName,
     required this.onTapTerms,
     required this.onTapPrivacy,
+    required this.termsRead,
+    required this.privacyRead,
   });
+
+  bool get canAgree => termsRead && privacyRead;
 
   @override
   Widget build(BuildContext context) {
@@ -1048,6 +1056,11 @@ class AuthTermsCheckbox extends StatelessWidget {
             InkWell(
               onTap: () {
                 AppHaptics.selectionClick();
+                // Until both are read, a tap opens the next one instead.
+                if (!canAgree) {
+                  (termsRead ? onTapPrivacy : onTapTerms)();
+                  return;
+                }
                 field.control.value = !isChecked;
                 field.control.markAsTouched();
               },
@@ -1158,6 +1171,23 @@ class AuthTermsCheckbox extends StatelessWidget {
                 ),
               ),
             ),
+
+            if (!canAgree)
+              Padding(
+                padding: const EdgeInsets.only(left: 34, top: 2),
+                child: Text(
+                  switch ((termsRead, privacyRead)) {
+                    (true, false) => 'Terms read. Now read the privacy policy.',
+                    (false, true) => 'Privacy policy read. Now read the terms.',
+                    _ => 'Open and read both before ticking this box.',
+                  },
+                  style: GoogleFonts.dmSans(
+                    color: isDark ? colors.icon : colors.textSecondary,
+                    fontSize: 11.5,
+                    height: 1.3,
+                  ),
+                ),
+              ),
 
             // Inline validation error matching user reference image
             AnimatedSize(

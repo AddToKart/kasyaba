@@ -1,59 +1,45 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/services.dart';
 
-import '../../../app/theme/kasyaba_color_scheme.dart';
-import '../../../shared/widgets/kasyaba_background.dart';
+/// The splash is the same in light and dark mode, and Android's own launch
+/// screen uses the same navy, so the app opens without a flash.
+const Color kSplashBackground = Color(0xFF010715);
+const Color _glow = Color(0xFF071427);
+
+const String kSplashLogoAsset = 'assets/images/brand/splash_logo.png';
+const String _nameAsset = 'assets/images/brand/splash_name.png';
 
 /// Shown while the stored session is being restored so authenticated users
-/// never see a flash of the login screen on cold start.
+/// never see a flash of the login screen on cold start (Figma node 22:15100).
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.kColors;
-
-    return Scaffold(
-      backgroundColor: colors.canvas,
-      body: KasyabaBackground(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 88,
-                height: 88,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: colors.canvas,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: colors.cardBorder),
-                ),
-                child: Image.asset(
-                  'assets/images/brand/kasyaba_mark.png',
-                  fit: BoxFit.contain,
-                ),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: kSplashBackground,
+        body: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              radius: 0.75,
+              colors: [_glow, kSplashBackground],
+            ),
+          ),
+          child: Center(
+            child: Semantics(
+              label: 'Kasyaba, loading',
+              image: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset(kSplashLogoAsset, width: 128, height: 132),
+                  const SizedBox(height: 6),
+                  Image.asset(_nameAsset, width: 128, height: 10),
+                ],
               ),
-              const SizedBox(height: 20),
-              Text(
-                'KASYABA',
-                style: GoogleFonts.bricolageGrotesque(
-                  color: colors.textPrimary,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 4,
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.4,
-                  color: colors.primaryButton,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -173,6 +173,13 @@ class NotificationSettingsScreen extends ConsumerWidget {
                       ),
                       Container(height: 1, color: context.kColors.divider),
                       _ToggleRow(
+                        title: 'Balance and forecast alerts',
+                        subtitle: 'Low balance and spending warnings',
+                        value: preferences.balanceAlerts,
+                        onChanged: notifier.setBalanceAlerts,
+                      ),
+                      Container(height: 1, color: context.kColors.divider),
+                      _ToggleRow(
                         title: 'Payday reminder',
                         subtitle: paydaySchedule == null
                             ? 'On your payday schedule'
@@ -206,7 +213,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
                     children: [
                       _ToggleRow(
                         title: 'Goal milestones',
-                        subtitle: 'When a goal reaches 25%, 50%, 75%',
+                        subtitle: 'Progress at 25%, 50%, 75% and delays',
                         value: preferences.goalMilestones,
                         onChanged: notifier.setGoalMilestones,
                       ),

@@ -7,6 +7,14 @@ import '../storage/secure_storage_service.dart';
 import 'session_events.dart';
 
 // Auth state
+/// The account is waiting to be deleted. Signing in again with
+/// [AuthNotifier.login] and `cancelDeletion` keeps it.
+class AccountPendingDeletion implements Exception {
+  final DateTime? deletionDate;
+
+  const AccountPendingDeletion(this.deletionDate);
+}
+
 class AuthState {
   final bool isAuthenticated;
   final String? userId;
@@ -216,13 +224,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> login(String email, String password) async {
+  /// [cancelDeletion] keeps an account that is waiting to be deleted. Without
+  /// it, such an account throws [AccountPendingDeletion].
+  Future<void> login(
+    String email,
+    String password, {
+    bool cancelDeletion = false,
+  }) async {
     final operation = ++_authOperation;
     state = state.copyWith(isLoading: true, error: null);
     try {
       final response = await _dio.post(
         '/auth/login',
-        data: {'email': email, 'password': password},
+        data: {
+          'email': email,
+          'password': password,
+          if (cancelDeletion) 'cancelDeletion': true,
+        },
       );
       final data = response.data['data'];
       final user = data['user'] as Map<String, dynamic>?;
@@ -244,6 +262,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
     } on DioException catch (e) {
       if (!mounted || operation != _authOperation) return;
+      final body = e.response?.data;
+      final problem = body is Map ? body['error'] : null;
+      if (problem is Map && problem['code'] == 'ACCOUNT_PENDING_DELETION') {
+        // Not shown as an error: the user is asked whether to keep it.
+        state = state.copyWith(isLoading: false, error: null);
+        final fields = problem['fields'];
+        throw AccountPendingDeletion(
+          DateTime.tryParse(
+            '${fields is Map ? fields['deletionScheduledAt'] : ''}',
+          ),
+        );
+      }
       final error = e.response?.data?['error']?['message'] ?? 'Login failed';
       state = state.copyWith(isLoading: false, error: error);
       rethrow;
@@ -415,16 +445,25 @@ class AuthNotifier extends StateNotifier<AuthState> {
   ///
   /// [password] is required by the API for accounts that have one; Google-only
   /// accounts are confirmed by the active session.
-  Future<void> deleteAccount({String? password}) async {
+  /// Asks for the account to be deleted and signs out. Returns when it will
+  /// be deleted, or null when it is already gone (older servers delete at
+  /// once).
+  Future<DateTime?> deleteAccount({String? password}) async {
     final operation = ++_authOperation;
     state = state.copyWith(isLoading: true, error: null);
+    DateTime? deletionDate;
     try {
-      await _dio.delete(
+      final response = await _dio.delete(
         '/auth/me',
         data: {
           if (password != null && password.isNotEmpty) 'password': password,
         },
       );
+      final body = response.data;
+      final data = body is Map ? body['data'] : null;
+      deletionDate = data is Map
+          ? DateTime.tryParse('${data['deletionScheduledAt'] ?? ''}')
+          : null;
     } on DioException catch (e) {
       final status = e.response?.statusCode;
       // 404 means the account is already gone as far as this device is
@@ -458,6 +497,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (mounted && operation == _authOperation) {
       state = const AuthState();
     }
+    return deletionDate;
   }
 
   Future<void> logout() async {

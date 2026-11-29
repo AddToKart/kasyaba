@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../app/theme/kasyaba_tokens.dart';
@@ -59,7 +60,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     final userId = ref.read(authProvider).userId;
 
     try {
-      await ref
+      final deletionDate = await ref
           .read(authProvider.notifier)
           .deleteAccount(
             password: hasPassword ? _passwordController.text : null,
@@ -74,7 +75,13 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       if (mounted) {
         KasyabaToast.showSuccess(
           context,
-          'Your account and data have been permanently deleted.',
+          deletionDate == null
+              ? 'Your account and data have been permanently deleted.'
+              : 'Your account will be deleted on ${DateFormat('MMMM d, yyyy').format(deletionDate.toLocal())}.',
+          subtitle: deletionDate == null
+              ? null
+              : 'Sign in before then if you want to keep it.',
+          duration: const Duration(seconds: 8),
         );
         context.go('/login');
       }
@@ -162,7 +169,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Delete everything?',
+                      'Delete your account?',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.bricolageGrotesque(
                         fontSize: 26,
@@ -192,7 +199,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'This permanently deletes:',
+                        'It is deleted 30 days after you ask. This is then permanently removed:',
                         style: GoogleFonts.dmSans(
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
@@ -212,7 +219,16 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'This cannot be undone. Back up first if you may want it later.',
+                        'Until then:\n• You are signed out, and entries not yet synced on this phone are discarded\n• Signing in again lets you keep your account\n• You cannot create a new account with this email',
+                        style: GoogleFonts.dmSans(
+                          fontSize: 14,
+                          color: context.kColors.textPrimary,
+                          height: 1.6,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'After 30 days this cannot be undone. Download your data first if you may want it later.',
                         style: GoogleFonts.dmSans(
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
@@ -228,7 +244,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
               FadeSlideEntrance.staggered(
                 index: 3,
                 child: PillButton(
-                  label: 'Back up first',
+                  label: 'Download my data first',
                   variant: PillButtonVariant.secondary,
                   onPressed: () => context.push('/settings/backup'),
                 ),

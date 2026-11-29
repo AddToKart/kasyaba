@@ -1,8 +1,24 @@
 import 'dart:math' as math;
 
-/// KasyaBa? verdict, decided by how much of the safe cash a purchase takes
-/// today: Kasya up to 50%, Medyo kasya up to 100%, Hindi kasya above that.
+/// KasyaBa? verdict. Until payday it is decided by how much of the safe cash a
+/// purchase takes: Kasya up to 50%, Medyo kasya up to 100%, Hindi kasya above
+/// that. A purchase that does not fit the months after is Hindi kasya too.
 enum KasyaVerdict { kasya, medyoKasya, hindiKasya }
+
+/// What is known about the 12 months with the purchase in them.
+enum LaterMonths { checking, fits, doNotFit, unknown }
+
+/// The answer to show, from the one until payday and the months after it. Null
+/// while those months are still being checked, so a "Kasya" is never shown and
+/// then taken back.
+KasyaVerdict? overallVerdict(KasyaVerdict untilPayday, LaterMonths later) {
+  if (untilPayday == KasyaVerdict.hindiKasya) return untilPayday;
+  return switch (later) {
+    LaterMonths.checking => null,
+    LaterMonths.doNotFit => KasyaVerdict.hindiKasya,
+    LaterMonths.fits || LaterMonths.unknown => untilPayday,
+  };
+}
 
 class KasyaCheck {
   /// What leaves the wallet today: the full price or the first installment.

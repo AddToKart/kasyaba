@@ -37,6 +37,37 @@ void main() {
     expect(check.safeCashLeft, 0);
   });
 
+  group('with the months after payday', () {
+    const kasya = KasyaVerdict.kasya;
+    const medyo = KasyaVerdict.medyoKasya;
+    const hindi = KasyaVerdict.hindiKasya;
+
+    test('a purchase that does not fit them is Hindi kasya', () {
+      expect(overallVerdict(kasya, LaterMonths.doNotFit), hindi);
+      expect(overallVerdict(medyo, LaterMonths.doNotFit), hindi);
+    });
+
+    test('one that fits them keeps the answer until payday', () {
+      expect(overallVerdict(kasya, LaterMonths.fits), kasya);
+      expect(overallVerdict(medyo, LaterMonths.fits), medyo);
+    });
+
+    test('no answer is given while they are being checked', () {
+      expect(overallVerdict(kasya, LaterMonths.checking), isNull);
+      expect(overallVerdict(medyo, LaterMonths.checking), isNull);
+    });
+
+    test('when they cannot be checked, the answer until payday stands', () {
+      expect(overallVerdict(kasya, LaterMonths.unknown), kasya);
+    });
+
+    test('Hindi kasya until payday stays Hindi kasya', () {
+      for (final later in LaterMonths.values) {
+        expect(overallVerdict(hindi, later), hindi, reason: later.name);
+      }
+    });
+  });
+
   test('warns only when an affordable purchase dips into the buffer', () {
     expect(_check(400, buffer: 700).dipsIntoBuffer, isTrue);
     expect(_check(200, buffer: 700).dipsIntoBuffer, isFalse);

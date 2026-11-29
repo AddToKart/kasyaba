@@ -5,11 +5,12 @@ import 'package:kasyaba/shared/widgets/app_state_widgets.dart';
 import 'package:kasyaba/shared/widgets/pill_button.dart';
 
 void main() {
-  testWidgets('splash screen shows the brand and a loader', (tester) async {
+  testWidgets('splash screen shows the logo and name, as in Figma', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: SplashScreen()));
 
-    expect(find.text('KASYABA'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.bySemanticsLabel('Kasyaba, loading'), findsOneWidget);
+    expect(find.byType(Image), findsNWidgets(2));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   testWidgets('empty state renders its copy and fires the action', (

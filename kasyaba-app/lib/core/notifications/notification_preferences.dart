@@ -16,6 +16,7 @@ class NotificationPreferences {
     this.budgetAlerts = true,
     this.paydayReminder = true,
     this.goalMilestones = true,
+    this.balanceAlerts = true,
     this.weeklySummary = false,
     this.dailySpendingReminder = true,
     this.savingsPrompt = true,
@@ -27,6 +28,9 @@ class NotificationPreferences {
   final bool budgetAlerts;
   final bool paydayReminder;
   final bool goalMilestones;
+
+  /// Warnings about a low balance, unusual spending and the month's outlook.
+  final bool balanceAlerts;
   final bool weeklySummary;
 
   /// "Ano ang ginastos mo today?", every evening.
@@ -42,6 +46,7 @@ class NotificationPreferences {
     bool? budgetAlerts,
     bool? paydayReminder,
     bool? goalMilestones,
+    bool? balanceAlerts,
     bool? weeklySummary,
     bool? dailySpendingReminder,
     bool? savingsPrompt,
@@ -53,6 +58,7 @@ class NotificationPreferences {
       budgetAlerts: budgetAlerts ?? this.budgetAlerts,
       paydayReminder: paydayReminder ?? this.paydayReminder,
       goalMilestones: goalMilestones ?? this.goalMilestones,
+      balanceAlerts: balanceAlerts ?? this.balanceAlerts,
       weeklySummary: weeklySummary ?? this.weeklySummary,
       dailySpendingReminder:
           dailySpendingReminder ?? this.dailySpendingReminder,
@@ -60,6 +66,15 @@ class NotificationPreferences {
       reminderTime: reminderTime ?? this.reminderTime,
     );
   }
+
+  /// Whether a server alert of [type] may show as a phone notification. Each
+  /// type follows its own switch.
+  bool allowsAlert(String type) => switch (type) {
+    'budget_overrun' => budgetAlerts,
+    'bill_due' => billReminders,
+    'savings_goal' => goalMilestones,
+    _ => balanceAlerts,
+  };
 }
 
 final notificationPreferencesProvider =
@@ -86,6 +101,7 @@ class NotificationPreferencesNotifier
   static const reminderTimeKey = 'notif_reminder_time';
   static const dailySpendingKey = 'notif_daily_spending';
   static const savingsPromptKey = 'notif_savings_prompt';
+  static const balanceAlertsKey = 'notif_balance_alerts';
 
   final SecureStorageService _storage;
   final Set<String> _locallyModified = <String>{};
@@ -102,10 +118,14 @@ class NotificationPreferencesNotifier
         _storage.readRaw(reminderTimeKey),
         _storage.readRaw(dailySpendingKey),
         _storage.readRaw(savingsPromptKey),
+        _storage.readRaw(balanceAlertsKey),
       ]);
 
       final current = state;
       state = current.copyWith(
+        balanceAlerts: _locallyModified.contains(balanceAlertsKey)
+            ? current.balanceAlerts
+            : _parseBool(values[9], current.balanceAlerts),
         dailySpendingReminder: _locallyModified.contains(dailySpendingKey)
             ? current.dailySpendingReminder
             : _parseBool(values[7], current.dailySpendingReminder),
@@ -168,6 +188,12 @@ class NotificationPreferencesNotifier
     _locallyModified.add(goalMilestonesKey);
     state = state.copyWith(goalMilestones: value);
     _persist(goalMilestonesKey, value ? 'true' : 'false');
+  }
+
+  void setBalanceAlerts(bool value) {
+    _locallyModified.add(balanceAlertsKey);
+    state = state.copyWith(balanceAlerts: value);
+    _persist(balanceAlertsKey, value ? 'true' : 'false');
   }
 
   void setWeeklySummary(bool value) {

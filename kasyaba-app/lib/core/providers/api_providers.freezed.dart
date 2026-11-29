@@ -1973,6 +1973,7 @@ mixin _$BillItem {
   String? get categoryId => throw _privateConstructorUsedError;
   String? get recurrence => throw _privateConstructorUsedError;
   int get reminderLeadDays => throw _privateConstructorUsedError;
+  DateTime? get endsOn => throw _privateConstructorUsedError;
 
   /// Create a copy of BillItem
   /// with the given fields replaced by the non-null parameter values.
@@ -1995,6 +1996,7 @@ abstract class $BillItemCopyWith<$Res> {
     String? categoryId,
     String? recurrence,
     int reminderLeadDays,
+    DateTime? endsOn,
   });
 }
 
@@ -2021,6 +2023,7 @@ class _$BillItemCopyWithImpl<$Res, $Val extends BillItem>
     Object? categoryId = freezed,
     Object? recurrence = freezed,
     Object? reminderLeadDays = null,
+    Object? endsOn = freezed,
   }) {
     return _then(
       _value.copyWith(
@@ -2056,6 +2059,10 @@ class _$BillItemCopyWithImpl<$Res, $Val extends BillItem>
                 ? _value.reminderLeadDays
                 : reminderLeadDays // ignore: cast_nullable_to_non_nullable
                       as int,
+            endsOn: freezed == endsOn
+                ? _value.endsOn
+                : endsOn // ignore: cast_nullable_to_non_nullable
+                      as DateTime?,
           )
           as $Val,
     );
@@ -2080,6 +2087,7 @@ abstract class _$$BillItemImplCopyWith<$Res>
     String? categoryId,
     String? recurrence,
     int reminderLeadDays,
+    DateTime? endsOn,
   });
 }
 
@@ -2105,6 +2113,7 @@ class __$$BillItemImplCopyWithImpl<$Res>
     Object? categoryId = freezed,
     Object? recurrence = freezed,
     Object? reminderLeadDays = null,
+    Object? endsOn = freezed,
   }) {
     return _then(
       _$BillItemImpl(
@@ -2140,6 +2149,10 @@ class __$$BillItemImplCopyWithImpl<$Res>
             ? _value.reminderLeadDays
             : reminderLeadDays // ignore: cast_nullable_to_non_nullable
                   as int,
+        endsOn: freezed == endsOn
+            ? _value.endsOn
+            : endsOn // ignore: cast_nullable_to_non_nullable
+                  as DateTime?,
       ),
     );
   }
@@ -2157,6 +2170,7 @@ class _$BillItemImpl implements _BillItem {
     this.categoryId,
     this.recurrence,
     this.reminderLeadDays = 1,
+    this.endsOn,
   });
 
   @override
@@ -2177,10 +2191,12 @@ class _$BillItemImpl implements _BillItem {
   @override
   @JsonKey()
   final int reminderLeadDays;
+  @override
+  final DateTime? endsOn;
 
   @override
   String toString() {
-    return 'BillItem(id: $id, name: $name, amount: $amount, dueDate: $dueDate, status: $status, categoryId: $categoryId, recurrence: $recurrence, reminderLeadDays: $reminderLeadDays)';
+    return 'BillItem(id: $id, name: $name, amount: $amount, dueDate: $dueDate, status: $status, categoryId: $categoryId, recurrence: $recurrence, reminderLeadDays: $reminderLeadDays, endsOn: $endsOn)';
   }
 
   @override
@@ -2198,7 +2214,8 @@ class _$BillItemImpl implements _BillItem {
             (identical(other.recurrence, recurrence) ||
                 other.recurrence == recurrence) &&
             (identical(other.reminderLeadDays, reminderLeadDays) ||
-                other.reminderLeadDays == reminderLeadDays));
+                other.reminderLeadDays == reminderLeadDays) &&
+            (identical(other.endsOn, endsOn) || other.endsOn == endsOn));
   }
 
   @override
@@ -2212,6 +2229,7 @@ class _$BillItemImpl implements _BillItem {
     categoryId,
     recurrence,
     reminderLeadDays,
+    endsOn,
   );
 
   /// Create a copy of BillItem
@@ -2233,6 +2251,7 @@ abstract class _BillItem implements BillItem {
     final String? categoryId,
     final String? recurrence,
     final int reminderLeadDays,
+    final DateTime? endsOn,
   }) = _$BillItemImpl;
 
   @override
@@ -2251,6 +2270,8 @@ abstract class _BillItem implements BillItem {
   String? get recurrence;
   @override
   int get reminderLeadDays;
+  @override
+  DateTime? get endsOn;
 
   /// Create a copy of BillItem
   /// with the given fields replaced by the non-null parameter values.

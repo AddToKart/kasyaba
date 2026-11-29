@@ -37,6 +37,26 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     validators: [Validators.mustMatch('password', 'confirmPassword')],
   );
 
+  // The box to agree unlocks once both documents have been read.
+  bool _termsRead = false;
+  bool _privacyRead = false;
+
+  Future<void> _readTerms() async {
+    final read = await AboutScreen.showTermsSheet(
+      context,
+      confirmReading: true,
+    );
+    if (read && mounted) setState(() => _termsRead = true);
+  }
+
+  Future<void> _readPrivacyPolicy() async {
+    final read = await PrivacyPolicyScreen.showPrivacyPolicySheet(
+      context,
+      confirmReading: true,
+    );
+    if (read && mounted) setState(() => _privacyRead = true);
+  }
+
   late final AnimationController _bgController;
   late final AnimationController _entryController;
   late final Animation<double> _fadeIn;
@@ -294,14 +314,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                   // Terms & Conditions Checkbox (Figma Luxury Squircle)
                                   AuthTermsCheckbox(
                                     formControlName: 'agreeToTerms',
-                                    onTapTerms: () =>
-                                        AboutScreen.showTermsSheet(
-                                          context,
-                                        ),
-                                    onTapPrivacy: () =>
-                                        PrivacyPolicyScreen.showPrivacyPolicySheet(
-                                          context,
-                                        ),
+                                    termsRead: _termsRead,
+                                    privacyRead: _privacyRead,
+                                    onTapTerms: _readTerms,
+                                    onTapPrivacy: _readPrivacyPolicy,
                                   ),
                                   const SizedBox(height: 18),
 

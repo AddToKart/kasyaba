@@ -290,8 +290,11 @@ export function registerRoutes(router: Router) {
     validate(deleteAccountSchema),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        await authService.deleteAccount(req.userId!, req.body.password);
-        sendNoContent(res);
+        const scheduled = await authService.deleteAccount(
+          req.userId!,
+          req.body.password,
+        );
+        sendSuccess(res, scheduled);
       } catch (err) {
         next(err);
       }

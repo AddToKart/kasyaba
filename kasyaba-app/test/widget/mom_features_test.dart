@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/notifications/notification_preferences.dart';
 import 'package:kasyaba/core/notifications/notification_service.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
+import 'package:kasyaba/core/providers/projection_provider.dart';
 import 'package:kasyaba/core/utils/deterministic_math.dart';
 import 'package:kasyaba/features/planning/widgets/forecast_insights_section.dart';
 import 'package:kasyaba/features/settings/screens/notification_settings_screen.dart';
@@ -133,7 +134,10 @@ void main() {
       const Scaffold(
         body: SingleChildScrollView(child: ForecastInsightsSection()),
       ),
-      overrides: qaDefaultDataOverrides(),
+      // A server without the 12-month outlook: its own estimate is shown.
+      overrides: qaDefaultDataOverrides(
+        projection: (_) async => throw const ProjectionUnavailable(),
+      ),
       viewport: const Size(360, 1400),
     );
 
@@ -155,7 +159,9 @@ void main() {
       const Scaffold(
         body: SingleChildScrollView(child: ForecastInsightsSection()),
       ),
-      overrides: qaDefaultDataOverrides(),
+      overrides: qaDefaultDataOverrides(
+        projection: (_) async => throw const ProjectionUnavailable(),
+      ),
     );
 
     expect(find.text('₱11,000.00'), findsOneWidget);

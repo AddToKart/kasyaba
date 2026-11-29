@@ -262,26 +262,31 @@ describe('Auth Endpoints E2E Integration Tests', () => {
   describe('Google Play Mandated Account Deletion & Export', () => {
     it('successfully deletes account on DELETE /api/v1/auth/me', async () => {
       const validToken = await signAccessToken({ sub: 'user-123', email: 'test@kasyaba.app' });
-      vi.mocked(authService.deleteAccount).mockResolvedValueOnce();
+      vi.mocked(authService.deleteAccount).mockResolvedValueOnce({
+        deletionScheduledAt: '2026-12-29T00:00:00.000Z',
+      });
 
       const res = await request(app)
         .delete('/api/v1/auth/me')
         .set('Authorization', `Bearer ${validToken}`);
 
-      expect(res.status).toBe(204);
+      expect(res.status).toBe(200);
+      expect(res.body.data.deletionScheduledAt).toBe('2026-12-29T00:00:00.000Z');
       expect(authService.deleteAccount).toHaveBeenCalledWith('user-123', undefined);
     });
 
     it('forwards the confirmation password to the deletion service', async () => {
       const validToken = await signAccessToken({ sub: 'user-123', email: 'test@kasyaba.app' });
-      vi.mocked(authService.deleteAccount).mockResolvedValueOnce();
+      vi.mocked(authService.deleteAccount).mockResolvedValueOnce({
+        deletionScheduledAt: '2026-12-29T00:00:00.000Z',
+      });
 
       const res = await request(app)
         .delete('/api/v1/auth/me')
         .set('Authorization', `Bearer ${validToken}`)
         .send({ password: 'Password123!' });
 
-      expect(res.status).toBe(204);
+      expect(res.status).toBe(200);
       expect(authService.deleteAccount).toHaveBeenCalledWith('user-123', 'Password123!');
     });
 
