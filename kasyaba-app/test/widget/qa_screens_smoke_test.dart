@@ -120,8 +120,13 @@ void main() {
     overrides: () => const <Override>[],
   );
   registerSmokeTest(
-    'PrivacyAndAboutScreen',
-    () => const PrivacyAndAboutScreen(),
+    'PrivacyPolicyScreen',
+    () => const PrivacyPolicyScreen(),
+    overrides: () => const <Override>[],
+  );
+  registerSmokeTest(
+    'AboutScreen',
+    () => const AboutScreen(),
     overrides: () => const <Override>[],
   );
   registerSmokeTest(

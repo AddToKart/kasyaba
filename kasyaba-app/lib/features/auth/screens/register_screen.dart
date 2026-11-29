@@ -136,10 +136,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                             const SizedBox(height: 12),
 
                             // ── Top Navigation (Node 11:741-746) ──
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                              AuthBackButton(
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: AuthBackButton(
                                 onPressed: () {
                                   if (context.canPop()) {
                                     context.pop();
@@ -157,16 +156,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                     : colors.cardBorder,
                                 hasBlur: true,
                               ),
-                              Text(
-                                'STEP 1 OF 2',
-                                style: GoogleFonts.dmSans(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                              ],
                             ),
                             const SizedBox(height: 28),
 
@@ -306,11 +295,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                   AuthTermsCheckbox(
                                     formControlName: 'agreeToTerms',
                                     onTapTerms: () =>
-                                        PrivacyAndAboutScreen.showTermsSheet(
+                                        AboutScreen.showTermsSheet(
                                           context,
                                         ),
                                     onTapPrivacy: () =>
-                                        PrivacyAndAboutScreen.showPrivacyPolicySheet(
+                                        PrivacyPolicyScreen.showPrivacyPolicySheet(
                                           context,
                                         ),
                                   ),

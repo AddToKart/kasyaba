@@ -12,12 +12,10 @@ import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/validated_input.dart';
-import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
-import '../../../shared/widgets/motion_components.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
-import '../../dashboard/widgets/dashboard_tokens.dart';
+import '../../../shared/widgets/popup_form.dart';
 import '../../transactions/widgets/category_picker_sheet.dart';
 
 /// ─────────────────────────────────────────────────────────────
@@ -289,447 +287,174 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
     }
   }
 
+  void _close() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/goals');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final topPadding = MediaQuery.paddingOf(context).top;
+    final colors = context.kColors;
     final isEditing = widget.existingGoal != null;
     final isOnline = ref.watch(isOnlineProvider);
 
     final dateText = _targetDate != null
         ? DateFormat('MMM d, yyyy').format(_targetDate!)
         : 'Pick date';
+    final valueStyle = GoogleFonts.dmSans(
+      color: colors.textPrimary,
+      fontSize: 16,
+      fontWeight: FontWeight.bold,
+    );
 
-    // Dark keeps the legacy poloBlue30 hint exactly; light needs a readable
-    // muted hint on the porcelain surfaces.
-    final hintColor = Theme.of(context).brightness == Brightness.dark
-        ? context.kColors.cardBorderStrong
-        : context.kColors.textMuted;
-
-    return Theme(
-      data: Theme.of(context).copyWith(
-        inputDecorationTheme: const InputDecorationTheme(
-          filled: false,
-          fillColor: Colors.transparent,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          contentPadding: EdgeInsets.zero,
+    return KasyabaPopupForm(
+      title: isEditing ? 'Edit goal' : 'New goal',
+      onClose: _close,
+      children: [
+        // The target amount, with the goal's name beneath it.
+        PopupAmountCard(
+          fieldKey: const ValueKey('goal-amount'),
+          controller: _amountController,
+          inputFormatters: [currencyAmountInputFormatter],
+          onChanged: (_) => setState(() {}),
+          below: Column(
+            children: [
+              Text(
+                'Target amount',
+                style: GoogleFonts.dmSans(
+                  color: colors.textSecondary,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 8),
+              PopupNameField(
+                fieldKey: const ValueKey('goal-name'),
+                controller: _nameController,
+                hint: 'Goal name, e.g. New phone',
+                maxLength: kMaxNameLength,
+              ),
+            ],
+          ),
         ),
-      ),
-      child: Scaffold(
-        backgroundColor: context.kColors.canvas,
-        body: KasyabaBackground(
-          child: SizedBox.expand(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                topPadding + 14,
-                20,
-                DashboardTokens.dockClearance,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // ── Top Header (Node 11:1825) ──────────────────────────
-                  FadeSlideEntrance.staggered(
-                    index: 0,
-                    child: Row(
-                      children: [
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            AppHaptics.selectionClick();
-                            if (context.canPop()) {
-                              context.pop();
-                            } else {
-                              context.go('/goals');
-                            }
-                          },
-                          child: Container(
-                            width: 50,
-                            height: 50,
-                            decoration: BoxDecoration(
-                              color: context.kColors.card,
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: context.kColors.cardBorder,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.arrow_back_rounded,
-                              color: context.kColors.textPrimary,
-                              size: 22,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Text(
-                          isEditing ? 'Edit goal' : 'Add a new goal',
-                          style: GoogleFonts.bricolageGrotesque(
-                            color: context.kColors.textPrimary,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
+        const SizedBox(height: 14),
 
-                  // ── Goal Form Fields ──────────────────────────────────
-                  FadeSlideEntrance.staggered(
-                    index: 1,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // ── Goal Name Field (Node 11:1831) ──────────────────────
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 21,
-                            vertical: 18.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: context.kColors.card,
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(
-                              color: context.kColors.cardBorder,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 96,
-                                child: Text(
-                                  'Name',
-                                  style: GoogleFonts.dmSans(
-                                    color: context.kColors.textSecondary,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: TextField(
-                                  controller: _nameController,
-                                  maxLength: kMaxNameLength,
-                                  buildCounter:
-                                      (
-                                        context, {
-                                        required currentLength,
-                                        required isFocused,
-                                        maxLength,
-                                      }) => null,
-                                  style: GoogleFonts.dmSans(
-                                    color: context.kColors.textPrimary,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    hintText: 'e.g. New phone',
-                                    hintStyle: TextStyle(color: hintColor),
-                                    filled: false,
-                                    fillColor: Colors.transparent,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    errorBorder: InputBorder.none,
-                                    disabledBorder: InputBorder.none,
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
+        _buildCategoryPicker(),
 
-                        _buildCategoryPicker(),
-
-                        // ── Target Amount Hero Box (Node 11:1836) ────────────────
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 21,
-                            vertical: 18,
-                          ),
-                          decoration: BoxDecoration(
-                            color: context.kColors.cardHero,
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(
-                              color: context.kColors.cardBorderStrong,
-                            ),
-                          ),
-                          child: Column(
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.baseline,
-                                textBaseline: TextBaseline.alphabetic,
-                                children: [
-                                  Text(
-                                    '₱',
-                                    style: GoogleFonts.bricolageGrotesque(
-                                      color: context.kColors.textSecondary,
-                                      fontSize: 26,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  IntrinsicWidth(
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        minWidth: 96,
-                                      ),
-                                      child: TextField(
-                                        controller: _amountController,
-                                        inputFormatters: [
-                                          currencyAmountInputFormatter,
-                                        ],
-                                        keyboardType:
-                                            const TextInputType.numberWithOptions(
-                                              decimal: true,
-                                            ),
-                                        textAlign: TextAlign.center,
-                                        onChanged: (_) => setState(() {}),
-                                        style: GoogleFonts.bricolageGrotesque(
-                                          color: context.kColors.textPrimary,
-                                          fontSize: 40,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                        decoration: const InputDecoration(
-                                          isDense: true,
-                                          filled: false,
-                                          fillColor: Colors.transparent,
-                                          border: InputBorder.none,
-                                          enabledBorder: InputBorder.none,
-                                          focusedBorder: InputBorder.none,
-                                          errorBorder: InputBorder.none,
-                                          disabledBorder: InputBorder.none,
-                                          contentPadding: EdgeInsets.zero,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Target amount',
-                                style: GoogleFonts.dmSans(
-                                  color: context.kColors.textSecondary,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        // ── Target Date Field (Node 11:1842) ────────────────────
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: _pickDate,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 21,
-                              vertical: 18.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: context.kColors.card,
-                              borderRadius: BorderRadius.circular(28),
-                              border: Border.all(
-                                color: context.kColors.cardBorder,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 96,
-                                  child: Text(
-                                    'Target date',
-                                    style: GoogleFonts.dmSans(
-                                      color: context.kColors.textSecondary,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    dateText,
-                                    style: GoogleFonts.dmSans(
-                                      color: context.kColors.textPrimary,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.calendar_today_rounded,
-                                  size: 18,
-                                  color: context.kColors.textSecondary,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        // ── Already Saved Field (Node 11:1847) ───────────────────
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 21,
-                            vertical: 18.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: context.kColors.card,
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(
-                              color: context.kColors.cardBorder,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 96,
-                                child: Text(
-                                  'Already saved',
-                                  style: GoogleFonts.dmSans(
-                                    color: context.kColors.textSecondary,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                '₱',
-                                style: GoogleFonts.dmSans(
-                                  color: context.kColors.textPrimary,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: TextField(
-                                  controller: _alreadySavedController,
-                                  inputFormatters: [
-                                    currencyAmountInputFormatter,
-                                  ],
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                        decimal: true,
-                                      ),
-                                  onChanged: (_) => setState(() {}),
-                                  style: GoogleFonts.dmSans(
-                                    color: context.kColors.textPrimary,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    hintText: '0',
-                                    hintStyle: TextStyle(color: hintColor),
-                                    filled: false,
-                                    fillColor: Colors.transparent,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    errorBorder: InputBorder.none,
-                                    disabledBorder: InputBorder.none,
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // ── Calculation Preview Box (Node 11:1852) ───────────────
-                  FadeSlideEntrance.staggered(
-                    index: 2,
-                    child: Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: context.kColors.card,
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: context.kColors.cardBorder),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'You would need about',
-                            style: GoogleFonts.dmSans(
-                              color: context.kColors.textSecondary,
-                              fontSize: 14,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _previewPaceLabel,
-                            style: GoogleFonts.bricolageGrotesque(
-                              color: context.kColors.success,
-                              fontSize: _previewShortHorizon ? 22 : 26,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'This comes out of your safe-to-spend each day,\nso you will see it in your daily number.',
-                            style: GoogleFonts.dmSans(
-                              color: context.kColors.textSecondary,
-                              fontSize: 13,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      _errorMessage!,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.dmSans(
-                        color: context.kColors.danger,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-
-                  if (!isOnline) ...[
-                    NeedsInternetNotice(
-                      message: isEditing
-                          ? 'Editing a goal needs an internet connection.'
-                          : 'Creating a goal needs an internet connection.',
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-
-                  // ── CTA Button (Node 11:1860) ───────────────────────────
-                  FadeSlideEntrance.staggered(
-                    index: 3,
-                    child: PillButton(
-                      label: isEditing ? 'Save changes' : 'Create Goal',
-                      onPressed: _isSubmitting || !isOnline
-                          ? null
-                          : _handleSubmit,
-                      isLoading: _isSubmitting,
-                    ),
-                  ),
-                ],
-              ),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _pickDate,
+          child: PopupRowCard(
+            label: 'Target date',
+            child: Row(
+              children: [
+                Expanded(child: Text(dateText, style: valueStyle)),
+                Icon(
+                  Icons.calendar_today_rounded,
+                  size: 18,
+                  color: colors.textSecondary,
+                ),
+              ],
             ),
           ),
         ),
-      ),
+        const SizedBox(height: 14),
+
+        PopupRowCard(
+          label: 'Already saved',
+          child: Row(
+            children: [
+              Text('₱', style: valueStyle),
+              const SizedBox(width: 4),
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('goal-saved'),
+                  controller: _alreadySavedController,
+                  inputFormatters: [currencyAmountInputFormatter],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                  style: valueStyle,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: '0',
+                    hintStyle: valueStyle.copyWith(color: colors.textSecondary),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // What reaching this goal would take.
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: colors.inputFill,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: colors.cardBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'You would need about',
+                style: GoogleFonts.dmSans(
+                  color: colors.textSecondary,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _previewPaceLabel,
+                style: GoogleFonts.bricolageGrotesque(
+                  color: colors.success,
+                  fontSize: _previewShortHorizon ? 22 : 26,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'This comes out of your safe-to-spend each day, so you will see it in your daily number.',
+                style: GoogleFonts.dmSans(
+                  color: colors.textSecondary,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        if (_errorMessage != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            _errorMessage!,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.dmSans(color: colors.danger, fontSize: 13),
+          ),
+        ],
+        const SizedBox(height: 24),
+
+        if (!isOnline) ...[
+          NeedsInternetNotice(
+            message: isEditing
+                ? 'Editing a goal needs an internet connection.'
+                : 'Creating a goal needs an internet connection.',
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        PillButton(
+          label: isEditing ? 'Save changes' : 'Create Goal',
+          onPressed: _isSubmitting || !isOnline ? null : _handleSubmit,
+          isLoading: _isSubmitting,
+        ),
+      ],
     );
   }
 }

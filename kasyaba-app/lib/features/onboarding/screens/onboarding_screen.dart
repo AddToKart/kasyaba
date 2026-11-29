@@ -33,6 +33,10 @@ const List<String> _salaryBills = [
   'Something else',
 ];
 
+/// Answers question 4 for people without bills. It cannot be combined with
+/// a real bill.
+const String _noBills = 'No regular bills';
+
 const List<String> _studentBills = [
   'Tuition',
   'Dorm or boarding',
@@ -58,7 +62,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   int _step = 0;
   IncomeType? _incomeType;
-  PayFrequency _frequency = PayFrequency.twiceAMonth;
+  /// Null until the user picks one on question 2.
+  PayFrequency? _chosenFrequency;
+  PayFrequency get _frequency => _chosenFrequency ?? PayFrequency.twiceAMonth;
   int _firstDay = 15;
   int _secondDay = 30;
   DateTime? _nextDate;
@@ -106,11 +112,29 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   bool get _canContinue => switch (_step) {
     0 => _incomeType != null,
     1 =>
-      _parse(_amount) > 0 &&
+      _chosenFrequency != null &&
+          _parse(_amount) > 0 &&
           (!_needsDate || _nextDate != null) &&
           (_frequency != PayFrequency.twiceAMonth || _firstDay != _secondDay),
+    3 => _bills.isNotEmpty,
     _ => true,
   };
+
+  /// The picked bills, without the choices that do not name a bill.
+  List<String> get _namedBills =>
+      _bills.where((b) => b != 'Something else' && b != _noBills).toList();
+
+  void _toggleBill(String bill) {
+    setState(() {
+      if (_bills.remove(bill)) return;
+      if (bill == _noBills) {
+        _bills.clear();
+      } else {
+        _bills.remove(_noBills);
+      }
+      _bills.add(bill);
+    });
+  }
 
   void _next() {
     FocusScope.of(context).unfocus();
@@ -147,9 +171,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ('Bank', 'bank', _parse(_bank)),
         ('E-wallet', 'ewallet', _parse(_ewallet)),
       ];
+      // All three are created, even at zero, so Cash, Bank and E-wallet can
+      // always be picked when adding activity.
       for (final (name, type, balance) in wallets) {
-        // Every user gets a cash wallet; others only when they hold money.
-        if (type != 'cash' && balance <= 0) continue;
         if (existing.contains(name.toLowerCase())) continue;
         await mutator.createAccount(
           name: name,
@@ -164,7 +188,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         await onboarding.saveAnswers(
           userId: userId,
           incomeType: _incomeType!.name,
-          bills: _bills.where((b) => b != 'Something else').toList(),
+          bills: _namedBills,
         );
       }
       ref.invalidate(onboardingBillsProvider);
@@ -184,16 +208,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ),
       );
     }
-  }
-
-  Future<void> _skip() async {
-    // Read first: completing onboarding removes this screen.
-    final ensureWallet = ref.read(defaultAccountProvider);
-    // The setup questions can wait, but the tutorial is still shown.
-    ref.read(tourStepProvider.notifier).state = 0;
-    await ref.read(onboardingProvider.notifier).complete();
-    // Give a skipped setup the same empty wallet other new accounts get.
-    await ensureWallet();
   }
 
   @override
@@ -265,35 +279,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final colors = context.kColors;
     return Column(
       children: [
+        // Kept at one height so the progress bar does not move between steps.
         SizedBox(
           height: 48,
-          child: Row(
-            children: [
-              if (_step > 0)
-                IconButton.outlined(
-                  tooltip: 'Back',
-                  onPressed: _isSaving ? null : _back,
-                  icon: Icon(
-                    Icons.arrow_back_rounded,
-                    color: colors.textPrimary,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: _step == 0
+                ? null
+                : IconButton.outlined(
+                    tooltip: 'Back',
+                    onPressed: _isSaving ? null : _back,
+                    icon: Icon(
+                      Icons.arrow_back_rounded,
+                      color: colors.textPrimary,
+                    ),
                   ),
-                ),
-              Expanded(
-                child: Text(
-                  'STEP 2 OF 2',
-                  textAlign: TextAlign.center,
-                  style: _muted(12).copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1,
-                  ),
-                ),
-              ),
-              // Never trap a user who cannot or does not want to finish.
-              TextButton(
-                onPressed: _isSaving ? null : _skip,
-                child: Text('Skip for now', style: _muted(13)),
-              ),
-            ],
           ),
         ),
         const SizedBox(height: 10),
@@ -382,9 +382,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             setState(() {
               if (_incomeType == type) return;
               _incomeType = type;
-              _frequency = type == IncomeType.allowance
-                  ? PayFrequency.weekly
-                  : PayFrequency.twiceAMonth;
+              _chosenFrequency = null;
               _nextDate = null;
               _bills.clear();
             });
@@ -436,7 +434,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ]
         : PayFrequency.values;
     // Say exactly which amount to type, since it changes the math.
-    final amountLabel = _frequency.usesDate
+    final amountLabel = _chosenFrequency == null
+        ? 'Amount'
+        : _frequency.usesDate
         ? 'Amount each time'
         : 'Amount per month';
 
@@ -459,15 +459,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             for (final frequency in frequencies)
               _chip(
                 frequency.label,
-                _frequency == frequency,
-                () => setState(() => _frequency = frequency),
+                _chosenFrequency == frequency,
+                () => setState(() => _chosenFrequency = frequency),
               ),
           ],
         ),
         const SizedBox(height: 16),
         _moneyField('onboarding-amount', amountLabel, _amount),
         const SizedBox(height: 16),
-        if (_needsDate) ...[
+        if (_chosenFrequency == null)
+          Text('Choose how often to set your pay days.', style: _muted(13))
+        else if (_needsDate) ...[
           _label(_isAllowance ? 'NEXT ALLOWANCE' : 'NEXT PAYDAY'),
           OutlinedButton.icon(
             onPressed: _pickDate,
@@ -582,20 +584,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           spacing: 8,
           runSpacing: 10,
           children: [
-            for (final bill in options)
-              _chip(
-                bill,
-                _bills.contains(bill),
-                () => setState(() {
-                  if (!_bills.remove(bill)) _bills.add(bill);
-                }),
-              ),
+            for (final bill in [...options, _noBills])
+              _chip(bill, _bills.contains(bill), () => _toggleBill(bill)),
           ],
         ),
       ]),
       const SizedBox(height: 12),
       Text(
-        '${_bills.length} selected. You add amounts and due dates in Plan, under Bills.',
+        switch (_bills) {
+          _ when _bills.isEmpty => 'Choose at least one to continue.',
+          _ when _bills.contains(_noBills) =>
+            'No problem. You can add a bill any time in Plan, under Bills.',
+          _ =>
+            '${_bills.length} selected. You add amounts and due dates in Plan, under Bills.',
+        },
         style: _muted(13),
       ),
     ];
@@ -650,7 +652,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 '${CurrencyFormatter.format(amountPerPayday(_parse(_amount), _frequency))}',
           ),
       ]),
-      if (_bills.isNotEmpty) ...[
+      if (_bills.isNotEmpty && !_bills.contains(_noBills)) ...[
         const SizedBox(height: 10),
         Text(
           'Bills are not counted yet. Add their amounts and due dates in Plan, under Bills.',

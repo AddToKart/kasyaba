@@ -74,8 +74,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1000));
 
-    // Onboarding is step two.
-    expect(find.text('STEP 1 OF 2'), findsOneWidget);
+    // No step counter above the form.
+    expect(find.textContaining('STEP '), findsNothing);
 
     // Screen Title and Subtitle
     expect(find.text('Create your account.'), findsOneWidget);

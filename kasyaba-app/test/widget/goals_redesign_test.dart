@@ -95,8 +95,9 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Add a new goal'), findsOneWidget);
-    expect(find.text('Name'), findsOneWidget);
+    expect(find.text('New goal'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
+    expect(find.text('Goal name, e.g. New phone'), findsOneWidget);
     expect(find.text('Target amount'), findsOneWidget);
     expect(find.text('Target date'), findsOneWidget);
     expect(find.text('Create Goal'), findsOneWidget);

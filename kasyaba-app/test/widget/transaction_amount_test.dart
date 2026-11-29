@@ -7,18 +7,20 @@ import 'package:kasyaba/core/database/cache_service.dart';
 import 'package:kasyaba/core/database/database.dart';
 import 'package:kasyaba/core/database/database_provider.dart';
 import 'package:kasyaba/features/transactions/screens/add_transaction_screen.dart';
+import 'package:kasyaba/shared/widgets/amount_keypad.dart';
 
 import 'support/qa_harness.dart';
 
-Future<void> _type(WidgetTester tester, String keys) async {
-  for (final key in keys.split('')) {
-    await tester.tap(find.byKey(ValueKey('keypad-$key')));
-    await tester.pump();
-  }
+Future<void> _typeAmount(WidgetTester tester, String amount) async {
+  await tester.enterText(
+    find.byKey(const ValueKey('transaction-amount')),
+    amount,
+  );
+  await tester.pump();
 }
 
 void main() {
-  testWidgets('keypad amount and picked category are what gets saved', (
+  testWidgets('typed amount and picked category are what gets saved', (
     tester,
   ) async {
     const groceriesId = '44444444-4444-4444-8444-444444444444';
@@ -58,8 +60,8 @@ void main() {
     ).read(authProvider);
     await qaSettle(tester);
 
-    await _type(tester, '1250.5');
-    expect(find.text('₱ 1,250.5'), findsOneWidget);
+    expect(find.byType(AmountKeypad), findsNothing);
+    await _typeAmount(tester, '1250.5');
     expect(find.textContaining('₱11,095.17'), findsOneWidget);
 
     await tester.tap(find.text('More'));

@@ -676,15 +676,18 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final today = DateUtils.dateOnly(DateTime.now());
     var income = 0.0;
     var spent = 0.0;
+    var moved = 0.0;
     for (final t in transactions) {
       if (!DateUtils.isSameMonth(t.date, _currentMonth)) continue;
       if (t.status == 'planned' ||
           DateUtils.dateOnly(t.date).isAfter(today)) {
         continue;
       }
-      if (t.isExpense) {
+      if (t.isTransfer) {
+        moved += t.amount;
+      } else if (t.isExpense) {
         spent += t.amount;
-      } else if (!t.isTransfer) {
+      } else {
         income += t.amount;
       }
     }
@@ -781,6 +784,31 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           Expanded(child: _totalCard('Spent', spent, colors.danger)),
         ],
       ),
+      // Says where transfers went, since they are in neither total.
+      if (moved > 0) ...[
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.swap_horiz_rounded,
+                size: 16,
+                color: colors.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${CurrencyFormatter.format(moved)} moved between your wallets. '
+                  'Transfers are not income or spending; only their fees count as spent.',
+                  style: _muted(12.5),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
       const SizedBox(height: 14),
       SlidingSegmentedPill(
         height: 48,

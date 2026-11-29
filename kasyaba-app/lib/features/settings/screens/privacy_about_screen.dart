@@ -55,11 +55,190 @@ Future<void> _openHostedUrl(BuildContext context, String url) async {
   }
 }
 
+const String _policySummary =
+    '• Zero AI & No Trackers: Kasyaba never shares or submits your numbers, salary, or account transactions to third-party AI models (OpenAI, Gemini, etc.) or ad networks.\n\n'
+    '• Online-first + on-device math: Your ledger lives on our server. Daily safe-to-spend math, payday countdowns, statutory deductions, KasyaBa? verdicts, and simulator math run deterministically on your device for instant feedback. KasyaBa? sends the item name and price to our server to estimate goal delays and a safer date. Planning, health scores, snapshots, and forecasts are computed on our server.\n\n'
+    '• Secure Sync & Backup: Your records are encrypted in transit (HTTPS/TLS) and sync to your private Kasyaba account so you can access your wallets across devices.\n\n'
+    '• Data Privacy Act (RA 10173): We respect your privacy rights. We use no advertising or analytics trackers and never sell your personal information. Spending patterns and forecasts are worked out from your own records, to show them to you.';
+
 /// ─────────────────────────────────────────────────────────────
-///  Privacy and About Screen (1:1 Figma Node 42:6959)
+///  Privacy policy (Figma Node 42:6959)
 /// ─────────────────────────────────────────────────────────────
-class PrivacyAndAboutScreen extends StatelessWidget {
-  const PrivacyAndAboutScreen({super.key});
+class PrivacyPolicyScreen extends StatelessWidget {
+  const PrivacyPolicyScreen({super.key});
+
+  static void showPrivacyPolicySheet(BuildContext context) {
+    AppHaptics.selectionClick();
+    showKasyabaSheet<void>(
+      context: context,
+      builder: (ctx) => AppSheet(
+        color: context.kColors.canvas,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 36),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Privacy Policy',
+              style: GoogleFonts.bricolageGrotesque(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                color: context.kColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _policySummary,
+              style: GoogleFonts.dmSans(
+                fontSize: 14,
+                color: context.kColors.textSecondary,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'This summary is available offline. The full hosted policy has the complete details.',
+              style: GoogleFonts.dmSans(
+                fontSize: 12,
+                color: context.kColors.textSecondary,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 20),
+            PillButton(
+              label: 'Read full policy',
+              icon: Icons.open_in_new_rounded,
+              onPressed: () => _openHostedUrl(ctx, kPrivacyPolicyUrl),
+            ),
+            const SizedBox(height: 10),
+            PillButton(
+              label: 'Terms',
+              variant: PillButtonVariant.secondary,
+              onPressed: () => _openHostedUrl(ctx, kTermsUrl),
+            ),
+            const SizedBox(height: 10),
+            PillButton(
+              label: 'Close',
+              variant: PillButtonVariant.secondary,
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+
+    return _InfoPage(
+      title: 'Privacy policy',
+      children: [
+        FadeSlideEntrance.staggered(
+          index: 1,
+          child: Container(
+            padding: const EdgeInsets.all(19),
+            decoration: BoxDecoration(
+              color: colors.cardHero,
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: colors.cardBorderStrong, width: 1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your numbers stay yours',
+                  style: GoogleFonts.bricolageGrotesque(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Your ledger lives on our server. Day-to-day money math runs instantly on your device. Your data is never shared with third-party advertisers, trackers, or commercial AI models.',
+                  style: GoogleFonts.dmSans(
+                    fontSize: 14,
+                    color: colors.textPrimary,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        FadeSlideEntrance.staggered(
+          index: 2,
+          child: _sectionTitle(context, 'What we keep'),
+        ),
+        FadeSlideEntrance.staggered(
+          index: 3,
+          child: _infoCard(
+            context,
+            vertical: 13,
+            child: Column(
+              children: [
+                _buildKeyValueRow(
+                  context: context,
+                  label: 'Your records',
+                  value: 'Server-backed with offline cache',
+                ),
+                const SizedBox(height: 12),
+                _buildKeyValueRow(
+                  context: context,
+                  label: 'Calculations',
+                  value: 'Daily math on-device; planning & forecasts on server',
+                ),
+                const SizedBox(height: 12),
+                _buildKeyValueRow(
+                  context: context,
+                  label: 'AI',
+                  value: 'None (100% deterministic)',
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        FadeSlideEntrance.staggered(
+          index: 4,
+          child: _sectionTitle(context, 'The policy in short'),
+        ),
+        FadeSlideEntrance.staggered(
+          index: 5,
+          child: _infoCard(
+            context,
+            vertical: 17,
+            child: Text(
+              _policySummary,
+              style: GoogleFonts.dmSans(
+                fontSize: 14,
+                color: colors.textSecondary,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        PillButton(
+          label: 'Read full policy',
+          icon: Icons.open_in_new_rounded,
+          onPressed: () => _openHostedUrl(context, kPrivacyPolicyUrl),
+        ),
+      ],
+    );
+  }
+}
+
+/// ─────────────────────────────────────────────────────────────
+///  About Kasyaba
+/// ─────────────────────────────────────────────────────────────
+class AboutScreen extends StatelessWidget {
+  const AboutScreen({super.key});
 
   static void showTermsSheet(BuildContext context) {
     AppHaptics.selectionClick();
@@ -103,83 +282,94 @@ class PrivacyAndAboutScreen extends StatelessWidget {
     );
   }
 
-  static void showPrivacyPolicySheet(BuildContext context) {
-    AppHaptics.selectionClick();
-    showKasyabaSheet<void>(
-      context: context,
-      builder: (ctx) => AppSheet(
-        color: context.kColors.canvas,
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 36),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Privacy Policy',
-              style: GoogleFonts.bricolageGrotesque(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: context.kColors.textPrimary,
-              ),
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+
+    return _InfoPage(
+      title: 'About Kasyaba',
+      children: [
+        FadeSlideEntrance.staggered(
+          index: 1,
+          child: _infoCard(
+            context,
+            vertical: 6,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    children: [
+                      Image.asset(
+                        'assets/images/brand/kasyaba_mark.png',
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.contain,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        'Kasyaba',
+                        style: GoogleFonts.bricolageGrotesque(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _buildDivider(context),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: _buildKeyValueRow(
+                    context: context,
+                    label: 'Version',
+                    value: kAppVersionLabel,
+                  ),
+                ),
+                _buildDivider(context),
+                _buildActionRow(
+                  context: context,
+                  title: 'Terms of service',
+                  actionText: 'Read',
+                  onTap: () => showTermsSheet(context),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              '• Zero AI & No Trackers: Kasyaba never shares or submits your numbers, salary, or account transactions to third-party AI models (OpenAI, Gemini, etc.) or ad networks.\n\n'
-              '• Online-first + on-device math: Your ledger lives on our server. Daily safe-to-spend math, payday countdowns, statutory deductions, KasyaBa? verdicts, and simulator math run deterministically on your device for instant feedback. KasyaBa? sends the item name and price to our server to estimate goal delays and a safer date. Planning, health scores, snapshots, and forecasts are computed on our server.\n\n'
-              '• Secure Sync & Backup: Your records are encrypted in transit (HTTPS/TLS) and sync to your private Kasyaba account so you can access your wallets across devices.\n\n'
-              '• Data Privacy Act (RA 10173): We respect your privacy rights. We use no advertising or analytics trackers and never sell your personal information. Spending patterns and forecasts are worked out from your own records, to show them to you.',
-              style: GoogleFonts.dmSans(
-                fontSize: 14,
-                color: context.kColors.textSecondary,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'This summary is available offline. The full hosted policy has the complete details.',
-              style: GoogleFonts.dmSans(
-                fontSize: 12,
-                color: context.kColors.textSecondary,
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(height: 20),
-            PillButton(
-              label: 'Read full policy',
-              icon: Icons.open_in_new_rounded,
-              onPressed: () => _openHostedUrl(ctx, kPrivacyPolicyUrl),
-            ),
-            const SizedBox(height: 10),
-            PillButton(
-              label: 'Terms',
-              variant: PillButtonVariant.secondary,
-              onPressed: () => _openHostedUrl(ctx, kTermsUrl),
-            ),
-            const SizedBox(height: 10),
-            PillButton(
-              label: 'Close',
-              variant: PillButtonVariant.secondary,
-              onPressed: () => Navigator.of(ctx).pop(),
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
+}
+
+/// A settings page with a back button and a title.
+class _InfoPage extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+
+  const _InfoPage({required this.title, required this.children});
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.kColors;
+
     return Scaffold(
-      backgroundColor: context.kColors.canvas,
+      backgroundColor: colors.canvas,
       body: Container(
         decoration: BoxDecoration(
-          color: context.kColors.canvas,
-          gradient: context.kColors.backgroundGradient,
+          color: colors.canvas,
+          gradient: colors.backgroundGradient,
         ),
         child: SafeArea(
           bottom: false,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, DashboardTokens.dockClearance),
+            padding: const EdgeInsets.fromLTRB(
+              20,
+              16,
+              20,
+              DashboardTokens.dockClearance,
+            ),
             children: [
               // Header: 50x50 Squircle Back + Title (Figma Node 11:1062)
               FadeSlideEntrance.staggered(
@@ -199,287 +389,143 @@ class PrivacyAndAboutScreen extends StatelessWidget {
                         width: 50,
                         height: 50,
                         decoration: BoxDecoration(
-                          color: context.kColors.card,
+                          color: colors.card,
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(
-                            color: context.kColors.cardBorder,
+                            color: colors.cardBorder,
                             width: 1,
                           ),
                         ),
                         child: Center(
                           child: Icon(
                             Icons.chevron_left_rounded,
-                            color: context.kColors.textPrimary,
+                            color: colors.textPrimary,
                             size: 24,
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      'Privacy and about',
-                      style: GoogleFonts.bricolageGrotesque(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        color: context.kColors.textPrimary,
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: GoogleFonts.bricolageGrotesque(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
-
-              // Hero Card: Your numbers stay yours (Figma Node 11:1068)
-              FadeSlideEntrance.staggered(
-                index: 1,
-                child: Container(
-                  padding: const EdgeInsets.all(19),
-                  decoration: BoxDecoration(
-                    color: context.kColors.cardHero,
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(
-                      color: context.kColors.cardBorderStrong,
-                      width: 1,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Your numbers stay yours',
-                        style: GoogleFonts.bricolageGrotesque(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: context.kColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Your ledger lives on our server. Day-to-day money math runs instantly on your device. Your data is never shared with third-party advertisers, trackers, or commercial AI models.',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 14,
-                          color: context.kColors.textPrimary,
-                          height: 1.45,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              // Section 1 Header: What we keep (Figma Node 11:1075)
-              FadeSlideEntrance.staggered(
-                index: 2,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 6, bottom: 8),
-                  child: Text(
-                    'What we keep',
-                    style: GoogleFonts.bricolageGrotesque(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      color: context.kColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ),
-
-              // Section 1 Card (Figma Node 11:1076)
-              FadeSlideEntrance.staggered(
-                index: 3,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 13),
-                  decoration: BoxDecoration(
-                    color: context.kColors.card,
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(
-                      color: context.kColors.cardBorder,
-                      width: 1,
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      _buildKeyValueRow(
-                        context: context,
-                        label: 'Your records',
-                        value: 'Server-backed with offline cache',
-                      ),
-                      const SizedBox(height: 12),
-                      _buildKeyValueRow(
-                        context: context,
-                        label: 'Calculations',
-                        value: 'Daily math on-device; planning & forecasts on server',
-                      ),
-                      const SizedBox(height: 12),
-                      _buildKeyValueRow(
-                        context: context,
-                        label: 'AI',
-                        value: 'None (100% deterministic)',
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              // Section 2 Header: About (Figma Node 11:1094)
-              FadeSlideEntrance.staggered(
-                index: 4,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 6, bottom: 8),
-                  child: Text(
-                    'About',
-                    style: GoogleFonts.bricolageGrotesque(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      color: context.kColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ),
-
-              // Section 2 Card (Figma Node 11:1095)
-              FadeSlideEntrance.staggered(
-                index: 5,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: context.kColors.card,
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(
-                      color: context.kColors.cardBorder,
-                      width: 1,
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Row(
-                          children: [
-                            Image.asset(
-                              'assets/images/brand/kasyaba_mark.png',
-                              width: 44,
-                              height: 44,
-                              fit: BoxFit.contain,
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              'Kasyaba',
-                              style: GoogleFonts.bricolageGrotesque(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w700,
-                                color: context.kColors.textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _buildDivider(context),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: _buildKeyValueRow(
-                          context: context,
-                          label: 'Version',
-                          value: kAppVersionLabel,
-                        ),
-                      ),
-                      _buildDivider(context),
-                      _buildActionRow(
-                        context: context,
-                        title: 'Terms of service',
-                        actionText: 'Read',
-                        onTap: () => showTermsSheet(context),
-                      ),
-                      _buildDivider(context),
-                      _buildActionRow(
-                        context: context,
-                        title: 'Privacy policy',
-                        actionText: 'Read',
-                        onTap: () => showPrivacyPolicySheet(context),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              ...children,
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildKeyValueRow({
-    required BuildContext context,
-    required String label,
-    required String value,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
+Widget _sectionTitle(BuildContext context, String text) => Padding(
+  padding: const EdgeInsets.only(top: 6, bottom: 8),
+  child: Text(
+    text,
+    style: GoogleFonts.bricolageGrotesque(
+      fontSize: 19,
+      fontWeight: FontWeight.w700,
+      color: context.kColors.textPrimary,
+    ),
+  ),
+);
+
+Widget _infoCard(
+  BuildContext context, {
+  required double vertical,
+  required Widget child,
+}) => Container(
+  width: double.infinity,
+  padding: EdgeInsets.symmetric(horizontal: 19, vertical: vertical),
+  decoration: BoxDecoration(
+    color: context.kColors.card,
+    borderRadius: BorderRadius.circular(28),
+    border: Border.all(color: context.kColors.cardBorder, width: 1),
+  ),
+  child: child,
+);
+
+Widget _buildKeyValueRow({
+  required BuildContext context,
+  required String label,
+  required String value,
+}) {
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: GoogleFonts.dmSans(
+          fontSize: 15,
+          fontWeight: FontWeight.w400,
+          color: context.kColors.textSecondary,
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Text(
+          value,
+          textAlign: TextAlign.end,
           style: GoogleFonts.dmSans(
             fontSize: 15,
-            fontWeight: FontWeight.w400,
-            color: context.kColors.textSecondary,
+            fontWeight: FontWeight.w700,
+            color: context.kColors.textPrimary,
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
+      ),
+    ],
+  );
+}
+
+Widget _buildActionRow({
+  required BuildContext context,
+  required String title,
+  required String actionText,
+  required VoidCallback onTap,
+}) {
+  return SpringTouch(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            title,
             style: GoogleFonts.dmSans(
-              fontSize: 15,
+              fontSize: 16,
               fontWeight: FontWeight.w700,
               color: context.kColors.textPrimary,
             ),
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildActionRow({
-    required BuildContext context,
-    required String title,
-    required String actionText,
-    required VoidCallback onTap,
-  }) {
-    return SpringTouch(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              title,
-              style: GoogleFonts.dmSans(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: context.kColors.textPrimary,
-              ),
+          Text(
+            actionText,
+            style: GoogleFonts.dmSans(
+              fontSize: 16,
+              fontWeight: FontWeight.w400,
+              color: context.kColors.textSecondary,
             ),
-            Text(
-              actionText,
-              style: GoogleFonts.dmSans(
-                fontSize: 16,
-                fontWeight: FontWeight.w400,
-                color: context.kColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
 
-  Widget _buildDivider(BuildContext context) {
-    return Container(
-      height: 1,
-      color: context.kColors.divider,
-    );
-  }
+Widget _buildDivider(BuildContext context) {
+  return Container(
+    height: 1,
+    color: context.kColors.divider,
+  );
 }

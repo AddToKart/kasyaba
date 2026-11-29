@@ -1446,7 +1446,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SettingsRow(
                     title: 'About Kasyaba',
                     subtitle: 'Version $kAppVersionLabel',
-                    onTap: () => context.push('/settings/privacy'),
+                    onTap: () => context.push('/settings/about'),
                   ),
                 ]),
               ),

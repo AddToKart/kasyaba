@@ -16,6 +16,18 @@ Future<void> _continue(WidgetTester tester) async {
   await qaSettle(tester);
 }
 
+bool _canContinue(WidgetTester tester) =>
+    tester.widget<PillButton>(find.byType(PillButton)).onPressed != null;
+
+Future<void> _tap(WidgetTester tester, String text) async {
+  await tester.tap(find.text(text));
+  await qaSettle(tester);
+}
+
+bool _anyChipSelected(WidgetTester tester) => tester
+    .widgetList<FilterChip>(find.byType(FilterChip))
+    .any((chip) => chip.selected);
+
 Future<void> _enter(WidgetTester tester, String key, String value) async {
   await tester.enterText(find.byKey(ValueKey(key)), value);
   await qaSettle(tester);
@@ -48,7 +60,7 @@ Future<QaHarness> _open(WidgetTester tester, {Size? viewport}) async {
 }
 
 void main() {
-  testWidgets('salary answers save the profile and only funded wallets', (
+  testWidgets('salary answers save the profile and all three wallets', (
     tester,
   ) async {
     final harness = await _open(tester);
@@ -61,7 +73,12 @@ void main() {
     await qaSettle(tester);
     await _continue(tester);
 
+    // Nothing is chosen for the user, so Continue waits for a choice.
+    expect(_anyChipSelected(tester), isFalse);
     await _enter(tester, 'onboarding-amount', '25000');
+    expect(_canContinue(tester), isFalse);
+    await _tap(tester, 'Twice a month');
+    expect(_canContinue(tester), isTrue);
     await _continue(tester);
 
     await _enter(tester, 'onboarding-cash', '1500');
@@ -69,8 +86,9 @@ void main() {
     expect(find.text('₱4,200.00'), findsOneWidget);
     await _continue(tester);
 
-    await tester.tap(find.text('Rent'));
-    await qaSettle(tester);
+    expect(_canContinue(tester), isFalse);
+    await _tap(tester, 'Rent');
+    expect(_canContinue(tester), isTrue);
     await _continue(tester);
 
     // Nothing is written before the user confirms the summary.
@@ -93,9 +111,16 @@ void main() {
     final wallets = harness.adapter.calls('POST', '/accounts');
     expect(
       wallets.map((r) => (r.jsonBody!['name'], r.jsonBody!['openingBalance'])),
-      [('Cash Wallet', '1500.00'), ('E-wallet', '2700.00')],
+      [('Cash Wallet', '1500.00'), ('Bank', '0.00'), ('E-wallet', '2700.00')],
     );
     expect(harness.storage.values['onboarding_bills_$qaTestUserId'], '["Rent"]');
+    // The tutorial starts once setup is done.
+    expect(
+      ProviderScope.containerOf(
+        tester.element(find.byType(OnboardingScreen)),
+      ).read(tourStepProvider),
+      0,
+    );
   });
 
   testWidgets('other income skips the pay question', (tester) async {
@@ -119,6 +144,7 @@ void main() {
     await tester.tap(find.text('Allowance'));
     await qaSettle(tester);
     await _continue(tester);
+    expect(_anyChipSelected(tester), isFalse);
     await tester.tap(find.text('Monthly'));
     await qaSettle(tester);
     await _enter(tester, 'onboarding-amount', '4000');
@@ -128,6 +154,7 @@ void main() {
     await qaSettle(tester);
     await _continue(tester);
     await _continue(tester);
+    await _tap(tester, 'No regular bills');
     await _continue(tester);
     await tester.tap(find.text('Open my dashboard'));
     for (var i = 0; i < 20; i++) {
@@ -137,6 +164,14 @@ void main() {
     final profile = harness.adapter.calls('PATCH', '/auth/me').single.jsonBody!;
     expect(profile['incomeType'], 'allowance');
     expect(profile['salaryAmount'], '4000.00');
+
+    // Question 3 was left empty, and all three wallets still exist at zero.
+    expect(
+      harness.adapter
+          .calls('POST', '/accounts')
+          .map((r) => (r.jsonBody!['type'], r.jsonBody!['openingBalance'])),
+      [('cash', '0.00'), ('bank', '0.00'), ('ewallet', '0.00')],
+    );
   });
 
   testWidgets('no regular income saves the choice and no salary', (
@@ -148,6 +183,7 @@ void main() {
     await qaSettle(tester);
     await _continue(tester);
     await _continue(tester);
+    await _tap(tester, 'No regular bills');
     await _continue(tester);
     await tester.tap(find.text('Open my dashboard'));
     for (var i = 0; i < 20; i++) {
@@ -156,23 +192,51 @@ void main() {
 
     final profile = harness.adapter.calls('PATCH', '/auth/me').single.jsonBody!;
     expect(profile, {'incomeType': 'other'});
+    // "No regular bills" is not remembered as a bill.
+    expect(harness.storage.values['onboarding_bills_$qaTestUserId'], '[]');
   });
 
-  testWidgets('skipping the setup questions still shows the tutorial', (
+  testWidgets('setup cannot be skipped and its header only goes back', (
     tester,
   ) async {
     await _open(tester);
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(OnboardingScreen)),
-    );
-    expect(container.read(tourStepProvider), isNull);
 
-    await tester.tap(find.text('Skip for now'));
-    for (var i = 0; i < 20; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+    expect(find.text('Skip for now'), findsNothing);
+    expect(find.textContaining('STEP '), findsNothing);
+    expect(find.byTooltip('Back'), findsNothing);
 
-    expect(container.read(tourStepProvider), 0);
+    await _tap(tester, 'Salary');
+    await _continue(tester);
+    expect(find.text('Skip for now'), findsNothing);
+    expect(find.textContaining('STEP '), findsNothing);
+    expect(find.byTooltip('Back'), findsOneWidget);
+  });
+
+  testWidgets('"No regular bills" cannot be combined with a bill', (
+    tester,
+  ) async {
+    await _open(tester);
+    await _tap(tester, 'Something else');
+    await _continue(tester);
+    await _continue(tester);
+    expect(find.text('QUESTION 4 OF 4'), findsOneWidget);
+    expect(_canContinue(tester), isFalse);
+
+    bool selected(String label) => tester
+        .widget<FilterChip>(find.widgetWithText(FilterChip, label))
+        .selected;
+
+    await _tap(tester, 'Rent');
+    await _tap(tester, 'No regular bills');
+    expect(selected('Rent'), isFalse);
+    expect(selected('No regular bills'), isTrue);
+    await _tap(tester, 'Water');
+    expect(selected('No regular bills'), isFalse);
+    expect(selected('Water'), isTrue);
+
+    // Clearing the last choice locks Continue again.
+    await _tap(tester, 'Water');
+    expect(_canContinue(tester), isFalse);
   });
 
   testWidgets('every question fits a small phone', (tester) async {
@@ -182,6 +246,7 @@ void main() {
     await qaSettle(tester);
     await _continue(tester);
     expect(find.text('How much is your allowance?'), findsOneWidget);
+    await _tap(tester, 'Weekly');
     expect(find.text('Choose a date'), findsOneWidget);
   });
 

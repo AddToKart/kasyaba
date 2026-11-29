@@ -128,7 +128,7 @@ final incomeTypeProvider = FutureProvider<String?>((ref) async {
   }
 });
 
-/// Bills picked during onboarding, offered as shortcuts in Plan > Bills.
+/// Bills picked during onboarding, suggested first as names in New bill.
 final onboardingBillsProvider = FutureProvider<List<String>>((ref) async {
   final userId = ref.watch(authProvider.select((s) => s.userId));
   if (userId == null) return const [];

@@ -288,14 +288,11 @@ class GoalsScreen extends ConsumerWidget {
 
                           // ─── Empty state if no goals ───
                           if (goals.isEmpty)
-                            KasyabaCard(
-                              padding: EdgeInsets.zero,
-                              child: KasyabaEmptyState(
-                                icon: Icons.savings_outlined,
-                                title: 'No savings goals yet',
-                                message:
-                                    'Set a savings goal and track your progress as you save.',
-                              ),
+                            const KasyabaEmptyState(
+                              icon: Icons.savings_outlined,
+                              title: 'No savings goals yet',
+                              message:
+                                  'Set a savings goal and track your progress as you save.',
                             ),
 
                           // ─── Goals Cards (Figma Nodes 11:1995, 11:2017, 11:2040) ───

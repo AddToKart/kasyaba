@@ -100,7 +100,7 @@ class _QuickStatCard extends StatelessWidget {
       scaleDown: 0.94,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 15),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 15),
         decoration: BoxDecoration(
           color: colors.card,
           borderRadius: BorderRadius.circular(22),
@@ -124,14 +124,19 @@ class _QuickStatCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.dmSans(
-                fontSize: 13,
-                fontWeight: FontWeight.normal,
-                color: colors.textSecondary,
+            // The whole label shows: on narrow phones or with large text it
+            // shrinks to fit and is never cut off.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: GoogleFonts.dmSans(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.normal,
+                  color: colors.textSecondary,
+                ),
               ),
             ),
           ],

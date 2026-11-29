@@ -23,6 +23,7 @@ import 'package:kasyaba/features/alerts/screens/alerts_screen.dart';
 import 'package:kasyaba/features/auth/screens/forgot_password_screen.dart';
 import 'package:kasyaba/features/auth/screens/login_screen.dart';
 import 'package:kasyaba/features/auth/screens/register_screen.dart';
+import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/bills/screens/bills_screen.dart';
 import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
 import 'package:kasyaba/features/dashboard/screens/dashboard_screen.dart';
@@ -38,6 +39,7 @@ import 'package:kasyaba/features/settings/screens/privacy_about_screen.dart';
 import 'package:kasyaba/features/settings/screens/settings_screen.dart';
 import 'package:kasyaba/features/splash/screens/splash_screen.dart';
 import 'package:kasyaba/features/transactions/screens/transactions_screen.dart';
+import 'package:kasyaba/shared/widgets/popup_form.dart';
 
 import 'support/qa_harness.dart';
 
@@ -69,6 +71,8 @@ class _ScreenCase {
 }
 
 void main() {
+  _popupPanelCases();
+
   final screens = <_ScreenCase>[
     _ScreenCase(
       'SplashScreen',
@@ -117,15 +121,19 @@ void main() {
       overrides: () => const <Override>[],
     ),
     _ScreenCase(
-      'PrivacyAndAboutScreen',
-      () => const PrivacyAndAboutScreen(),
+      'PrivacyPolicyScreen',
+      () => const PrivacyPolicyScreen(),
+      overrides: () => const <Override>[],
+    ),
+    _ScreenCase(
+      'AboutScreen',
+      () => const AboutScreen(),
       overrides: () => const <Override>[],
     ),
     _ScreenCase(
       'MathBreakdownScreen',
       () => const MathBreakdownScreen(),
     ),
-    _ScreenCase('CreateGoalScreen', () => const CreateGoalScreen()),
     _ScreenCase(
       'GoalDetailScreen',
       () => const GoalDetailScreen(
@@ -175,6 +183,47 @@ void main() {
 }
 
 /// Asserts the screen's scaffold resolves to the palette canvas in [isLight].
+/// The add popups sit on a see-through scaffold over the dimmed screen, so
+/// their panel is what must follow the theme.
+void _popupPanelCases() {
+  final popups = <String, Widget Function()>{
+    'CreateGoalScreen': () => const CreateGoalScreen(),
+    'AddBillScreen': () => const AddBillScreen(),
+  };
+  for (final entry in popups.entries) {
+    for (final mode in <ThemeMode>[ThemeMode.dark, ThemeMode.light]) {
+      testWidgets('${entry.key} popup follows ${mode.name} mode', (tester) async {
+        await QaHarness().pumpScreen(
+          tester,
+          entry.value(),
+          overrides: qaDefaultDataOverrides(),
+          themeMode: mode,
+        );
+
+        final colors = tester
+            .element(find.byType(KasyabaPopupForm))
+            .kColors;
+        final panel = find.descendant(
+          of: find.byType(KasyabaPopupForm),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Container &&
+                w.decoration is BoxDecoration &&
+                (w.decoration! as BoxDecoration).color == colors.card &&
+                (w.decoration! as BoxDecoration).borderRadius ==
+                    const BorderRadius.vertical(top: Radius.circular(32)),
+          ),
+        );
+        expect(panel, findsOneWidget);
+        expect(
+          colors.card.computeLuminance() > 0.5,
+          mode == ThemeMode.light,
+        );
+      });
+    }
+  }
+}
+
 void _expectScaffoldCanvas(
   WidgetTester tester, {
   required bool isLight,

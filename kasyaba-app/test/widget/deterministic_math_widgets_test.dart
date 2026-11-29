@@ -93,7 +93,7 @@ void main() {
       expect(find.text('How we calculate'), findsNothing);
     });
 
-    testWidgets('fresh user with 0 transactions renders Quick Start Checklist and goal proration breakdown', (tester) async {
+    testWidgets('fresh user with 0 transactions sees no setup guide and a goal proration breakdown', (tester) async {
       tester.view.physicalSize = const Size(800, 1200);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -139,13 +139,9 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify Quick Start Checklist is visible for fresh user
-      expect(find.text('QUICK SETUP GUIDE'), findsOneWidget);
-      expect(find.text('Log your starting balance or salary'), findsOneWidget);
-      expect(find.text('Set up your salary or allowance'), findsOneWidget);
-      expect(find.text('Add your upcoming bills & goals'), findsOneWidget);
-      expect(find.text('+ Add Starting Cash'), findsOneWidget);
-      expect(find.text('+ Set Up'), findsOneWidget);
+      // Setup can no longer be skipped, so Home has no setup guide.
+      expect(find.text('QUICK SETUP GUIDE'), findsNothing);
+      expect(find.text('+ Add Starting Cash'), findsNothing);
 
       // Open the new-generation math breakdown route
       await tester.tap(find.text('Breakdown'));

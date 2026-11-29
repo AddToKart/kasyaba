@@ -10,6 +10,7 @@ import '../../../core/connectivity/connectivity_service.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/motion_components.dart';
+import '../../../shared/widgets/week_strip.dart';
 import '../../bills/screens/bills_screen.dart';
 import '../../budgets/screens/budgets_screen.dart';
 import '../../savings/screens/goals_screen.dart';
@@ -96,8 +97,19 @@ class PlanScreen extends ConsumerWidget {
                   ],
                 ),
               ),
+              // One calendar for the whole tab. It filters only Bills; budgets
+              // are monthly and goals have their own dates.
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: tab == PlanTab.bills
+                    ? const BillsWeekStrip()
+                    : WeekStrip(
+                        anchor: DateTime.now(),
+                        highlighted: DateTime.now(),
+                      ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
                 child: _PlanSegments(selected: tab),
               ),
               Expanded(

@@ -271,7 +271,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) =>
             MotionPageTransitions.slideUpTransition(
               key: state.pageKey,
-              child: const PrivacyAndAboutScreen(),
+              child: const PrivacyPolicyScreen(),
+            ),
+      ),
+      GoRoute(
+        path: '/settings/about',
+        pageBuilder: (context, state) =>
+            MotionPageTransitions.slideUpTransition(
+              key: state.pageKey,
+              child: const AboutScreen(),
             ),
       ),
       GoRoute(
@@ -285,8 +293,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/goals/new',
         pageBuilder: (context, state) =>
-            MotionPageTransitions.slideUpTransition(
+            MotionPageTransitions.sheetTransition(
               key: state.pageKey,
+              barrierColor: context.kColors.scrim,
               child: CreateGoalScreen(
                 existingGoal: switch (state.extra) {
                   final SavingsGoal goal => goal,

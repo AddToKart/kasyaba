@@ -11,7 +11,9 @@ import '../../app/theme/kasyaba_color_scheme.dart';
 class KasyabaToast {
   KasyabaToast._();
 
-  static const double defaultDockClearance = 105.0;
+  /// Gap under the toast. A floating snack bar is already placed above the
+  /// screen's bottom bar and keyboard, so only a small gap is needed.
+  static const double defaultDockClearance = 12.0;
 
   /// Show a success toast (e.g. Income recorded, Expense recorded, Transfer saved)
   static void showSuccess(

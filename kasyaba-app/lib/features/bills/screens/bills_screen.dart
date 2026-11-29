@@ -11,7 +11,6 @@ import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/offline/offline_capabilities.dart';
 import '../../../core/providers/api_providers.dart';
-import '../../../core/providers/onboarding_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
@@ -84,6 +83,61 @@ String? _billRecurrenceLabel(String? recurrence) {
 ///    - Node 106:1563 (Paid Month view)
 ///    - Node 106:1740 (Overdue Month view)
 /// ─────────────────────────────────────────────────────────────
+/// The week shown in the bills calendar, and the day picked in it, if any.
+typedef BillsCalendar = ({DateTime anchor, DateTime? selected});
+
+final billsCalendarProvider = StateProvider.autoDispose<BillsCalendar>(
+  (ref) => (anchor: _dateOnly(DateTime.now()), selected: null),
+);
+
+/// The bills calendar, shown above the Plan tabs while Bills is open. Swipe to
+/// change week, or tap a day to see only what is due then. Dots mark the due
+/// dates of unpaid bills.
+class BillsWeekStrip extends ConsumerWidget {
+  const BillsWeekStrip({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final calendar = ref.watch(billsCalendarProvider);
+    final bills = ref.watch(billsProvider).valueOrNull ?? const <BillItem>[];
+    final today = _dateOnly(DateTime.now());
+    final notifier = ref.read(billsCalendarProvider.notifier);
+
+    return GestureDetector(
+      onHorizontalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (velocity.abs() < 100) return;
+        final anchor = calendar.anchor;
+        notifier.state = (
+          anchor: DateTime(
+            anchor.year,
+            anchor.month,
+            anchor.day + (velocity < 0 ? 7 : -7),
+          ),
+          selected: null,
+        );
+      },
+      child: WeekStrip(
+        anchor: calendar.anchor,
+        highlighted: calendar.selected ?? today,
+        marked: {
+          for (final bill in bills)
+            if (resolveBillDisplayStatus(bill, today) !=
+                    BillDisplayStatus.paid &&
+                resolveBillDisplayStatus(bill, today) !=
+                    BillDisplayStatus.cancelled)
+              _dateOnly(bill.dueDate),
+        },
+        // Tapping the chosen day again shows every day.
+        onSelected: (day) => notifier.state = (
+          anchor: calendar.anchor,
+          selected: DateUtils.isSameDay(day, calendar.selected) ? null : day,
+        ),
+      ),
+    );
+  }
+}
+
 class BillsScreen extends ConsumerStatefulWidget {
   /// True inside the Plan tab, which supplies the header and background.
   final bool embedded;
@@ -95,8 +149,9 @@ class BillsScreen extends ConsumerStatefulWidget {
 }
 
 class _BillsScreenState extends ConsumerState<BillsScreen> {
-  DateTime _weekAnchor = _dateOnly(DateTime.now());
-  DateTime? _selectedDay;
+  /// The day picked in the calendar. Read only while building.
+  DateTime? get _selectedDay => ref.watch(billsCalendarProvider).selected;
+
   String _activeFilter = _filters.first;
 
   static const List<String> _filters = ['All', 'Upcoming', 'Paid', 'Overdue'];
@@ -513,17 +568,6 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
             .toList()
           ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
 
-    // Shortcuts disappear once a bill with that name exists.
-    final billNames = {for (final b in allBills) b.name.trim().toLowerCase()};
-    final setupBills = !billsAsync.hasValue
-        ? const <String>[]
-        : [
-            for (final name
-                in ref.watch(onboardingBillsProvider).valueOrNull ??
-                    const <String>[])
-              if (!billNames.contains(name.toLowerCase())) name,
-          ];
-
     final sections = _sections(bills, today);
 
     return Scaffold(
@@ -577,68 +621,27 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                   ),
                   const SizedBox(height: 10),
                 ],
-                if (setupBills.isNotEmpty) ...[
-                  _sectionLabel('FROM YOUR SETUP: ADD THE AMOUNT AND DATE'),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final name in setupBills)
-                        ActionChip(
-                          avatar: Icon(
-                            Icons.add_rounded,
-                            size: 18,
-                            color: colors.textPrimary,
-                          ),
-                          label: Text(name),
-                          onPressed: () =>
-                              context.push('/bills/add', extra: name),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                // Swipe the week to look back or ahead.
-                GestureDetector(
-                  onHorizontalDragEnd: (details) {
-                    final velocity = details.primaryVelocity ?? 0;
-                    if (velocity.abs() < 100) return;
-                    _shiftWeek(velocity < 0 ? 1 : -1);
-                  },
-                  child: WeekStrip(
-                    anchor: _weekAnchor,
-                    highlighted: _selectedDay ?? today,
-                    marked: {
-                      for (final b in bills)
-                        if (resolveBillDisplayStatus(b, today) !=
-                            BillDisplayStatus.paid)
-                          _dateOnly(b.dueDate),
-                    },
-                    // Tapping the chosen day again shows every day.
-                    onSelected: (day) => setState(
-                      () => _selectedDay = DateUtils.isSameDay(day, _selectedDay)
-                          ? null
-                          : day,
-                    ),
-                  ),
-                ),
+                // Inside Plan the calendar sits above the tabs instead.
+                if (!widget.embedded) const BillsWeekStrip(),
                 const SizedBox(height: 12),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+                // All four stay in view: the row shrinks on narrow phones.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (final filter in _filters)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: CategoryChoicePill(
-                            label: filter,
-                            isSelected: _activeFilter == filter,
-                            onTap: () {
-                              AppHaptics.selectionClick();
-                              setState(() => _activeFilter = filter);
-                            },
-                          ),
+                      for (final filter in _filters) ...[
+                        if (filter != _filters.first) const SizedBox(width: 8),
+                        CategoryChoicePill(
+                          label: filter,
+                          isSelected: _activeFilter == filter,
+                          onTap: () {
+                            AppHaptics.selectionClick();
+                            setState(() => _activeFilter = filter);
+                          },
                         ),
+                      ],
                     ],
                   ),
                 ),
@@ -691,17 +694,6 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
         ),
       ),
     );
-  }
-
-  void _shiftWeek(int weeks) {
-    setState(() {
-      _weekAnchor = DateTime(
-        _weekAnchor.year,
-        _weekAnchor.month,
-        _weekAnchor.day + 7 * weeks,
-      );
-      _selectedDay = null;
-    });
   }
 
   /// Titled groups for the current filter and selected day.

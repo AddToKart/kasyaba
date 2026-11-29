@@ -107,13 +107,13 @@ void main() {
     qaExpectAppSheetChrome(tester);
   });
 
-  testWidgets('add-transaction account picker uses the shared AppSheet chrome', (
+  testWidgets('add-transaction transfer list uses the shared AppSheet chrome', (
     tester,
   ) async {
     final harness = QaHarness();
     await harness.pumpScreen(
       tester,
-      const AddTransactionScreen(),
+      const AddTransactionScreen(initialType: 'transfer'),
       overrides: <Override>[
         accountsProvider.overrideWith(
           (ref) async => const <Account>[qaDefaultAccount],
@@ -127,11 +127,11 @@ void main() {
       ],
     );
 
-    await qaTapVisible(tester, find.text('Cash Wallet'));
+    await qaTapVisible(tester, find.text('To'));
     await qaSettle(tester);
 
     // The sheet did open; only its chrome is missing.
-    expect(find.text('Select Account'), findsOneWidget);
+    expect(find.text('Transfer to'), findsOneWidget);
     qaExpectAppSheetChrome(tester);
   });
 
@@ -270,7 +270,7 @@ void main() {
     tester,
   ) async {
     final harness = QaHarness();
-    await harness.pumpScreen(tester, const PrivacyAndAboutScreen());
+    await harness.pumpScreen(tester, const AboutScreen());
 
     await tester.tap(find.text('Terms of service'));
     await qaSettle(tester);
@@ -279,7 +279,15 @@ void main() {
     await tester.tap(find.text('Close'));
     await qaSettle(tester);
 
-    await tester.tap(find.text('Privacy policy'));
+    // The privacy summary sheet is the one opened from sign-up.
+    await harness.pumpScreen(
+      tester,
+      QaSheetLauncher(
+        label: 'Open privacy summary',
+        onLaunch: PrivacyPolicyScreen.showPrivacyPolicySheet,
+      ),
+    );
+    await tester.tap(find.text('Open privacy summary'));
     await qaSettle(tester);
     qaExpectAppSheetChrome(tester);
   });

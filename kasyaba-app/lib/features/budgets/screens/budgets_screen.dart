@@ -12,22 +12,40 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../../transactions/widgets/category_picker_sheet.dart';
-import '../../../shared/widgets/week_strip.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/motion_components.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
+import '../../../shared/widgets/popup_form.dart';
 
 final _uuidPattern = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
 );
 
-/// Opens the spending limit page over the current tab, under the dock.
+/// Opens the new spending limit popup, the same kind used for bills and goals.
 void showCreateBudgetSheet(BuildContext context) {
-  Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => const _CreateBudgetScreen()),
+  final scrim = context.kColors.scrim;
+  Navigator.of(context, rootNavigator: true).push(
+    PageRouteBuilder<void>(
+      opaque: false,
+      barrierColor: scrim,
+      transitionDuration: const Duration(milliseconds: 280),
+      reverseTransitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (_, _, _) => const _CreateBudgetScreen(),
+      transitionsBuilder: (_, animation, _, child) => SlideTransition(
+        position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
+            .animate(
+              CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
+                reverseCurve: Curves.easeInCubic,
+              ),
+            ),
+        child: child,
+      ),
+    ),
   );
 }
 
@@ -150,15 +168,7 @@ class BudgetsScreen extends ConsumerWidget {
                               'Creating or deleting budgets needs an internet connection.',
                         ),
                       ],
-                      const SizedBox(height: 20),
-
-                      // The week at a glance; budgets are monthly, so it
-                      // only shows where today falls.
-                      WeekStrip(
-                        anchor: DateTime.now(),
-                        highlighted: DateTime.now(),
-                      ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 8),
                       ...budgetAsync.when<List<Widget>>(
                         loading: () => const [
                           KasyabaLoadingSkeleton(lines: 4),
@@ -734,161 +744,73 @@ class _CreateBudgetScreenState extends ConsumerState<_CreateBudgetScreen> {
         .where((category) => _uuidPattern.hasMatch(category.id))
         .toList();
 
-    return Scaffold(
-      backgroundColor: context.kColors.canvas,
-      body: Container(
-        decoration: BoxDecoration(gradient: context.kColors.backgroundGradient),
-        child: SafeArea(
-          bottom: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              20,
-              14,
-              20,
-              DashboardTokens.dockClearance,
+    return KasyabaPopupForm(
+      title: 'New spending limit',
+      onClose: () => Navigator.of(context).pop(),
+      formKey: _formKey,
+      children: [
+        PopupAmountCard(
+          fieldKey: const ValueKey('budget-limit'),
+          controller: _amountController,
+          inputFormatters: [currencyAmountInputFormatter],
+          onChanged: (_) => setState(() {}),
+          validator: (v) {
+            final parsed = double.tryParse(v?.trim() ?? '');
+            if (parsed == null || !parsed.isFinite || parsed <= 0) {
+              return 'Enter an amount greater than zero';
+            }
+            return null;
+          },
+          below: Text(
+            'Monthly limit · repeats every month',
+            style: GoogleFonts.dmSans(
+              fontSize: 13,
+              color: context.kColors.textSecondary,
             ),
-            child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          ),
+        ),
+        const SizedBox(height: 14),
+        _formLabel(context, 'CATEGORY'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 10,
           children: [
-              Row(
-                children: [
-                  IconButton.outlined(
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(
-                      Icons.arrow_back_rounded,
-                      color: context.kColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'New spending limit',
-                      style: GoogleFonts.bricolageGrotesque(
-                        fontSize: 23,
-                        fontWeight: FontWeight.w700,
-                        color: context.kColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
+            CategoryChoicePill(
+              label: 'All spending',
+              isSelected: _selectedCategoryId == null,
+              onTap: () => setState(() => _selectedCategoryId = null),
+            ),
+            for (final category in _quickCategories(budgetCategories))
+              CategoryChoicePill(
+                label: category.name,
+                isSelected: _selectedCategoryId == category.id,
+                onTap: () => setState(() => _selectedCategoryId = category.id),
               ),
-              const SizedBox(height: 16),
-              _formLabel(context, 'CATEGORY'),
-              Wrap(
-                spacing: 8,
-                runSpacing: 10,
-                children: [
-                  CategoryChoicePill(
-                    label: 'All spending',
-                    isSelected: _selectedCategoryId == null,
-                    onTap: () => setState(() => _selectedCategoryId = null),
-                  ),
-                  for (final category in _quickCategories(budgetCategories))
-                    CategoryChoicePill(
-                      label: category.name,
-                      isSelected: _selectedCategoryId == category.id,
-                      onTap: () =>
-                          setState(() => _selectedCategoryId = category.id),
-                    ),
-                  if (budgetCategories.length > 8)
-                    CategoryChoicePill(
-                      label: 'More',
-                      isSelected: false,
-                      onTap: () => _pickMoreCategory(budgetCategories),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 18,
-                ),
-                decoration: BoxDecoration(
-                  color: context.kColors.card,
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: context.kColors.cardBorder),
-                ),
-                child: Column(
-                  children: [
-                    TextFormField(
-                      key: const ValueKey('budget-limit'),
-                      controller: _amountController,
-                      textAlign: TextAlign.center,
-                      inputFormatters: [currencyAmountInputFormatter],
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      textInputAction: TextInputAction.done,
-                      onChanged: (_) => setState(() {}),
-                      onFieldSubmitted: (_) => _submit(),
-                      style: GoogleFonts.bricolageGrotesque(
-                        fontSize: 36,
-                        fontWeight: FontWeight.w700,
-                        color: context.kColors.textPrimary,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: '₱ 0',
-                        hintStyle: GoogleFonts.bricolageGrotesque(
-                          fontSize: 36,
-                          fontWeight: FontWeight.w700,
-                          color: context.kColors.textSecondary,
-                        ),
-                        filled: false,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        errorBorder: InputBorder.none,
-                        focusedErrorBorder: InputBorder.none,
-                        isDense: true,
-                      ),
-                      validator: (v) {
-                        final parsed = double.tryParse(v?.trim() ?? '');
-                        if (parsed == null ||
-                            !parsed.isFinite ||
-                            parsed <= 0) {
-                          return 'Enter an amount greater than zero';
-                        }
-                        return null;
-                      },
-                    ),
-                    Text(
-                      'Monthly limit · repeats every month',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 13,
-                        color: context.kColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _spentSoFar(context, budgetCategories),
-              const SizedBox(height: 18),
-
-              if (!isOnline) ...[
-                const NeedsInternetNotice(
-                  message:
-                      'Creating budgets needs an internet connection. Budget limits live on the server.',
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              // Submit Button
-              PillButton(
-                label: 'Save limit',
-                isLoading: _isSubmitting,
-                onPressed: _isSubmitting || !isOnline ? null : _submit,
+            if (budgetCategories.length > 8)
+              CategoryChoicePill(
+                label: 'More',
+                isSelected: false,
+                onTap: () => _pickMoreCategory(budgetCategories),
               ),
           ],
         ),
-      ),
+        _spentSoFar(context, budgetCategories),
+        const SizedBox(height: 24),
+
+        if (!isOnline) ...[
+          const NeedsInternetNotice(
+            message:
+                'Creating budgets needs an internet connection. Budget limits live on the server.',
           ),
+          const SizedBox(height: 12),
+        ],
+
+        PillButton(
+          label: 'Save limit',
+          isLoading: _isSubmitting,
+          onPressed: _isSubmitting || !isOnline ? null : _submit,
         ),
-      ),
+      ],
     );
   }
 }

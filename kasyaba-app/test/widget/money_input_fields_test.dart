@@ -13,6 +13,7 @@ import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/savings/screens/create_goal_screen.dart';
 import 'package:kasyaba/features/savings/widgets/goal_deposit_sheet.dart';
+import 'package:kasyaba/features/transactions/screens/add_transaction_screen.dart';
 
 import 'support/qa_harness.dart';
 
@@ -80,7 +81,7 @@ void main() {
       overrides: qaDefaultDataOverrides(),
     );
 
-    await _expectTypable(tester, 40, typed: '30000');
+    await _expectTypable(tester, 44, typed: '30000');
   });
 
   testWidgets('goal deposit amount is tappable and typable when empty',
@@ -96,6 +97,22 @@ void main() {
     await tester.pumpAndSettle();
 
     await _expectTypable(tester, 44, typed: '5000');
+  });
+
+  testWidgets('activity amount is tappable and typable when empty',
+      (tester) async {
+    await harness.pumpScreen(
+      tester,
+      const AddTransactionScreen(),
+      overrides: qaDefaultDataOverrides(),
+    );
+
+    await _expectTypable(tester, 42, typed: '1250.50');
+    // The phone's number keyboard, with a decimal point.
+    expect(
+      tester.widget<TextField>(_moneyField(42)).keyboardType,
+      const TextInputType.numberWithOptions(decimal: true),
+    );
   });
 
   testWidgets('bill amount is tappable and typable when empty',

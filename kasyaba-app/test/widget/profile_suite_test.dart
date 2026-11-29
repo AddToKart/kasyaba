@@ -287,7 +287,33 @@ void main() {
       );
     });
 
-    testWidgets('PrivacyAndAboutScreen renders 1:1 Figma layout and modal sheets', (
+    testWidgets('AboutScreen shows only the app details and terms', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(const MaterialApp(home: AboutScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('About Kasyaba'), findsOneWidget);
+      expect(find.text('Version'), findsOneWidget);
+      expect(find.text(kAppVersionLabel), findsOneWidget);
+      expect(find.text('Read'), findsOneWidget);
+      expect(find.text('Your numbers stay yours'), findsNothing);
+      expect(find.text('What we keep'), findsNothing);
+      expect(find.text('Privacy policy'), findsNothing);
+
+      await tester.tap(find.text('Terms of service'));
+      await tester.pumpAndSettle();
+      expect(find.text('Terms of Service'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('PrivacyPolicyScreen shows only the privacy policy', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(800, 1600);
@@ -296,13 +322,13 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        const MaterialApp(home: PrivacyAndAboutScreen()),
+        const MaterialApp(home: PrivacyPolicyScreen()),
       );
 
       await tester.pumpAndSettle();
 
       // Verify Header & Hero Card
-      expect(find.text('Privacy and about'), findsOneWidget);
+      expect(find.text('Privacy policy'), findsOneWidget);
       expect(find.text('Your numbers stay yours'), findsOneWidget);
       expect(
         find.text(
@@ -323,26 +349,7 @@ void main() {
       expect(find.text('AI'), findsOneWidget);
       expect(find.text('None (100% deterministic)'), findsOneWidget);
 
-      // Verify "About" section
-      expect(find.text('About'), findsOneWidget);
-      expect(find.text('Version'), findsOneWidget);
-      expect(find.text(kAppVersionLabel), findsOneWidget);
-      expect(find.text('Terms of service'), findsOneWidget);
-      expect(find.text('Privacy policy'), findsOneWidget);
-      expect(find.text('Read'), findsNWidgets(2));
-
-      // Tap "Terms of service" -> sheet opens
-      await tester.tap(find.text('Terms of service'));
-      await tester.pumpAndSettle();
-      expect(find.text('Terms of Service'), findsOneWidget);
-      expect(find.text('Close'), findsOneWidget);
-      await tester.tap(find.text('Close'));
-      await tester.pumpAndSettle();
-
-      // Tap "Privacy policy" -> sheet opens with the online-first summary.
-      await tester.tap(find.text('Privacy policy'));
-      await tester.pumpAndSettle();
-      expect(find.text('Privacy Policy'), findsOneWidget);
+      // The summary is on the page itself.
       expect(
         find.textContaining('Online-first + on-device math'),
         findsOneWidget,
@@ -352,11 +359,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Read full policy'), findsOneWidget);
-      expect(find.text('Terms'), findsOneWidget);
-      expect(find.text('Close'), findsOneWidget);
-      await tester.ensureVisible(find.text('Close'));
-      await tester.tap(find.text('Close'));
-      await tester.pumpAndSettle();
+
+      // Nothing from About is shown here.
+      expect(find.text('Version'), findsNothing);
+      expect(find.text(kAppVersionLabel), findsNothing);
+      expect(find.text('Terms of service'), findsNothing);
     });
   });
 }

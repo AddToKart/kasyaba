@@ -1744,12 +1744,13 @@ class TransactionMutator {
     return saveStatus;
   }
 
-  Future<void> createAccount({
+  /// Returns the new wallet's id when the server sends one.
+  Future<String?> createAccount({
     required String name,
     required String type,
     double openingBalance = 0,
   }) async {
-    await _dio.post(
+    final response = await _dio.post(
       '/accounts',
       data: {
         'name': name.trim(),
@@ -1763,6 +1764,9 @@ class TransactionMutator {
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
     _ref.invalidate(alertsProvider);
+    final body = response.data;
+    final data = body is Map ? body['data'] : null;
+    return data is Map ? data['id']?.toString() : null;
   }
 
   Future<void> archiveAccount(String accountId) async {
