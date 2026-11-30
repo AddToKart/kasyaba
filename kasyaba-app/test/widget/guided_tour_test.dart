@@ -68,7 +68,7 @@ void main() {
 
       container.read(tourStepProvider.notifier).state = 0;
       await qaSettle(tester);
-      expect(find.textContaining('Welcome to Kasyaba'), findsOneWidget);
+      expect(find.textContaining('Welcome to KasyaBa?'), findsOneWidget);
       expect(find.textContaining('Skip'), findsNothing);
       expect(appHandlesBack, isTrue);
       // Neither Android Back nor a tap outside the card closes it.

@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
 import {
+  addMonthsClamped,
   billDatesBetween,
   computeProjection,
   estimateEverydaySpending,
@@ -38,6 +39,35 @@ const input = (over: Partial<ProjectionInput> = {}): ProjectionInput => ({
   goals: [],
   thisMonth: { incomeReceived: d(0), payReceived: d(0), everydaySpent: d(0), billsPaid: d(0), loansPaid: d(0) },
   ...over,
+});
+
+describe('a saved payment plan', () => {
+  // The app shows the installment dates, then saves one bill that starts on the
+  // first of them and ends on the last. Both must fall on the same days.
+  it.each(['2026-11-20', '2026-12-31', '2027-01-29', '2027-01-31'])(
+    'falls on the days that were forecast, starting %s',
+    (first) => {
+      const count = 6;
+      const forecast = computeProjection(
+        input({
+          today: day('2026-11-20'),
+          installment: { monthly: d(1000), count, firstPaymentOn: day(first) },
+        }),
+      ).installmentPayments.map((p) => p.date);
+      const saved = billDatesBetween(
+        bill({
+          startsOn: day(first),
+          dayOfMonth: day(first).getUTCDate(),
+          endsOn: addMonthsClamped(day(first), count - 1),
+        }),
+        day('2026-11-20'),
+        day('2027-12-31'),
+      ).map(iso);
+
+      expect(forecast).toHaveLength(count);
+      expect(saved).toEqual(forecast);
+    },
+  );
 });
 
 describe('billDatesBetween', () => {

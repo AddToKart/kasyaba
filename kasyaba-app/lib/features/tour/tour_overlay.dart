@@ -170,8 +170,8 @@ class _TourOverlayState extends State<TourOverlay> {
             const SizedBox(height: 12),
             Text(
               firstName.isEmpty
-                  ? 'Welcome to Kasyaba!'
-                  : 'Welcome to Kasyaba, $firstName!',
+                  ? 'Welcome to KasyaBa?'
+                  : 'Hi, $firstName!\nWelcome to KasyaBa?',
               style: _display(context, 27),
             ),
             const SizedBox(height: 12),

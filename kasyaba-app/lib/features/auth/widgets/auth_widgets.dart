@@ -428,7 +428,7 @@ class AuthBrandHeader extends StatelessWidget {
         const KasyabaLogoMark(),
         const SizedBox(width: 12),
         Text(
-          'Kasyaba',
+          'KasyaBa?',
           style: GoogleFonts.bricolageGrotesque(
             color: colors.textPrimary,
             fontSize: 26,

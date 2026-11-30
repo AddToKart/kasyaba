@@ -57,7 +57,7 @@ class _KasyabaAppState extends ConsumerState<KasyabaApp>
     ref.watch(sessionDataResetProvider);
 
     return MaterialApp.router(
-      title: 'Kasyaba',
+      title: 'KasyaBa?',
       debugShowCheckedModeBanner: false,
       theme: AppTheme().light,
       darkTheme: AppTheme().dark,

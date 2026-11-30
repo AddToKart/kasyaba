@@ -101,8 +101,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const SizedBox(height: 4),
                   Text(
                     isAllowance
-                        ? 'Set your allowance and when it arrives so Kasyaba can compute your daily safe-to-spend and forecast your money.'
-                        : 'Set your salary and payout schedule so Kasyaba can accurately compute your daily safe-to-spend and forecast your money.',
+                        ? 'Set your allowance and when it arrives so KasyaBa? can compute your daily safe-to-spend and forecast your money.'
+                        : 'Set your salary and payout schedule so KasyaBa? can accurately compute your daily safe-to-spend and forecast your money.',
                     style: GoogleFonts.dmSans(
                       fontSize: 14,
                       color: context.kColors.textSecondary,
@@ -111,7 +111,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const SizedBox(height: 18),
                   SlidingSegmentedPill(
                     key: const ValueKey('income-type'),
-                    items: const ['Salary', 'Allowance (student)'],
+                    items: const ['Employee', 'Student'],
                     selectedIndex: isAllowance ? 1 : 0,
                     height: 52,
                     borderRadius: 26,
@@ -160,7 +160,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ? 'Enter the total allowance you usually receive in a month.'
                           : !isCalculatorMode
                           ? 'Enter the actual take-home pay deposited into your account each month.'
-                          : 'Enter your basic salary before deductions. Kasyaba will automatically compute PH SSS, PhilHealth, Pag-IBIG, and tax deductions.',
+                          : 'Enter your basic salary before deductions. KasyaBa? will automatically compute PH SSS, PhilHealth, Pag-IBIG, and tax deductions.',
                       key: ValueKey('$isAllowance-$isCalculatorMode'),
                       style: GoogleFonts.dmSans(
                         fontSize: 13,
@@ -649,7 +649,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Update your display name as it appears in Kasyaba.',
+                  'Update the display name that KasyaBa? shows.',
                   style: GoogleFonts.dmSans(
                     fontSize: 14,
                     color: context.kColors.textSecondary,
@@ -1180,7 +1180,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Choose how Kasyaba looks on this device.',
+                'Choose how KasyaBa? looks on this device.',
                 style: GoogleFonts.dmSans(
                   fontSize: 14,
                   color: context.kColors.textSecondary,
@@ -1444,7 +1444,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   _divider(),
                   _SettingsRow(
-                    title: 'About Kasyaba',
+                    title: 'About KasyaBa?',
                     subtitle: 'Version $kAppVersionLabel',
                     onTap: () => context.push('/settings/about'),
                   ),

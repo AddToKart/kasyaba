@@ -84,8 +84,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     super.dispose();
   }
 
-  bool get _hasIncome => _incomeType != IncomeType.other;
-
   bool get _isAllowance => _incomeType == IncomeType.allowance;
 
   static double _parse(TextEditingController controller) =>
@@ -138,15 +136,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   void _next() {
     FocusScope.of(context).unfocus();
-    setState(() {
-      // "Something else" has no regular payday to ask about.
-      _step += (_step == 0 && !_hasIncome) ? 2 : 1;
-    });
+    setState(() => _step += 1);
   }
 
-  void _back() {
-    setState(() => _step -= (_step == 2 && !_hasIncome) ? 2 : 1);
-  }
+  void _back() => setState(() => _step -= 1);
 
   Future<void> _finish() async {
     setState(() => _isSaving = true);
@@ -155,9 +148,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       final monthly = monthlyAmount(_parse(_amount), _frequency);
       await mutator.updateProfile(
         incomeType: _incomeType!.name,
-        salaryAmount: _hasIncome ? (monthly * 100).round() / 100 : null,
-        paydayFrequency: _hasIncome ? _frequency.value : null,
-        paydaySchedule: _hasIncome ? _savedSchedule : null,
+        salaryAmount: (monthly * 100).round() / 100,
+        paydayFrequency: _frequency.value,
+        paydaySchedule: _savedSchedule,
       );
 
       // Skip wallets that already exist, so retrying never duplicates one.
@@ -345,20 +338,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _incomeOption(
       IncomeType.salary,
       Icons.account_balance_wallet_outlined,
-      'Salary',
+      'Employee',
       'Paid on a regular schedule',
     ),
     _incomeOption(
       IncomeType.allowance,
       Icons.school_outlined,
-      'Allowance',
+      'Student',
       'From family or a scholarship',
-    ),
-    _incomeOption(
-      IncomeType.other,
-      Icons.refresh_rounded,
-      'Something else',
-      'Gifts, savings, other income',
     ),
   ];
 
@@ -611,8 +598,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final profile = UserProfile(
       id: '',
       email: '',
-      paydayFrequency: _hasIncome ? _frequency.value : 'semi-monthly',
-      paydaySchedule: _hasIncome ? _savedSchedule : '15th & 30th',
+      paydayFrequency: _frequency.value,
+      paydaySchedule: _savedSchedule,
     );
     final calc = calculateDailySafeSpend(
       totalLiquidBalance: _total,
@@ -625,7 +612,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       ..._title(
         'ALL DONE',
         firstName.isEmpty ? "You're all set." : "You're all set, $firstName.",
-        'Here is what Kasyaba worked out for you.',
+        'Here is what KasyaBa? worked out for you.',
       ),
       _panel([
         _label('SAFE TO SPEND TODAY'),
@@ -638,15 +625,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
         ),
         Text(
-          _hasIncome
-              ? 'For the next ${daysPhrase(calc.daysUntilPayday)}, until ${DateFormat('MMM d').format(calc.nextPayday)}'
-              : 'Assumes paydays on the 15th and 30th. You can change this in Profile.',
+          'For the next ${daysPhrase(calc.daysUntilPayday)}, until ${DateFormat('MMM d').format(calc.nextPayday)}',
           style: _muted(13),
         ),
         Divider(height: 28, color: context.kColors.divider),
         _line('Balance', CurrencyFormatter.format(_total)),
-        if (_hasIncome)
-          _line(
+        _line(
             _isAllowance ? 'Next allowance' : 'Next payday',
             '${DateFormat('MMM d').format(calc.nextPayday)} · '
                 '${CurrencyFormatter.format(amountPerPayday(_parse(_amount), _frequency))}',

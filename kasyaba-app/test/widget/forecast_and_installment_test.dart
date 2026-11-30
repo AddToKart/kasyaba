@@ -27,6 +27,7 @@ import 'package:kasyaba/features/savings/screens/create_goal_screen.dart';
 import 'package:kasyaba/features/transactions/widgets/category_picker_sheet.dart';
 import 'package:kasyaba/shared/widgets/pill_button.dart';
 
+import 'support/kasya_date.dart';
 import 'support/qa_harness.dart';
 
 const _amortizationId = '88888888-8888-4888-8888-888888888888';
@@ -96,11 +97,14 @@ Future<QaHarness> _open(
 }
 
 Future<void> _type(WidgetTester tester, String amount) async {
-  for (final key in amount.split('')) {
-    await tester.tap(find.byKey(ValueKey('keypad-$key')));
-    await tester.pump();
-  }
+  await tester.enterText(find.byKey(const ValueKey('kasya-amount')), amount);
+  await tester.pump();
 }
+
+String _amountText(WidgetTester tester) => tester
+    .widget<TextField>(find.byKey(const ValueKey('kasya-amount')))
+    .controller!
+    .text;
 
 void main() {
   group('payment dates', () {
@@ -238,17 +242,39 @@ void main() {
       final preset = kPurchasePresets.first.items.first;
       await _open(tester, KasyaCheckScreen(preset: preset));
 
-      expect(find.text('₱ 94,990'), findsOneWidget);
+      expect(_amountText(tester), '94990');
       final item = tester.widget<TextField>(
         find.byKey(const ValueKey('kasya-item')),
       );
       expect(item.controller!.text, preset.name);
-      await _tap(tester, find.byKey(const ValueKey('keypad-backspace')));
-      expect(find.text('₱ 9,499'), findsOneWidget);
+      await _type(tester, '89500');
+      expect(_amountText(tester), '89500');
     });
   });
 
   group('KasyaBa?', () {
+    testWidgets('the price is typed with the phone keyboard', (tester) async {
+      await _open(tester, const KasyaCheckScreen());
+
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey('kasya-amount')),
+      );
+      expect(
+        field.keyboardType,
+        const TextInputType.numberWithOptions(decimal: true),
+      );
+      expect(field.readOnly, isFalse);
+      // The app's own number pad is gone.
+      for (final digit in ['1', '5', '9']) {
+        expect(find.text(digit), findsNothing, reason: digit);
+      }
+      // Letters and extra decimals never get in.
+      await _type(tester, '12a');
+      expect(_amountText(tester), '');
+      await _type(tester, '1250.50');
+      expect(_amountText(tester), '1250.50');
+    });
+
     testWidgets('no warning when every later payment is covered', (
       tester,
     ) async {
@@ -256,6 +282,7 @@ void main() {
 
       await _type(tester, '3000');
       await _tap(tester, find.text('Installment'));
+      await pickKasyaToday(tester);
       await _tap(tester, find.text('Check it'));
 
       expect(find.byType(ComingMonthsPanel), findsOneWidget);
@@ -448,11 +475,11 @@ void main() {
 
       await _type(tester, '3000');
       await _tap(tester, find.text('Installment'));
+      await pickKasyaToday(tester);
       await _tap(tester, find.text('Check it'));
       expect(find.text('Hindi Kasya.'), findsOneWidget);
 
       await _tap(tester, find.text('Add all 3 payments to my plan'));
-      await _tap(tester, find.text('OK'));
       await tester.pumpAndSettle(const Duration(seconds: 8));
 
       expect(find.text('Added to your plan'), findsOneWidget);
@@ -475,15 +502,15 @@ void main() {
       expect(find.textContaining('Suggested prices only'), findsOneWidget);
       await _tap(tester, find.text('iPhone 18 Pro 256GB'));
 
-      expect(find.text('₱ 94,990'), findsOneWidget);
+      expect(_amountText(tester), '94990');
       final item = tester.widget<TextField>(
         find.byKey(const ValueKey('kasya-item')),
       );
       expect(item.controller!.text, 'iPhone 18 Pro 256GB');
 
       // Both stay editable: here the price is changed on the keypad.
-      await _tap(tester, find.byKey(const ValueKey('keypad-backspace')));
-      expect(find.text('₱ 9,499'), findsOneWidget);
+      await _type(tester, '89500');
+      expect(_amountText(tester), '89500');
     });
 
     testWidgets('an installment is checked against every coming payday', (
@@ -516,6 +543,7 @@ void main() {
 
       await _type(tester, '3000');
       await _tap(tester, find.text('Installment'));
+      await pickKasyaToday(tester);
       await _tap(tester, find.text('Check it'));
 
       expect(find.byType(ComingMonthsPanel), findsOneWidget);
@@ -606,44 +634,111 @@ void main() {
       expect(find.textContaining('You stay above ₱0'), findsOneWidget);
     });
 
-    testWidgets('adding an installment saves payment 1 and the other bills', (
-      tester,
-    ) async {
-      final harness = await _open(tester, const KasyaCheckScreen());
+    String day(DateTime d) => d.toIso8601String().substring(0, 10);
 
-      await tester.enterText(
-        find.byKey(const ValueKey('kasya-item')),
-        'Laptop',
-      );
+    for (final (label, ahead) in [('today', 0), ('a later date', 20)]) {
+      testWidgets('a plan starting $label saves the dates the forecast used', (
+        tester,
+      ) async {
+        final asked = <ProjectionQuery>[];
+        final harness = await _open(
+          tester,
+          const KasyaCheckScreen(),
+          asked: asked,
+        );
+        final first = daysFromToday(ahead);
+
+        await tester.enterText(
+          find.byKey(const ValueKey('kasya-item')),
+          'Laptop',
+        );
+        await _type(tester, '3000');
+        await _tap(tester, find.text('Installment'));
+        if (ahead > 0) {
+          await pickKasyaDate(tester, first);
+        } else {
+          await pickKasyaToday(tester);
+        }
+        await _tap(tester, find.text('Check it'));
+
+        // The forecast is asked about the chosen date. Today is left out,
+        // which is what the server assumes.
+        expect(asked.last.installmentStart, ahead > 0 ? day(first) : null);
+
+        await _tap(tester, find.text('Add all 3 payments to my plan'));
+        await tester.pumpAndSettle(const Duration(seconds: 8));
+
+        // No second question about the date.
+        expect(find.byType(DatePickerDialog), findsNothing);
+        expect(find.text('Added to your plan'), findsOneWidget);
+        // Every payment is in the one bill, so Plan shows the first date too.
+        expect(harness.adapter.calls('POST', '/expenses'), isEmpty);
+        final bill = harness.adapter
+            .calls('POST', '/bill-templates')
+            .single
+            .jsonBody!;
+        expect(bill['name'], 'Laptop installment');
+        expect(bill['defaultAmount'], '1000.00');
+        expect(bill['recurrence'], 'monthly');
+        expect(bill['categoryId'], _amortizationId);
+        expect('${bill['startsOn']}'.substring(0, 10), day(first));
+        // Later months fall on the same day as the first.
+        expect(bill['dayOfMonth'], first.day);
+        expect(
+          '${bill['endsOn']}'.substring(0, 10),
+          day(addMonthsClamped(first, 2)),
+        );
+      });
+
+      testWidgets('a purchase made $label stays planned on that date', (
+        tester,
+      ) async {
+        final asked = <ProjectionQuery>[];
+        final harness = await _open(
+          tester,
+          const KasyaCheckScreen(),
+          asked: asked,
+        );
+        final when = daysFromToday(ahead);
+
+        await _type(tester, '3000');
+        if (ahead > 0) await pickKasyaDate(tester, when);
+        await _tap(tester, find.text('Check it'));
+        expect(asked.last.purchaseDate, ahead > 0 ? day(when) : null);
+
+        await _tap(tester, find.text('Add as planned expense'));
+        await tester.pumpAndSettle(const Duration(seconds: 8));
+
+        expect(find.byType(DatePickerDialog), findsNothing);
+        final saved = harness.adapter
+            .calls('POST', '/expenses')
+            .single
+            .jsonBody!;
+        expect('${saved['spentAt']}'.substring(0, 10), day(when));
+        // Even today, nothing leaves the balance until it is confirmed.
+        expect(saved['status'], 'planned');
+      });
+    }
+
+    testWidgets('a payment plan waits for a connection', (tester) async {
+      await _open(tester, const KasyaCheckScreen(), online: false);
+
       await _type(tester, '3000');
       await _tap(tester, find.text('Installment'));
+      await pickKasyaToday(tester);
       await _tap(tester, find.text('Check it'));
-      await _tap(tester, find.text('Add all 3 payments to my plan'));
-      // The date picker offers the next payday.
-      await _tap(tester, find.text('OK'));
-      await tester.pumpAndSettle(const Duration(seconds: 8));
 
-      final first = harness.adapter.calls('POST', '/expenses').single.jsonBody!;
-      expect(first['amount'], '1000.00');
-      expect(first['description'], 'Laptop (1 of 3)');
-
-      final bill = harness.adapter
-          .calls('POST', '/bill-templates')
-          .single
-          .jsonBody!;
-      final firstOn = DateTime.parse('${first['spentAt']}'.substring(0, 10));
-      String day(DateTime d) => d.toIso8601String().substring(0, 10);
-      expect(bill['name'], 'Laptop installment');
-      expect(bill['defaultAmount'], '1000.00');
-      expect(bill['recurrence'], 'monthly');
-      expect(bill['categoryId'], _amortizationId);
       expect(
-        '${bill['startsOn']}'.substring(0, 10),
-        day(addMonthsClamped(firstOn, 1)),
+        find.text('Adding a payment plan needs a connection.'),
+        findsOneWidget,
       );
       expect(
-        '${bill['endsOn']}'.substring(0, 10),
-        day(addMonthsClamped(firstOn, 2)),
+        tester
+            .widget<PillButton>(
+              find.widgetWithText(PillButton, 'Add all 3 payments to my plan'),
+            )
+            .onPressed,
+        isNull,
       );
     });
   });

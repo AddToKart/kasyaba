@@ -16,6 +16,7 @@ import '../../../core/utils/deterministic_math.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/offline_status.dart';
+import '../widgets/dashboard_skeleton.dart';
 import '../widgets/dashboard_tokens.dart';
 import '../widgets/dashboard_header.dart';
 import '../widgets/hero_safe_spend_card.dart';
@@ -336,6 +337,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       (dashboardData?.expenses ?? 0.0).toDouble(),
     );
 
+    // The same rule the other cards follow, so all of them wait together: the
+    // first load, and a reload such as after signing in. A refresh keeps what
+    // is already shown.
+    final isHomeLoading = dashboardAsync.maybeWhen(
+      loading: () => true,
+      orElse: () => false,
+    );
+
     return Scaffold(
       backgroundColor: colors.canvas,
       body: Stack(
@@ -401,39 +410,46 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     // ── Hero Balance Card: "Safe to spend today" ──
                     FadeSlideEntrance.staggered(
                       index: 0,
-                      child: dashboardAsync.when(
-                        loading: () =>
-                            const _DashboardCardSkeleton(height: 220),
-                        error: (e, _) => _DashboardErrorCard(
-                          message: friendlyErrorMessage(e),
-                          onRetry: () => ref.invalidate(dashboardProvider),
-                        ),
-                        data: (data) => TourAnchor(
-                          id: TourTargets.hero,
-                          child: HeroSafeSpendCard(
-                          totalBalance: adjustedBalance,
-                          today: calculateTodayAllowance(
-                            safeSpendCalc,
-                            transactions,
-                            excludedAccountIds: excludedAccountIds,
+                      child: LoadingSwap(
+                        isLoading: isHomeLoading,
+                        skeleton: const HeroCardSkeleton(),
+                        child: () => dashboardAsync.when(
+                          loading: () => const HeroCardSkeleton(),
+                          error: (e, _) => _DashboardErrorCard(
+                            message: friendlyErrorMessage(e),
+                            onRetry: () => ref.invalidate(dashboardProvider),
                           ),
-                          safeSpendCalc: safeSpendCalc,
-                          isVisible: _isBalanceVisible,
-                          onToggleVisibility: () => setState(
-                            () => _isBalanceVisible = !_isBalanceVisible,
+                          data: (data) => TourAnchor(
+                            id: TourTargets.hero,
+                            child: HeroSafeSpendCard(
+                              totalBalance: adjustedBalance,
+                              today: calculateTodayAllowance(
+                                safeSpendCalc,
+                                transactions,
+                                excludedAccountIds: excludedAccountIds,
+                              ),
+                              safeSpendCalc: safeSpendCalc,
+                              isVisible: _isBalanceVisible,
+                              onToggleVisibility: () => setState(
+                                () => _isBalanceVisible = !_isBalanceVisible,
+                              ),
+                              onExpense: () => context.push(
+                                '/transactions/add',
+                                extra: 'expense',
+                              ),
+                              onIncome: () => context.push(
+                                '/transactions/add',
+                                extra: 'income',
+                              ),
+                              onTapBreakdown: () => _openBreakdown(
+                                safeSpendCalc,
+                                userProfileAsync
+                                        .valueOrNull
+                                        ?.minimumBalanceThreshold ??
+                                    0,
+                              ),
+                            ),
                           ),
-                          onExpense: () =>
-                              context.push('/transactions/add', extra: 'expense'),
-                          onIncome: () =>
-                              context.push('/transactions/add', extra: 'income'),
-                          onTapBreakdown: () => _openBreakdown(
-                            safeSpendCalc,
-                            userProfileAsync
-                                    .valueOrNull
-                                    ?.minimumBalanceThreshold ??
-                                0,
-                          ),
-                        ),
                         ),
                       ),
                     ),
@@ -461,8 +477,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     // ── "KasyaBa?" Purchase Affordability CTA ──
                     FadeSlideEntrance.staggered(
                       index: 3,
-                      child: KasyaBaAffordabilityCard(
-                        onTap: () => openKasyaCheck(context),
+                      child: LoadingSwap(
+                        isLoading: isHomeLoading,
+                        skeleton: const KasyaBaCardSkeleton(),
+                        child: () => KasyaBaAffordabilityCard(
+                          onTap: () => openKasyaCheck(context),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -471,7 +491,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     FadeSlideEntrance.staggered(
                       index: 2,
                       child: dashboardAsync.when(
-                        loading: () => const _DashboardCardSkeleton(height: 72),
+                        loading: () => const QuickStatsSkeleton(),
                         error: (e, _) => KasyabaErrorCard(
                           message: friendlyErrorMessage(e),
                           onRetry: () => ref.invalidate(dashboardProvider),
@@ -503,8 +523,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     FadeSlideEntrance.staggered(
                       index: 5,
                       child: dashboardAsync.when(
-                        loading: () =>
-                            const _DashboardCardSkeleton(height: 180),
+                        loading: () => const SpendingCardSkeleton(),
                         error: (e, _) => KasyabaErrorCard(
                           message: friendlyErrorMessage(e),
                           onRetry: () => ref.invalidate(dashboardProvider),
@@ -521,8 +540,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     FadeSlideEntrance.staggered(
                       index: 5,
                       child: transactionsAsync.when(
-                        loading: () =>
-                            const _DashboardCardSkeleton(height: 180),
+                        loading: () => const ActivityCardSkeleton(),
                         error: (e, _) => KasyabaErrorCard(
                           message: friendlyErrorMessage(e),
                           onRetry: () => ref.invalidate(transactionsProvider),
@@ -692,7 +710,7 @@ class _DeficitAlertCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Your upcoming bills and savings commitments exceed your current cash by ${CurrencyFormatter.format(deficitAmount)}. Kasyaba has paused daily spending (₱0.00/day) until your next payday on $formattedPayday to protect you from running out of funds.',
+            'Your upcoming bills and savings commitments exceed your current cash by ${CurrencyFormatter.format(deficitAmount)}. KasyaBa? has paused daily spending (₱0.00/day) until your next payday on $formattedPayday to protect you from running out of funds.',
             style: GoogleFonts.dmSans(
               fontSize: 13,
               color: colors.textSecondary,
@@ -786,25 +804,6 @@ class _DeficitAlertCard extends StatelessWidget {
 }
 
 // ─── Skeletons & Errors ──────────────────────────────────────────
-
-class _DashboardCardSkeleton extends StatelessWidget {
-  final double height;
-
-  const _DashboardCardSkeleton({required this.height});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.kColors;
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: colors.skeletonFill,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colors.cardBorder),
-      ),
-    );
-  }
-}
 
 class _DashboardErrorCard extends StatelessWidget {
   final String message;

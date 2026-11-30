@@ -1535,6 +1535,9 @@ class TransactionMutator {
     required String description,
     required DateTime spentAt,
     String? notes,
+    // Keeps it planned even when dated today: nothing leaves the balance until
+    // the user confirms it happened.
+    bool isPlanned = false,
   }) async {
     final cacheService = _ref.read(cacheServiceProvider);
     final userId = _currentUserId();
@@ -1573,7 +1576,7 @@ class TransactionMutator {
       'amount': formattedAmount,
       'description': description,
       'spentAt': dateIso,
-      'status': _statusForDate(spentAt),
+      'status': isPlanned ? 'planned' : _statusForDate(spentAt),
       'clientMutationId': _uuid.v4(),
       if (categoryName != null && categoryName.isNotEmpty)
         'categoryName': categoryName,

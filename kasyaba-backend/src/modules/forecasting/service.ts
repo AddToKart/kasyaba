@@ -726,7 +726,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       snapshotId: currentSnapshot.id,
       type: 'month_end',
       severity: 'info',
-      title: 'Welcome to Kasyaba',
+      title: 'Welcome to KasyaBa?',
       message: 'Add your salary and payday to see your forecast.',
       reasonData: { isNewUser: true },
       effectiveDate: now,

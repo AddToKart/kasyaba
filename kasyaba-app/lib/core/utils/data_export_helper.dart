@@ -169,7 +169,7 @@ class DataExportHelper {
       return const BackupValidationResult(
         isValid: false,
         errorMessage:
-            'This is not a Kasyaba data file. No accounts, transactions, or user records found.',
+            'This is not a KasyaBa? data file. No accounts, transactions, or user records found.',
       );
     }
 

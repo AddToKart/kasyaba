@@ -7,7 +7,7 @@
     <!-- Reminders use inexact scheduling, so no exact-alarm permission is
          requested (neither SCHEDULE_EXACT_ALARM nor USE_EXACT_ALARM). -->
     <application
-        android:label="Kasyaba"
+        android:label="KasyaBa?"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"

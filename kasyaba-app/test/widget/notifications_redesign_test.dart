@@ -33,7 +33,7 @@ void main() {
         id: 'alert-3',
         type: 'info',
         severity: 'info',
-        title: 'Welcome to Kasyaba',
+        title: 'Welcome to KasyaBa?',
         message: 'Add your salary and payday to see\nyour forecast.',
         createdAt: DateTime(now.year, now.month, now.day - 3, 10, 30),
         readAt: DateTime(now.year, now.month, now.day - 2),
@@ -69,7 +69,7 @@ void main() {
 
     // Verify "EARLIER" section and items
     expect(find.text('EARLIER'), findsOneWidget);
-    expect(find.text('Welcome to Kasyaba'), findsOneWidget);
+    expect(find.text('Welcome to KasyaBa?'), findsOneWidget);
     expect(
         find.text('Add your salary and payday to see\nyour forecast.'),
         findsOneWidget);

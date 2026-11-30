@@ -562,7 +562,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
                   title: null,
                   titleColor: context.kColors.textPrimary,
                   message:
-                      'Choose a file you downloaded from Kasyaba, or paste its text. We check it before changing anything.',
+                      'Choose a KasyaBa? data file you downloaded, or paste its text. We check it before changing anything.',
                   messageColor: context.kColors.textSecondary,
                 )
               else if (!res.isValid)

@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/core/utils/deterministic_math.dart';
 import 'package:kasyaba/core/utils/next_payday_estimate.dart';
 import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
+import 'package:kasyaba/shared/widgets/pill_button.dart';
 
+import 'package:kasyaba/core/utils/bill_schedule.dart';
+
+import 'support/kasya_date.dart';
 import 'support/qa_harness.dart';
 
 /// Nov 20, 2026 with the 15th & 30th schedule: payday Nov 30, then Dec 15.
@@ -110,59 +115,204 @@ void main() {
     expect(paycheckAmount(26000, 'semi-monthly'), 13000);
   });
 
-  Future<void> check(WidgetTester tester, String amount, double? salary) async {
+  Future<void> open(WidgetTester tester, String amount, double? salary) async {
     await QaHarness().pumpScreen(
       tester,
       const KasyaCheckScreen(),
       overrides: qaDefaultDataOverrides(profile: _profile(salary)),
       viewport: const Size(400, 1800),
     );
-    for (final key in amount.split('')) {
-      await tester.tap(find.byKey(ValueKey('keypad-$key')));
-      await tester.pump();
-    }
-    await tester.tap(find.text('Check it'));
+    await tester.enterText(find.byKey(const ValueKey('kasya-amount')), amount);
+    await tester.pump();
+  }
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
     await qaSettle(tester);
-    await tester.tap(find.byTooltip('Choose when to buy'));
+    await tester.tap(finder);
     await qaSettle(tester);
   }
 
-  testWidgets('choosing the next payday re-checks and says it is an estimate', (
+  testWidgets('the date is asked before checking', (tester) async {
+    await open(tester, '500', 60000);
+    final today = daysFromToday(0);
+
+    expect(find.text('When will you buy it?'), findsOneWidget);
+    expect(
+      kasyaDateText(tester),
+      'Today, ${DateFormat('MMM d').format(today)}',
+    );
+    await openKasyaDate(tester);
+    var dialog = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog));
+    expect(dialog.firstDate, today);
+    // One purchase can be anywhere in the forecast year.
+    expect(dialog.lastDate, addMonthsClamped(today, 12));
+    await tap(tester, find.text('Cancel'));
+
+    await tap(tester, find.text('Installment'));
+    expect(
+      find.text('When should your first installment be due?'),
+      findsOneWidget,
+    );
+    // No date is assumed for a payment plan.
+    expect(kasyaDateText(tester), 'Choose a date');
+    await openKasyaDate(tester);
+    dialog = tester.widget<DatePickerDialog>(find.byType(DatePickerDialog));
+    expect(dialog.firstDate, today);
+    // Bills are only listed about two months ahead.
+    expect(dialog.lastDate, addMonthsClamped(today, 2));
+  });
+
+  PillButton checkButton(WidgetTester tester) =>
+      tester.widget<PillButton>(find.widgetWithText(PillButton, 'Check it'));
+
+  testWidgets('a payment plan cannot be checked until a date is chosen', (
+    tester,
+  ) async {
+    await open(tester, '9000', 60000);
+    await tap(tester, find.text('Installment'));
+
+    expect(checkButton(tester).onPressed, isNull);
+    expect(
+      find.text('Choose the first due date below to check it.'),
+      findsOneWidget,
+    );
+    // No verdict is previewed against an assumed date either.
+    expect(find.textContaining('Until payday:'), findsNothing);
+
+    // Closing the calendar chooses nothing.
+    await openKasyaDate(tester);
+    await tap(tester, find.text('Cancel'));
+    expect(kasyaDateText(tester), 'Choose a date');
+    expect(checkButton(tester).onPressed, isNull);
+
+    // Today can be chosen like any other day.
+    await pickKasyaToday(tester);
+    expect(
+      kasyaDateText(tester),
+      'Today, ${DateFormat('MMM d').format(daysFromToday(0))}',
+    );
+    expect(checkButton(tester).onPressed, isNotNull);
+    expect(find.textContaining('Until payday:'), findsOneWidget);
+  });
+
+  testWidgets('a purchase date does not answer the installment question', (
+    tester,
+  ) async {
+    await open(tester, '500', 60000);
+
+    await pickKasyaDate(tester, daysFromToday(200));
+    await tap(tester, find.text('Installment'));
+    expect(kasyaDateText(tester), 'Choose a date');
+
+    // Each question keeps its own answer.
+    await pickKasyaDate(tester, daysFromToday(10));
+    await tap(tester, find.text('Pay in full'));
+    expect(
+      kasyaDateText(tester),
+      DateFormat('EEE, MMM d, yyyy').format(daysFromToday(200)),
+    );
+    await tap(tester, find.text('Installment'));
+    expect(
+      kasyaDateText(tester),
+      DateFormat('EEE, MMM d, yyyy').format(daysFromToday(10)),
+    );
+  });
+
+  testWidgets('a date after payday is checked against that paycheck', (
     tester,
   ) async {
     // ₱9,000 is Medyo kasya against today's money. A ₱60,000 monthly salary
-    // pays ₱30,000 per half month.
-    await check(tester, '9000', 60000);
+    // pays ₱30,000 per half month. Thirty days on is always past a payday.
+    await open(tester, '9000', 60000);
+    final later = daysFromToday(30);
 
-    await tester.tap(find.textContaining('Next payday ·'));
-    await qaSettle(tester);
+    await pickKasyaDate(tester, later);
+    expect(find.textContaining('From '), findsOneWidget);
+    await tap(tester, find.text('Check it'));
 
     expect(find.text('Estimate for your next paycheck'), findsOneWidget);
     expect(find.text('Expected paycheck'), findsOneWidget);
-    // ₱9,000 of a ₱30,000 paycheck.
     expect(find.text('Kasya.'), findsOneWidget);
     expect(find.textContaining('Estimated safe money from'), findsOneWidget);
-    expect(find.textContaining('Paid on'), findsOneWidget);
-
-    // Back to today restores today's verdict.
-    await tester.tap(find.byTooltip('Choose when to buy'));
-    await qaSettle(tester);
-    await tester.tap(find.text('Today').last);
-    await qaSettle(tester);
-    expect(find.text('Medyo Kasya.'), findsOneWidget);
-    expect(find.text('Estimate for your next paycheck'), findsNothing);
+    expect(
+      find.text('Paid on ${DateFormat('MMM d').format(later)}'),
+      findsOneWidget,
+    );
+    // The result shows the date; there is no second date control on it.
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('kasya-result-date'))).data,
+      DateFormat('MMM d').format(later),
+    );
+    expect(find.byTooltip('Choose when to buy'), findsNothing);
   });
 
-  testWidgets('without pay details the payday choice is disabled', (
+  // The next payday on the test profile's schedule.
+  DateTime nextPayday() {
+    final day = calculateDailySafeSpend(
+      totalLiquidBalance: 0,
+      bills: const [],
+      goals: const [],
+      profile: _profile(60000),
+    ).nextPayday;
+    return DateTime(day.year, day.month, day.day);
+  }
+
+  testWidgets('an installment due on payday uses the money held now', (
     tester,
   ) async {
-    await check(tester, '500', null);
+    // Safe-to-spend holds a bill due on payday back from today's money.
+    await open(tester, '9000', 60000);
+    await tap(tester, find.text('Installment'));
+    await pickKasyaDate(tester, nextPayday());
+    await tap(tester, find.text('Check it'));
 
-    expect(find.text('Next payday: set up your pay in Profile'), findsOneWidget);
-    await tester.tap(
-      find.text('Next payday: set up your pay in Profile'),
-    );
-    await qaSettle(tester);
     expect(find.text('Estimate for your next paycheck'), findsNothing);
+    expect(find.textContaining('Safe money until'), findsOneWidget);
+  });
+
+  testWidgets('an installment due after payday uses that paycheck', (
+    tester,
+  ) async {
+    await open(tester, '9000', 60000);
+    await tap(tester, find.text('Installment'));
+    final payday = nextPayday();
+    await pickKasyaDate(
+      tester,
+      DateTime(payday.year, payday.month, payday.day + 1),
+    );
+    await tap(tester, find.text('Check it'));
+
+    expect(find.text('Estimate for your next paycheck'), findsOneWidget);
+  });
+
+  testWidgets('a purchase on payday itself uses that paycheck', (tester) async {
+    await open(tester, '9000', 60000);
+    await pickKasyaDate(tester, nextPayday());
+    await tap(tester, find.text('Check it'));
+
+    expect(find.text('Estimate for your next paycheck'), findsOneWidget);
+  });
+
+  testWidgets('today is checked against the money held now', (tester) async {
+    await open(tester, '9000', 60000);
+
+    await tap(tester, find.text('Check it'));
+
+    expect(find.text('Medyo Kasya.'), findsOneWidget);
+    expect(find.text('Estimate for your next paycheck'), findsNothing);
+    expect(find.text('Paid today'), findsOneWidget);
+  });
+
+  testWidgets('without pay details a later date uses the money held now', (
+    tester,
+  ) async {
+    await open(tester, '500', null);
+
+    await pickKasyaDate(tester, daysFromToday(30));
+    await tap(tester, find.text('Check it'));
+
+    expect(find.text('Estimate for your next paycheck'), findsNothing);
+    expect(find.textContaining('Safe money until'), findsOneWidget);
   });
 }

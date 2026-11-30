@@ -25,7 +25,7 @@ void main() {
     await qaTapVisible(tester, find.text('Appearance'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Choose how Kasyaba looks on this device.'), findsOneWidget);
+    expect(find.text('Choose how KasyaBa? looks on this device.'), findsOneWidget);
     expect(find.text('Dark'), findsWidgets);
     expect(find.text('Light'), findsOneWidget);
     expect(find.text('System'), findsOneWidget);

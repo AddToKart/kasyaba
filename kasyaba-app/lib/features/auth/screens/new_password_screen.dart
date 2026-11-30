@@ -142,7 +142,7 @@ class _NewPasswordScreenState extends ConsumerState<NewPasswordScreen> {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Set a strong password to secure your Kasyaba account.',
+                                'Set a strong password to secure your KasyaBa? account.',
                                 style: GoogleFonts.dmSans(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w400,

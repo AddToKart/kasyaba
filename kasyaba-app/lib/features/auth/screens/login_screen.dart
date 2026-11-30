@@ -338,7 +338,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      'New to Kasyaba? ',
+                                      'New to KasyaBa? ',
                                       style: GoogleFonts.dmSans(
                                         color: isDark
                                             ? colors.icon

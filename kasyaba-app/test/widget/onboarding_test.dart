@@ -69,7 +69,7 @@ void main() {
       tester.widget<PillButton>(find.byType(PillButton)).onPressed,
       isNull,
     );
-    await tester.tap(find.text('Salary'));
+    await tester.tap(find.text('Employee'));
     await qaSettle(tester);
     await _continue(tester);
 
@@ -123,17 +123,14 @@ void main() {
     );
   });
 
-  testWidgets('other income skips the pay question', (tester) async {
+  testWidgets('income is either Employee or Student', (tester) async {
     await _open(tester);
 
-    await tester.tap(find.text('Something else'));
-    await qaSettle(tester);
-    await _continue(tester);
-
-    expect(find.text('QUESTION 3 OF 4'), findsOneWidget);
-    await tester.tap(find.byTooltip('Back'));
-    await qaSettle(tester);
-    expect(find.text('QUESTION 1 OF 4'), findsOneWidget);
+    expect(find.text('Employee'), findsOneWidget);
+    expect(find.text('Student'), findsOneWidget);
+    for (final gone in ['Salary', 'Allowance', 'Something else']) {
+      expect(find.text(gone), findsNothing, reason: gone);
+    }
   });
 
   testWidgets('a student is saved to the account as having an allowance', (
@@ -141,7 +138,7 @@ void main() {
   ) async {
     final harness = await _open(tester);
 
-    await tester.tap(find.text('Allowance'));
+    await tester.tap(find.text('Student'));
     await qaSettle(tester);
     await _continue(tester);
     expect(_anyChipSelected(tester), isFalse);
@@ -174,28 +171,6 @@ void main() {
     );
   });
 
-  testWidgets('no regular income saves the choice and no salary', (
-    tester,
-  ) async {
-    final harness = await _open(tester);
-
-    await tester.tap(find.text('Something else'));
-    await qaSettle(tester);
-    await _continue(tester);
-    await _continue(tester);
-    await _tap(tester, 'No regular bills');
-    await _continue(tester);
-    await tester.tap(find.text('Open my dashboard'));
-    for (var i = 0; i < 20; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-
-    final profile = harness.adapter.calls('PATCH', '/auth/me').single.jsonBody!;
-    expect(profile, {'incomeType': 'other'});
-    // "No regular bills" is not remembered as a bill.
-    expect(harness.storage.values['onboarding_bills_$qaTestUserId'], '[]');
-  });
-
   testWidgets('setup cannot be skipped and its header only goes back', (
     tester,
   ) async {
@@ -205,7 +180,7 @@ void main() {
     expect(find.textContaining('STEP '), findsNothing);
     expect(find.byTooltip('Back'), findsNothing);
 
-    await _tap(tester, 'Salary');
+    await _tap(tester, 'Employee');
     await _continue(tester);
     expect(find.text('Skip for now'), findsNothing);
     expect(find.textContaining('STEP '), findsNothing);
@@ -216,7 +191,10 @@ void main() {
     tester,
   ) async {
     await _open(tester);
-    await _tap(tester, 'Something else');
+    await _tap(tester, 'Employee');
+    await _continue(tester);
+    await _enter(tester, 'onboarding-amount', '25000');
+    await _tap(tester, 'Twice a month');
     await _continue(tester);
     await _continue(tester);
     expect(find.text('QUESTION 4 OF 4'), findsOneWidget);
@@ -242,7 +220,7 @@ void main() {
   testWidgets('every question fits a small phone', (tester) async {
     await _open(tester, viewport: const Size(360, 740));
 
-    await tester.tap(find.text('Allowance'));
+    await tester.tap(find.text('Student'));
     await qaSettle(tester);
     await _continue(tester);
     expect(find.text('How much is your allowance?'), findsOneWidget);

@@ -29,7 +29,7 @@ class SplashScreen extends StatelessWidget {
           ),
           child: Center(
             child: Semantics(
-              label: 'Kasyaba, loading',
+              label: 'Loading KasyaBa?',
               image: true,
               child: Column(
                 mainAxisSize: MainAxisSize.min,

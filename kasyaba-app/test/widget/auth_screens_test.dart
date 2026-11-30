@@ -23,7 +23,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1000));
 
     // Brand lockup and runway badge
-    expect(find.text('Kasyaba'), findsOneWidget);
+    expect(find.text('KasyaBa?'), findsOneWidget);
     expect(find.text('Can I afford it?'), findsOneWidget);
 
     // Title and subtitle
@@ -79,7 +79,7 @@ void main() {
 
     // Screen Title and Subtitle
     expect(find.text('Create your account.'), findsOneWidget);
-    expect(find.text('Takes a minute. Then we tailor Kasyaba to you.'), findsOneWidget);
+    expect(find.text('Takes a minute. Then we tailor KasyaBa? to you.'), findsOneWidget);
 
     // Explicit field labels
     expect(find.text('FULL NAME'), findsOneWidget);
@@ -280,7 +280,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.text('New password'), findsOneWidget);
-    expect(find.text('Set a strong password to secure your Kasyaba account.'), findsOneWidget);
+    expect(find.text('Set a strong password to secure your KasyaBa? account.'), findsOneWidget);
     expect(find.text('NEW PASSWORD'), findsOneWidget);
     expect(find.text('CONFIRM PASSWORD'), findsOneWidget);
     expect(find.text('Reset password'), findsOneWidget);

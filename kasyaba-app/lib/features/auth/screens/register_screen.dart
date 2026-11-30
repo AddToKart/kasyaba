@@ -193,7 +193,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
 
                             // ── Subtitle (Node 11:751-753) ──
                             Text(
-                              'Takes a minute. Then we tailor Kasyaba to you.',
+                              'Takes a minute. Then we tailor KasyaBa? to you.',
                               style: GoogleFonts.dmSans(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,

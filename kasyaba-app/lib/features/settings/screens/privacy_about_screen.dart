@@ -56,9 +56,9 @@ Future<void> _openHostedUrl(BuildContext context, String url) async {
 }
 
 const String _policySummary =
-    '• Zero AI & No Trackers: Kasyaba never shares or submits your numbers, salary, or account transactions to third-party AI models (OpenAI, Gemini, etc.) or ad networks.\n\n'
+    '• Zero AI & No Trackers: KasyaBa? never shares or submits your numbers, salary, or account transactions to third-party AI models (OpenAI, Gemini, etc.) or ad networks.\n\n'
     '• Online-first + on-device math: Your ledger lives on our server. Daily safe-to-spend math, payday countdowns, statutory deductions, KasyaBa?\'s check of money until payday, and simulator math run deterministically on your device for instant feedback. When you are online, our server also checks the next 12 months, and KasyaBa? answers Hindi Kasya if the purchase does not fit them. KasyaBa? sends the item name and price to our server to estimate goal delays and a safer date, and to show the coming months also the amounts, number of installments and date. Planning, health scores, snapshots, forecasts, and the 12-month outlook are computed on our server.\n\n'
-    '• Secure sync: Your records are encrypted in transit (HTTPS/TLS) and sync to your private Kasyaba account so you can access your wallets across devices.\n\n'
+    '• Secure sync: Your records are encrypted in transit (HTTPS/TLS) and sync to your private KasyaBa? account so you can access your wallets across devices.\n\n'
     '• Data Privacy Act (RA 10173): We respect your privacy rights. We use no advertising or analytics trackers and never sell your personal information. Spending patterns and forecasts are worked out from your own records, to show them to you.\n\n'
     '• Deleting your account: deletion happens 30 days after you ask. Signing in during those days lets you keep the account, and its email cannot be used for a new account until it is deleted.';
 
@@ -281,8 +281,8 @@ class AboutScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              '1. Purpose: Kasyaba provides deterministic personal financial calculations (safe-to-spend, cash buffer, payday countdown, installment math).\n\n'
-              '2. No Financial Advice: Kasyaba is a financial calculation and budgeting tool, not a registered investment or banking advisor.\n\n'
+              '1. Purpose: KasyaBa? provides deterministic personal financial calculations (safe-to-spend, cash buffer, payday countdown, installment math).\n\n'
+              '2. No Financial Advice: KasyaBa? is a financial calculation and budgeting tool, not a registered investment or banking advisor.\n\n'
               '3. Data Ownership: You own 100% of your financial data. You can download your records at any time without penalty. If you delete your account, it is removed after a 30-day waiting period; signing in during that time keeps it.\n\n'
               '4. Online-first architecture: your ledger syncs to your private authenticated account; day-to-day math and KasyaBa?\'s check of money until payday run on-device for instant feedback; its 12-month check, which can change the answer to Hindi Kasya, goal delays, a safer purchase date, planning, health scoring, forecasts, and the 12-month outlook are computed on our server.',
               style: GoogleFonts.dmSans(
@@ -318,7 +318,7 @@ class AboutScreen extends StatelessWidget {
     final colors = context.kColors;
 
     return _InfoPage(
-      title: 'About Kasyaba',
+      title: 'About KasyaBa?',
       children: [
         FadeSlideEntrance.staggered(
           index: 1,
@@ -339,7 +339,7 @@ class AboutScreen extends StatelessWidget {
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        'Kasyaba',
+                        'KasyaBa?',
                         style: GoogleFonts.bricolageGrotesque(
                           fontSize: 19,
                           fontWeight: FontWeight.w700,

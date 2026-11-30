@@ -80,7 +80,7 @@ void main() {
         expect(find.text('YOUR DATA'), findsOneWidget);
         expect(find.text('Download data'), findsOneWidget);
         expect(find.text('Privacy policy'), findsOneWidget);
-        expect(find.text('About Kasyaba'), findsOneWidget);
+        expect(find.text('About KasyaBa?'), findsOneWidget);
 
         expect(find.text('Sign out'), findsOneWidget);
         expect(find.text('Delete account and data'), findsOneWidget);
@@ -250,7 +250,7 @@ void main() {
       await tester.enterText(inputField, '{"some": "data"}');
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('not a Kasyaba data file'), findsOneWidget);
+      expect(find.textContaining('not a KasyaBa? data file'), findsOneWidget);
 
       // Type valid full backup JSON
       await tester.enterText(inputField, '''

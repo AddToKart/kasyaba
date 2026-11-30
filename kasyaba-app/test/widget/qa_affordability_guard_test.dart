@@ -16,10 +16,8 @@ import 'support/qa_harness.dart';
 const _phone = Size(800, 1600);
 
 Future<void> _type(WidgetTester tester, String amount) async {
-  for (final key in amount.split('')) {
-    await tester.tap(find.byKey(ValueKey('keypad-$key')));
-    await tester.pump();
-  }
+  await tester.enterText(find.byKey(const ValueKey('kasya-amount')), amount);
+  await tester.pump();
 }
 
 PillButton _checkButton(WidgetTester tester) =>
@@ -83,7 +81,6 @@ void main() {
     // Safe cash is the ₱12,345.67 fixture balance (no bills or goals).
     await _type(tester, '10000');
     await qaSettle(tester);
-    expect(find.text('₱ 10,000'), findsOneWidget);
     expect(find.text('Until payday: Medyo kasya · uses 81% of safe money'), findsOneWidget);
 
     await tester.tap(find.text('Check it'));
@@ -104,8 +101,21 @@ void main() {
     expect(find.text('If you buy it'), findsOneWidget);
     expect(find.textContaining('cannot be estimated yet'), findsOneWidget);
 
-    // The tip switches to the shortest installment that becomes Kasya.
+    // The tip switches to the shortest installment that becomes Kasya. A plan
+    // has no date yet, so Try asks for one before checking it.
     await tester.tap(find.text('Try'));
+    await qaSettle(tester);
+    expect(find.text('First installment due'), findsOneWidget);
+    expect(find.text('PAY IN INSTALLMENT (3 MONTHS)'), findsNothing);
+
+    // Cancelling leaves the full-price result as it was.
+    await tester.tap(find.text('Cancel'));
+    await qaSettle(tester);
+    expect(find.text('PAY IN FULL'), findsOneWidget);
+
+    await tester.tap(find.text('Try'));
+    await qaSettle(tester);
+    await tester.tap(find.text('OK'));
     await qaSettle(tester);
     expect(find.text('Kasya.'), findsOneWidget);
     expect(find.text('PAY IN INSTALLMENT (3 MONTHS)'), findsOneWidget);

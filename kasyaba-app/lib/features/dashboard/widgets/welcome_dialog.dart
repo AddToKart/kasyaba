@@ -106,7 +106,7 @@ Future<void> showWelcomeDialog(BuildContext context, {required String name}) {
                   ),
                 const SizedBox(height: 14),
                 PillButton(
-                  label: 'Start using Kasyaba',
+                  label: 'Start using KasyaBa?',
                   onPressed: () => Navigator.of(dialogContext).pop(),
                 ),
               ],

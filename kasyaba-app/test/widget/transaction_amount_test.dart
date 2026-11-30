@@ -7,7 +7,6 @@ import 'package:kasyaba/core/database/cache_service.dart';
 import 'package:kasyaba/core/database/database.dart';
 import 'package:kasyaba/core/database/database_provider.dart';
 import 'package:kasyaba/features/transactions/screens/add_transaction_screen.dart';
-import 'package:kasyaba/shared/widgets/amount_keypad.dart';
 
 import 'support/qa_harness.dart';
 
@@ -60,7 +59,8 @@ void main() {
     ).read(authProvider);
     await qaSettle(tester);
 
-    expect(find.byType(AmountKeypad), findsNothing);
+    // No keypad of the app's own: the field takes the phone's keyboard.
+    expect(find.text('7'), findsNothing);
     await _typeAmount(tester, '1250.5');
     expect(find.textContaining('₱11,095.17'), findsOneWidget);
 

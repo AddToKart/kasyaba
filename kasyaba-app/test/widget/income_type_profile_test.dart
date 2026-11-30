@@ -71,7 +71,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Edit salary & payday settings'));
     await qaSettle(tester);
-    await tester.tap(find.text('Allowance (student)'));
+    await tester.tap(find.text('Student'));
     await qaSettle(tester);
     expect(find.text('Allowance Settings'), findsOneWidget);
 

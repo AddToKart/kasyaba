@@ -208,7 +208,7 @@ class NotificationService {
         android: AndroidNotificationDetails(
           channelId,
           channelName,
-          channelDescription: 'Alerts and updates from Kasyaba',
+          channelDescription: 'Alerts and updates from KasyaBa?',
           importance: Importance.high,
           priority: Priority.high,
         ),
@@ -297,7 +297,7 @@ class NotificationService {
       await _schedule(
         id,
         'Weekly summary',
-        'Review your week in Kasyaba.',
+        'Open KasyaBa? to review your week.',
         scheduled,
         matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
       );
@@ -331,7 +331,7 @@ class NotificationService {
           android: AndroidNotificationDetails(
             _instantChannelId,
             _instantChannelName,
-            channelDescription: 'Alerts and updates from Kasyaba',
+            channelDescription: 'Alerts and updates from KasyaBa?',
             importance: Importance.high,
             priority: Priority.high,
           ),
@@ -363,7 +363,7 @@ class NotificationService {
         matchDateTimeComponents: DateTimeComponents.time,
         channelId: _instantChannelId,
         channelName: _instantChannelName,
-        channelDescription: 'Alerts and updates from Kasyaba',
+        channelDescription: 'Alerts and updates from KasyaBa?',
       );
     } catch (_) {
       return;
@@ -389,7 +389,7 @@ class NotificationService {
         matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
         channelId: _instantChannelId,
         channelName: _instantChannelName,
-        channelDescription: 'Alerts and updates from Kasyaba',
+        channelDescription: 'Alerts and updates from KasyaBa?',
       );
     } catch (_) {
       return;

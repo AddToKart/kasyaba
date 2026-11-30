@@ -310,7 +310,7 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: AboutScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.text('About Kasyaba'), findsOneWidget);
+      expect(find.text('About KasyaBa?'), findsOneWidget);
       expect(find.text('Version'), findsOneWidget);
       expect(find.text(kAppVersionLabel), findsOneWidget);
       expect(find.text('Read'), findsOneWidget);

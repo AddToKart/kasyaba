@@ -8,7 +8,7 @@ void main() {
   testWidgets('splash screen shows the logo and name, as in Figma', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: SplashScreen()));
 
-    expect(find.bySemanticsLabel('Kasyaba, loading'), findsOneWidget);
+    expect(find.bySemanticsLabel('Loading KasyaBa?'), findsOneWidget);
     expect(find.byType(Image), findsNWidgets(2));
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
