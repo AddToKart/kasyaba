@@ -13,11 +13,11 @@ import '../../features/transactions/screens/add_transaction_screen.dart';
 import '../../features/accounts/screens/accounts_screen.dart';
 import '../../features/planning/screens/planning_screen.dart';
 import '../../features/planning/screens/math_breakdown_screen.dart';
+import '../../features/planning/screens/outlook_screen.dart';
 import '../../core/utils/deterministic_math.dart';
 import '../../features/plan/screens/plan_screen.dart';
 import '../../features/onboarding/screens/onboarding_screen.dart';
 import '../../core/providers/onboarding_provider.dart';
-import '../../features/kasyaba/data/purchase_presets.dart';
 import '../../features/kasyaba/screens/kasya_check_screen.dart';
 import '../../features/savings/screens/create_goal_screen.dart';
 import '../../features/savings/screens/goal_detail_screen.dart';
@@ -145,11 +145,15 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) =>
                 MotionPageTransitions.slideUpTransition(
                   key: state.pageKey,
-                  child: KasyaCheckScreen(
-                    preset: state.extra is PurchasePreset
-                        ? state.extra as PurchasePreset
-                        : null,
-                  ),
+                  child: const KasyaCheckScreen(),
+                ),
+          ),
+          GoRoute(
+            path: outlookRoute,
+            pageBuilder: (context, state) =>
+                MotionPageTransitions.slideUpTransition(
+                  key: state.pageKey,
+                  child: const OutlookScreen(),
                 ),
           ),
           GoRoute(

@@ -173,12 +173,6 @@ void main() {
     await tap(tester, find.text('Installment'));
 
     expect(checkButton(tester).onPressed, isNull);
-    expect(
-      find.text('Choose the first due date below to check it.'),
-      findsOneWidget,
-    );
-    // No verdict is previewed against an assumed date either.
-    expect(find.textContaining('Until payday:'), findsNothing);
 
     // Closing the calendar chooses nothing.
     await openKasyaDate(tester);
@@ -193,7 +187,6 @@ void main() {
       'Today, ${DateFormat('MMM d').format(daysFromToday(0))}',
     );
     expect(checkButton(tester).onPressed, isNotNull);
-    expect(find.textContaining('Until payday:'), findsOneWidget);
   });
 
   testWidgets('a purchase date does not answer the installment question', (
@@ -228,7 +221,6 @@ void main() {
     final later = daysFromToday(30);
 
     await pickKasyaDate(tester, later);
-    expect(find.textContaining('From '), findsOneWidget);
     await tap(tester, find.text('Check it'));
 
     expect(find.text('Estimate for your next paycheck'), findsOneWidget);

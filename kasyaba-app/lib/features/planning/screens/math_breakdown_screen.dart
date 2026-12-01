@@ -193,13 +193,19 @@ class MathBreakdownScreen extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 14),
-                      Text(
-                        'How we calculate',
-                        style: GoogleFonts.bricolageGrotesque(
-                          color: context.kColors.textPrimary,
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: -0.3,
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'How we calculate',
+                            style: GoogleFonts.bricolageGrotesque(
+                              color: context.kColors.textPrimary,
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -227,12 +233,14 @@ class MathBreakdownScreen extends ConsumerWidget {
                                 children: [
                                   _BadgeCircle(label: 'Σ'),
                                   const SizedBox(width: 10),
-                                  Text(
-                                    'Exact deterministic formula',
-                                    style: GoogleFonts.dmSans(
-                                      color: context.kColors.textPrimary,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
+                                  Expanded(
+                                    child: Text(
+                                      'Exact deterministic formula',
+                                      style: GoogleFonts.dmSans(
+                                        color: context.kColors.textPrimary,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -252,7 +260,7 @@ class MathBreakdownScreen extends ConsumerWidget {
                                   ),
                                 ),
                                 child: Text(
-                                  'Daily Safe Spend = Math.max(0, (Total Liquid\nBalance - Unpaid Bills Due Before Next Payday\n- Scheduled Goal Contributions) / Days Until\nNext Payday)',
+                                  'Daily Safe Spend = Math.max(0, (Total Liquid Balance - Unpaid Bills Due Before Next Payday - Planned Expenses Before Payday - Scheduled Goal Contributions) / Days Until Next Payday)',
                                   style: GoogleFonts.dmSans(
                                     fontSize: 12,
                                     color: context.kColors.textSecondary,
@@ -284,12 +292,14 @@ class MathBreakdownScreen extends ConsumerWidget {
                                 children: [
                                   _BadgeCircle(label: '1'),
                                   const SizedBox(width: 10),
-                                  Text(
-                                    'Find your safe cash',
-                                    style: GoogleFonts.dmSans(
-                                      color: context.kColors.textPrimary,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
+                                  Expanded(
+                                    child: Text(
+                                      'Find your safe cash',
+                                      style: GoogleFonts.dmSans(
+                                        color: context.kColors.textPrimary,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -364,12 +374,14 @@ class MathBreakdownScreen extends ConsumerWidget {
                                 children: [
                                   _BadgeCircle(label: '2'),
                                   const SizedBox(width: 10),
-                                  Text(
-                                    'Spread it until payday',
-                                    style: GoogleFonts.dmSans(
-                                      color: context.kColors.textPrimary,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
+                                  Expanded(
+                                    child: Text(
+                                      'Spread it until payday',
+                                      style: GoogleFonts.dmSans(
+                                        color: context.kColors.textPrimary,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -380,28 +392,32 @@ class MathBreakdownScreen extends ConsumerWidget {
                                     MainAxisAlignment.spaceBetween,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Next configured payday',
-                                        style: GoogleFonts.dmSans(
-                                          fontSize: 14,
-                                          color: context.kColors.textSecondary,
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Next configured payday',
+                                          style: GoogleFonts.dmSans(
+                                            fontSize: 14,
+                                            color:
+                                                context.kColors.textSecondary,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'Schedule: ${calc.paydaySchedule}',
-                                        style: GoogleFonts.dmSans(
-                                          fontSize: 12,
-                                          color: context.kColors.textSecondary
-                                              .withValues(alpha: 0.7),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Schedule: ${calc.paydaySchedule}',
+                                          style: GoogleFonts.dmSans(
+                                            fontSize: 12,
+                                            color: context.kColors.textSecondary
+                                                .withValues(alpha: 0.7),
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
+                                  const SizedBox(width: 12),
                                   Text(
                                     DateFormat(
                                       'MMMM d, yyyy',
@@ -432,34 +448,44 @@ class MathBreakdownScreen extends ConsumerWidget {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'DAILY SAFE SPEND',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 11,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'DAILY SAFE SPEND',
+                                      style: GoogleFonts.dmSans(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1.0,
+                                        color: accentColor,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Available to spend today',
+                                      style: GoogleFonts.dmSans(
+                                        fontSize: 12.5,
+                                        color: context.kColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Flexible(
+                                flex: 2,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    '${CurrencyFormatter.format(calc.dailySafeSpend)} / day',
+                                    style: GoogleFonts.bricolageGrotesque(
+                                      fontSize: 20,
                                       fontWeight: FontWeight.bold,
-                                      letterSpacing: 1.0,
                                       color: accentColor,
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Available to spend today',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 12.5,
-                                      color: context.kColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                '${CurrencyFormatter.format(calc.dailySafeSpend)} / day',
-                                style: GoogleFonts.bricolageGrotesque(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                  color: accentColor,
                                 ),
                               ),
                             ],
@@ -547,18 +573,21 @@ class _BreakdownMetricRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: GoogleFonts.dmSans(
-            fontSize: isBold ? 15 : 14,
-            fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-            color: isBold
-                ? context.kColors.textPrimary
-                : context.kColors.textSecondary,
+        // A long label wraps, so the amount is never pushed off the card.
+        Expanded(
+          child: Text(
+            label,
+            style: GoogleFonts.dmSans(
+              fontSize: isBold ? 15 : 14,
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+              color: isBold
+                  ? context.kColors.textPrimary
+                  : context.kColors.textSecondary,
+            ),
           ),
         ),
+        const SizedBox(width: 12),
         Text(
           value,
           style: GoogleFonts.dmSans(

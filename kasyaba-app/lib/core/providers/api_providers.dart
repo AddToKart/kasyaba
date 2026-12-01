@@ -1223,43 +1223,16 @@ class ForecastInsight {
   const ForecastInsight(this.tone, this.title, this.detail);
 }
 
-class RecoveryPlan {
-  final String summary;
-  final List<(String, String)> steps;
-
-  const RecoveryPlan(this.summary, this.steps);
-}
-
+/// The patterns the server found. Its month-end and recovery figures are not
+/// used: the app takes those from the 12-month outlook and safe-to-spend, so
+/// every screen agrees.
 class ForecastInsights {
-  final double predictedMonthEnd;
-  final double projectedIncome;
-  final double projectedExpenses;
-  final String confidence;
-  final String healthGrade;
   final List<ForecastInsight> insights;
-  final RecoveryPlan? recovery;
 
-  const ForecastInsights({
-    required this.predictedMonthEnd,
-    required this.projectedIncome,
-    required this.projectedExpenses,
-    required this.confidence,
-    required this.healthGrade,
-    required this.insights,
-    this.recovery,
-  });
+  const ForecastInsights({required this.insights});
 
   factory ForecastInsights.fromJson(Map<String, dynamic> json) {
-    final forecast = json['forecast'] as Map<String, dynamic>;
-    double number(String key) =>
-        double.parse(forecast[key].toString());
-    final recovery = json['recovery'] as Map<String, dynamic>?;
     return ForecastInsights(
-      predictedMonthEnd: number('predictedMonthEndBalance'),
-      projectedIncome: number('projectedMonthEndIncome'),
-      projectedExpenses: number('projectedMonthEndExpenses'),
-      confidence: forecast['confidence']?.toString() ?? 'low',
-      healthGrade: forecast['healthGrade']?.toString() ?? '',
       insights: [
         for (final raw in json['insights'] as List<dynamic>? ?? const [])
           ForecastInsight(
@@ -1268,16 +1241,6 @@ class ForecastInsights {
             raw['detail']?.toString() ?? '',
           ),
       ],
-      recovery: recovery == null
-          ? null
-          : RecoveryPlan(recovery['summaryMessage']?.toString() ?? '', [
-              for (final raw
-                  in recovery['actionSteps'] as List<dynamic>? ?? const [])
-                (
-                  (raw as Map<String, dynamic>)['title']?.toString() ?? '',
-                  raw['description']?.toString() ?? '',
-                ),
-            ]),
     );
   }
 }

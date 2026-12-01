@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
@@ -17,17 +18,19 @@ import '../../../core/providers/projection_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/calendar_day.dart';
 import '../../../core/utils/deterministic_math.dart';
+import '../../../core/utils/forecast_guidance.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
-import '../widgets/forecast_insights_section.dart';
-import '../widgets/projection_section.dart';
-import '../../kasyaba/screens/kasya_check_screen.dart';
-import '../../kasyaba/widgets/quick_picks.dart';
 import '../../dashboard/widgets/kasyaba_safe_spend_breakdown_sheet.dart';
+import '../../kasyaba/screens/kasya_check_screen.dart';
+import '../widgets/forecast_blocks.dart';
+import '../widgets/step_carousel.dart';
+import '../widgets/tips_section.dart';
+import 'outlook_screen.dart';
 
 /// ─────────────────────────────────────────────────────────────
-///  Affordability Forecasting Screen — 1:1 Pixel-Perfect Figma (Node 85:110)
+///  "KasyaBa?", the Forecast tab (Figma node 4:2041)
 /// ─────────────────────────────────────────────────────────────
 class PlanningScreen extends ConsumerStatefulWidget {
   const PlanningScreen({super.key});
@@ -37,24 +40,46 @@ class PlanningScreen extends ConsumerStatefulWidget {
 }
 
 class _PlanningScreenState extends ConsumerState<PlanningScreen> {
-  bool _isAssumptionsExpanded = false;
-
   @override
   Widget build(BuildContext context) {
-    final planningAsync = ref.watch(planningProvider);
     final dashboardAsync = ref.watch(dashboardProvider);
     final userProfileAsync = ref.watch(userProfileProvider);
     final billsAsync = ref.watch(billsProvider);
     final goalsAsync = ref.watch(goalsProvider);
     final accountBalancesAsync = ref.watch(accountBalancesProvider);
     final excludedAccountIds = ref.watch(excludedAccountsProvider);
+    final planned =
+        ref.watch(plannedTransactionsProvider).valueOrNull ?? const [];
+    final transactions =
+        ref.watch(transactionsProvider).valueOrNull ?? const [];
     final isOnline = ref.watch(isOnlineProvider);
+    // Also what "See Outlook" opens, so it is ready when tapped.
+    final outlook = isOnline
+        ? ref
+              .watch(
+                projectionProvider(
+                  projectionQuery(excludedAccountIds: excludedAccountIds),
+                ),
+              )
+              .valueOrNull
+        : null;
 
-    final userProfile = userProfileAsync.valueOrNull;
-    final bills = billsAsync.valueOrNull ?? [];
-    final goals = goalsAsync.valueOrNull ?? [];
     final hasInputError =
         billsAsync.hasError || goalsAsync.hasError || userProfileAsync.hasError;
+    DailySafeSpendCalculation calculate(double totalBalance) =>
+        calculateDailySafeSpend(
+          totalLiquidBalance: totalBalance,
+          bills: billsAsync.valueOrNull ?? const [],
+          goals: goalsAsync.valueOrNull ?? const [],
+          profile: userProfileAsync.valueOrNull,
+          planned: planned,
+          excludedAccountIds: excludedAccountIds,
+        );
+    double liquid(double dashboardTotal) => adjustedLiquidBalance(
+      dashboardTotalBalance: dashboardTotal,
+      accountBalances: accountBalancesAsync.valueOrNull,
+      excludedAccountIds: excludedAccountIds,
+    );
 
     final topPadding = math.max(56.0, MediaQuery.paddingOf(context).top + 16.0);
 
@@ -74,6 +99,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
             ref.invalidate(planningProvider);
             ref.invalidate(dashboardProvider);
             ref.invalidate(projectionProvider);
+            ref.invalidate(forecastInsightsProvider);
           },
           child: ListView(
             padding: EdgeInsets.fromLTRB(
@@ -83,26 +109,15 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
               DashboardTokens.dockClearance,
             ),
             children: [
-              // ── 1. Page Header (Node 92:38) ────────────────────────
               _ForecastingHeader(
-                onForecastIconTap: () {
+                onHowWeCalculateTap: () {
                   AppHaptics.selectionClick();
-                  final totalBalance =
-                      dashboardAsync.valueOrNull?.totalBalance ?? 0.0;
-                  final calc = calculateDailySafeSpend(
-                    totalLiquidBalance: adjustedLiquidBalance(
-                      dashboardTotalBalance: totalBalance,
-                      accountBalances: accountBalancesAsync.valueOrNull,
-                      excludedAccountIds: excludedAccountIds,
+                  showSafeSpendBreakdownSheet(
+                    context,
+                    calculate(
+                      liquid(dashboardAsync.valueOrNull?.totalBalance ?? 0.0),
                     ),
-                    bills: bills,
-                    goals: goals,
-                    profile: userProfile,
-                    planned:
-                        ref.watch(plannedTransactionsProvider).valueOrNull ?? const [],
-                    excludedAccountIds: excludedAccountIds,
                   );
-                  showSafeSpendBreakdownSheet(context, calc);
                 },
               ),
               const SizedBox(height: 24),
@@ -115,7 +130,6 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                 const SizedBox(height: 16),
               ],
 
-              // ── 2. Safe to Spend Today Hero Card (Node 85:1085) ────
               dashboardAsync.when(
                 loading: () => const _HeroLoadingState(),
                 error: (err, _) => isOnline
@@ -125,18 +139,10 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                       )
                     : const SizedBox.shrink(),
                 data: (dashboard) {
-                  final adjustedBalance = adjustedLiquidBalance(
-                    dashboardTotalBalance: dashboard.totalBalance,
-                    accountBalances: accountBalancesAsync.valueOrNull,
-                    excludedAccountIds: excludedAccountIds,
-                  );
-                  final safeSpendCalc = calculateDailySafeSpend(
-                    totalLiquidBalance: adjustedBalance,
-                    bills: bills,
-                    goals: goals,
-                    profile: userProfile,
-                    planned:
-                        ref.watch(plannedTransactionsProvider).valueOrNull ?? const [],
+                  final calc = calculate(liquid(dashboard.totalBalance));
+                  final today = calculateTodayAllowance(
+                    calc,
+                    transactions,
                     excludedAccountIds: excludedAccountIds,
                   );
 
@@ -147,73 +153,60 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                         if (isOnline)
                           KasyabaErrorCard(
                             message:
-                                'Could not load your bills, goals, or profile. Safe-to-spend and allocation are hidden until all inputs load.',
+                                'Could not load your bills, goals, or profile. Safe-to-spend is hidden until all inputs load.',
                             onRetry: () {
                               ref.invalidate(billsProvider);
                               ref.invalidate(goalsProvider);
                               ref.invalidate(userProfileProvider);
                             },
                           ),
-                        const SizedBox(height: 16),
-                      ] else ...[
+                      ] else
                         FadeSlideEntrance.staggered(
                           index: 0,
                           child: _SafeSpendHeroCard(
-                            safeSpendCalc: safeSpendCalc,
-                            totalBalance: adjustedBalance,
+                            safeSpendCalc: calc,
+                            status: safeSpendStatus(calc, today),
+                            recordsNote: _recordsNote(outlook),
                             onTestPurchaseTap: () {
                               AppHaptics.selectionClick();
                               openKasyaCheck(context);
                             },
                           ),
                         ),
-                        const SizedBox(height: 20),
+                      const SizedBox(height: 24),
 
-                        // Common purchases, one tap from a check.
-                        QuickPicks(
-                          onPick: (preset) =>
-                              openKasyaCheck(context, preset: preset),
-                        ),
-                        const SizedBox(height: 20),
-
-                        // ── 3. Allocation Card (Node 92:57) ──────────────
-                        FadeSlideEntrance.staggered(
-                          index: 1,
-                          child: _AllocationCard(safeSpendCalc: safeSpendCalc),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-
-                      const ProjectionSection(),
-
-                      // ── 4. Assumptions Card (Node 92:106) ────────────
-                      planningAsync.when(
-                        loading: () => const KasyabaLoadingSkeleton(lines: 3),
-                        error: (err, _) => isOnline
-                            ? KasyabaErrorCard(
-                                message: friendlyErrorMessage(err),
-                                onRetry: () => ref.invalidate(planningProvider),
-                              )
-                            : const SizedBox.shrink(),
-                        data: (overview) {
-                          return FadeSlideEntrance.staggered(
-                            index: 2,
-                            child: _AssumptionsCard(
-                              overview: overview,
-                              isExpanded: _isAssumptionsExpanded,
-                              onToggleExpand: () {
-                                AppHaptics.selectionClick();
-                                setState(() {
-                                  _isAssumptionsExpanded =
-                                      !_isAssumptionsExpanded;
-                                });
-                              },
-                            ),
-                          );
+                      const SectionLabel('Your outlook'),
+                      const SizedBox(height: 8),
+                      LinkRowCard(
+                        title: 'See Outlook',
+                        subtitle: _outlookNote(outlook),
+                        onTap: () {
+                          AppHaptics.selectionClick();
+                          context.push(outlookRoute);
                         },
                       ),
-                      const SizedBox(height: 16),
-                      const ForecastInsightsSection(),
+                      const SizedBox(height: 13),
+
+                      const SectionLabel('Scheduled'),
+                      const SizedBox(height: 8),
+                      const _ScheduledCard(),
+                      const SizedBox(height: 13),
+
+                      const TipsSection(),
+                      if (!hasInputError) ...[
+                        const SizedBox(height: 13),
+                        StepCarousel(
+                          label: 'Recovery steps',
+                          items: [
+                            for (final step in buildRecoverySteps(
+                              calc,
+                              today,
+                              shortfallOn: outlook?.firstShortfallOn,
+                            ))
+                              (step.title, step.detail),
+                          ],
+                        ),
+                      ],
                     ],
                   );
                 },
@@ -224,20 +217,38 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       ),
     );
   }
+
+  static String _outlookNote(Projection? outlook) {
+    final rest = outlook?.months.firstOrNull;
+    if (rest == null) return 'Month-end forecast and the next 12 months';
+    final lastDay = DateTime(rest.month.year, rest.month.month + 1, 0);
+    return 'Balance on ${DateFormat('MMM d').format(lastDay)}: '
+        '${CurrencyFormatter.format(rest.closingBalance)}';
+  }
+
+  /// How much history the app has to go on. Null until that is known.
+  static String? _recordsNote(Projection? outlook) {
+    if (outlook == null) return null;
+    final days = daysPhrase(outlook.everydayDays);
+    return switch (outlook.everydayBasis) {
+      'history' => 'Based on $days of records',
+      'recent' => 'Based on $days of records · gets better as you log',
+      _ => 'No spending recorded yet · gets better as you log',
+    };
+  }
 }
 
-/// ── 1. Page Header (Node 92:38) ─────────────────────────────────────────
 class _ForecastingHeader extends StatelessWidget {
-  final VoidCallback onForecastIconTap;
+  final VoidCallback onHowWeCalculateTap;
 
-  const _ForecastingHeader({required this.onForecastIconTap});
+  const _ForecastingHeader({required this.onHowWeCalculateTap});
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.kColors;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Title Block
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,44 +256,46 @@ class _ForecastingHeader extends StatelessWidget {
               Text(
                 'KasyaBa?',
                 style: GoogleFonts.bricolageGrotesque(
-                  color: context.kColors.textPrimary,
-                  fontSize: 24,
+                  color: colors.textPrimary,
+                  fontSize: 28,
+                  height: 32 / 28,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 2),
               Text(
-                'Simulate any purchase before you spend. Evaluates bill conflicts, cash buffer, and savings goal delays.',
+                'Check a purchase before you spend.',
                 style: GoogleFonts.dmSans(
-                  color: context.kColors.textSecondary,
+                  color: colors.textSecondary,
                   fontSize: 14,
-                  height: 1.4,
                 ),
               ),
             ],
           ),
         ),
         const SizedBox(width: 14),
-
-        // Forecast / Math Breakdown Icon Button (44×44, r=24)
-        GestureDetector(
-          onTap: onForecastIconTap,
-          child: Container(
-            width: 44,
-            height: 44,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: context.kColors.card,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: context.kColors.cardBorder, width: 1),
-            ),
-            child: SvgPicture.asset(
-              'assets/images/forecast_icon.svg',
-              width: 22,
-              height: 22,
-              colorFilter: ColorFilter.mode(
-                context.kColors.textPrimary,
-                BlendMode.srcIn,
+        Tooltip(
+          message: 'How we calculate',
+          child: Material(
+            color: colors.card,
+            shape: CircleBorder(side: BorderSide(color: colors.cardBorder)),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onHowWeCalculateTap,
+              child: SizedBox(
+                width: 50,
+                height: 50,
+                child: Center(
+                  child: SvgPicture.asset(
+                    'assets/images/how_we_calculate.svg',
+                    width: 22,
+                    height: 22,
+                    colorFilter: ColorFilter.mode(
+                      colors.textPrimary,
+                      BlendMode.srcIn,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -292,20 +305,22 @@ class _ForecastingHeader extends StatelessWidget {
   }
 }
 
-/// ── 2. Safe to Spend Hero Card (Node 85:1085) ───────────────────────────
 class _SafeSpendHeroCard extends StatelessWidget {
   final DailySafeSpendCalculation safeSpendCalc;
-  final double totalBalance;
+  final SafeSpendStatus status;
+  final String? recordsNote;
   final VoidCallback onTestPurchaseTap;
 
   const _SafeSpendHeroCard({
     required this.safeSpendCalc,
-    required this.totalBalance,
+    required this.status,
+    required this.recordsNote,
     required this.onTestPurchaseTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.kColors;
     final paydayDateStr = DateFormat('MMM d').format(safeSpendCalc.nextPayday);
 
     return ClipRRect(
@@ -313,101 +328,92 @@ class _SafeSpendHeroCard extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
         child: Container(
-          padding: const EdgeInsets.all(21),
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: context.kColors.cardHero,
+            color: colors.cardHero,
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: context.kColors.cardBorderStrong,
-              width: 1,
-            ),
+            border: Border.all(color: colors.cardBorderStrong),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Label: SAFE TO SPEND TODAY
-              Text(
-                'SAFE TO SPEND TODAY',
-                style: GoogleFonts.dmSans(
-                  color: context.kColors.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.0,
-                ),
-              ),
-              const SizedBox(height: 6),
-
-              // Large Amount (44px)
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  CurrencyFormatter.format(safeSpendCalc.dailySafeSpend),
-                  style: GoogleFonts.bricolageGrotesque(
-                    color: context.kColors.textPrimary,
-                    fontSize: 44,
-                    height: 46.2 / 44,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-
-              // Payday horizon
-              Text(
-                'For the next ${daysPhrase(safeSpendCalc.daysUntilPayday)}, until $paydayDateStr payday',
-                style: GoogleFonts.dmSans(
-                  color: context.kColors.textSecondary,
-                  fontSize: 15,
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Divider
-              Container(height: 1, color: context.kColors.cardBorder),
-              const SizedBox(height: 12),
-
-              // Total balance row
               Row(
                 children: [
-                  Text(
-                    'Total balance',
-                    style: GoogleFonts.dmSans(
-                      color: context.kColors.textSecondary,
-                      fontSize: 14,
+                  Expanded(
+                    child: Text(
+                      'SAFE TO SPEND TODAY',
+                      style: GoogleFonts.dmSans(
+                        color: colors.icon,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.0,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
+                  const SizedBox(width: 8),
+                  _StatusPill(status: status),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Flexible(
                     child: FittedBox(
-                      alignment: Alignment.centerRight,
                       fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
                       child: Text(
-                        CurrencyFormatter.format(totalBalance),
-                        style: GoogleFonts.dmSans(
-                          color: context.kColors.textPrimary,
-                          fontSize: 20,
+                        CurrencyFormatter.format(safeSpendCalc.dailySafeSpend),
+                        style: GoogleFonts.bricolageGrotesque(
+                          color: colors.textPrimary,
+                          fontSize: 44,
+                          height: 52 / 44,
                           fontWeight: FontWeight.bold,
-                          fontFeatures: CurrencyFormatter.tabularFigures,
                         ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: Text(
+                      '/ day',
+                      style: GoogleFonts.dmSans(
+                        color: colors.textSecondary,
+                        fontSize: 15,
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
-
-              // Test a purchase Button (308×56, r=28)
+              const SizedBox(height: 8),
+              Text(
+                'For the next ${daysPhrase(safeSpendCalc.daysUntilPayday)}, until $paydayDateStr payday',
+                style: GoogleFonts.dmSans(
+                  color: colors.textSecondary,
+                  fontSize: 14,
+                  height: 18 / 14,
+                ),
+              ),
+              const SizedBox(height: 14),
+              _ReservedBar(calc: safeSpendCalc),
+              if (recordsNote != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  recordsNote!,
+                  style: GoogleFonts.dmSans(color: colors.icon, fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 16),
               SizedBox(
-                width: double.infinity,
-                height: 56,
+                height: 54,
                 child: SpringTouch(
                   scaleDown: 0.96,
                   onTap: onTestPurchaseTap,
                   child: Container(
                     decoration: BoxDecoration(
-                      color: context.kColors.primaryButton,
-                      borderRadius: BorderRadius.circular(28),
+                      color: colors.primaryButton,
+                      borderRadius: BorderRadius.circular(27),
                     ),
                     alignment: Alignment.center,
                     child: Text(
@@ -415,7 +421,7 @@ class _SafeSpendHeroCard extends StatelessWidget {
                       style: GoogleFonts.dmSans(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: context.kColors.onPrimaryButton,
+                        color: colors.onPrimaryButton,
                       ),
                     ),
                   ),
@@ -429,163 +435,144 @@ class _SafeSpendHeroCard extends StatelessWidget {
   }
 }
 
-/// ── 3. Allocation Card (Node 92:57) ─────────────────────────────────────
-class _AllocationCard extends StatelessWidget {
-  final DailySafeSpendCalculation safeSpendCalc;
+class _StatusPill extends StatelessWidget {
+  final SafeSpendStatus status;
 
-  const _AllocationCard({required this.safeSpendCalc});
+  const _StatusPill({required this.status});
 
   @override
   Widget build(BuildContext context) {
-    final dailySpendRounded = safeSpendCalc.dailySafeSpend.round();
-    final titleSpendStr = dailySpendRounded > 0
-        ? '₱${NumberFormat('#,###').format(dailySpendRounded)}'
-        : '₱0';
-
-    // Compute dynamic proportions based on safeSpendCalc breakdown
-    final freeCash = math.max(0.0, safeSpendCalc.numerator);
-    final goalsCash = safeSpendCalc.scheduledGoalContributions;
-    final billsCash = safeSpendCalc.unpaidBillsDue;
-    final sum = freeCash + goalsCash + billsCash;
-
-    final hasProportions = sum > 0;
-    final freePct = hasProportions ? ((freeCash / sum) * 100).round() : 0;
-    final goalsPct = hasProportions ? ((goalsCash / sum) * 100).round() : 0;
-    final billsPct = hasProportions ? math.max(0, 100 - freePct - goalsPct) : 0;
-
+    final colors = context.kColors;
+    final (label, color) = switch (status) {
+      SafeSpendStatus.onTrack => ('On track', colors.success),
+      SafeSpendStatus.tight => ('Tight', colors.warning),
+      SafeSpendStatus.over => ('Over', colors.danger),
+    };
     return Container(
+      constraints: const BoxConstraints(minHeight: 26),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: context.kColors.card,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: context.kColors.cardBorder, width: 1),
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
-      padding: const EdgeInsets.all(19),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // Section Title
+          _Dot(color: color, size: 6),
+          const SizedBox(width: 6),
           Text(
-            'WHERE TODAY’S $titleSpendStr GOES',
+            label,
             style: GoogleFonts.dmSans(
-              color: context.kColors.textSecondary,
+              color: color,
               fontSize: 12,
               fontWeight: FontWeight.bold,
-              letterSpacing: 1.0,
             ),
           ),
-          const SizedBox(height: 14),
-
-          if (hasProportions) ...[
-            // Multi-Segment Bar (Height: 12, radius: 5, gap: 3)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: SizedBox(
-                height: 12,
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: math.max(1, freePct),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: context.kColors.accentViolet,
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 3),
-                    Expanded(
-                      flex: math.max(1, goalsPct),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: context.kColors.accentTeal,
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 3),
-                    Expanded(
-                      flex: math.max(1, billsPct),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: context.kColors.warning,
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // Legend Row
-            Wrap(
-              spacing: 14,
-              runSpacing: 6,
-              children: [
-                _LegendItem(
-                  color: context.kColors.accentViolet,
-                  label: 'Free $freePct%',
-                ),
-                _LegendItem(
-                  color: context.kColors.accentTeal,
-                  label: 'Goals $goalsPct%',
-                ),
-                _LegendItem(
-                  color: context.kColors.warning,
-                  label: 'Bills $billsPct%',
-                ),
-              ],
-            ),
-          ] else
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: context.kColors.canvas.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: context.kColors.cardBorder),
-              ),
-              child: Text(
-                'No allocation data yet. Add unpaid bills or active goals to see where your money goes.',
-                style: GoogleFonts.dmSans(
-                  color: context.kColors.textSecondary,
-                  fontSize: 12.5,
-                  height: 1.4,
-                ),
-              ),
-            ),
         ],
       ),
     );
   }
 }
 
-class _LegendItem extends StatelessWidget {
+class _Dot extends StatelessWidget {
   final Color color;
-  final String label;
+  final double size;
 
-  const _LegendItem({required this.color, required this.label});
+  const _Dot({required this.color, this.size = 8});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+}
+
+/// How the balance splits into what is safe to spend and what is held back
+/// until payday.
+class _ReservedBar extends StatelessWidget {
+  final DailySafeSpendCalculation calc;
+
+  const _ReservedBar({required this.calc});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final colors = context.kColors;
+    final total = calc.totalLiquidBalance;
+    final safe = math.max(0.0, calc.numerator);
+    final held = reservedUntilPayday(calc);
+    // Goals and planned expenses are held back as well as bills.
+    final heldLabel =
+        calc.scheduledGoalContributions > 0 || calc.plannedExpensesDue > 0
+        ? 'Set aside'
+        : 'Bills';
+    final peso = NumberFormat.currency(symbol: '₱', decimalDigits: 0);
+    final whole = safe + math.min(held, math.max(0.0, total));
+    int flex(double part) => (part / whole * 1000).round().clamp(1, 1000);
+    final legend = GoogleFonts.dmSans(
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontFeatures: CurrencyFormatter.tabularFigures,
+    );
+
+    Widget item(Color color, String text) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(4),
+        _Dot(color: color),
+        const SizedBox(width: 6),
+        Text(text, style: legend),
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: Container(
+            height: 8,
+            color: colors.canvas.withValues(alpha: 0.5),
+            child: whole <= 0
+                ? null
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (safe > 0)
+                        Expanded(
+                          flex: flex(safe),
+                          child: _Segment(colors.textPrimary),
+                        ),
+                      if (safe > 0 && held > 0) const SizedBox(width: 3),
+                      if (held > 0 && total > 0)
+                        Expanded(
+                          flex: flex(math.min(held, total)),
+                          child: _Segment(colors.icon),
+                        ),
+                    ],
+                  ),
           ),
         ),
-        const SizedBox(width: 5),
-        Text(
-          label,
-          style: GoogleFonts.dmSans(
-            color: context.kColors.textMuted,
-            fontSize: 11,
+        const SizedBox(height: 6),
+        // One line, as designed. It shrinks a little on a narrow phone or
+        // with large amounts rather than breaking apart.
+        LayoutBuilder(
+          builder: (context, constraints) => FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  item(colors.textPrimary, 'Safe  ${peso.format(safe)}'),
+                  const SizedBox(width: 10),
+                  item(colors.icon, '$heldLabel  ${peso.format(held)}'),
+                  const SizedBox(width: 10),
+                  Text('of ${peso.format(total)}', style: legend),
+                ],
+              ),
+            ),
           ),
         ),
       ],
@@ -593,126 +580,164 @@ class _LegendItem extends StatelessWidget {
   }
 }
 
-/// ── 4. Assumptions Card (Node 92:106) ───────────────────────────────────
-class _AssumptionsCard extends StatelessWidget {
-  final PlanningOverview overview;
-  final bool isExpanded;
-  final VoidCallback onToggleExpand;
+class _Segment extends StatelessWidget {
+  final Color color;
 
-  const _AssumptionsCard({
-    required this.overview,
-    required this.isExpanded,
-    required this.onToggleExpand,
-  });
+  const _Segment(this.color);
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(4),
+    ),
+  );
+}
+
+/// "Planned transactions": what is expected this week, opening to each planned
+/// day in the planning window.
+class _ScheduledCard extends ConsumerStatefulWidget {
+  const _ScheduledCard();
+
+  @override
+  ConsumerState<_ScheduledCard> createState() => _ScheduledCardState();
+}
+
+class _ScheduledCardState extends ConsumerState<_ScheduledCard> {
+  bool _isExpanded = false;
+
+  /// Bills and planned entries due within seven days, including late ones.
+  String? _weekNote() {
+    final bills = ref.watch(billsProvider).valueOrNull;
+    final planned = ref.watch(plannedTransactionsProvider).valueOrNull;
+    if (bills == null || planned == null) return null;
+
+    final now = DateTime.now();
+    final nextWeek = DateTime(now.year, now.month, now.day + 7);
+    final dueBills = bills.where((bill) {
+      final status = bill.status.trim().toLowerCase();
+      return status != 'paid' &&
+          status != 'cancelled' &&
+          bill.dueDate.isBefore(nextWeek);
+    }).toList();
+    final dueEntries = planned
+        .where(
+          (entry) => entry.status == 'planned' && entry.date.isBefore(nextWeek),
+        )
+        .toList();
+
+    final count = dueBills.length + dueEntries.length;
+    final out =
+        dueBills.fold(0.0, (sum, bill) => sum + bill.amount) +
+        dueEntries
+            .where((entry) => entry.isExpense)
+            .fold(0.0, (sum, entry) => sum + entry.amount);
+    if (count == 0) return 'Nothing expected this week';
+    // Centavos are shown only when there are some, so the line stays short.
+    final amount = CurrencyFormatter.format(out);
+    return '$count expected this week · '
+        '${amount.endsWith('.00') ? amount.substring(0, amount.length - 3) : amount} '
+        'planned out';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final plannedCount = overview.days
-        .where((d) => d.expenses > 0 || d.bills > 0 || d.income > 0)
-        .length;
-    final totalPlannedOut =
-        overview.totalPlannedExpenses + overview.totalUpcomingBills;
+    // Loaded with the page, so the list is ready when the row is opened.
+    final overview = ref.watch(planningProvider);
+    return LinkRowCard(
+      title: 'Planned transactions',
+      subtitle: _weekNote() ?? 'See what is coming up',
+      isExpanded: _isExpanded,
+      onTap: () {
+        AppHaptics.selectionClick();
+        setState(() => _isExpanded = !_isExpanded);
+      },
+      details: _isExpanded ? _details(overview) : null,
+    );
+  }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: context.kColors.card,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: context.kColors.cardBorder, width: 1),
+  Widget _details(AsyncValue<PlanningOverview> planning) {
+    final colors = context.kColors;
+    final muted = GoogleFonts.dmSans(color: colors.textSecondary, fontSize: 12);
+
+    Widget amount(String text, Color color) => Text(
+      text,
+      style: GoogleFonts.dmSans(
+        color: color,
+        fontSize: 12,
+        fontWeight: FontWeight.bold,
+        fontFeatures: CurrencyFormatter.tabularFigures,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 3),
-      child: Column(
-        children: [
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onToggleExpand,
-              borderRadius: BorderRadius.circular(20),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Planned transactions',
-                            style: GoogleFonts.dmSans(
-                              color: context.kColors.textPrimary,
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            '$plannedCount scheduled in window · ${CurrencyFormatter.format(totalPlannedOut)} planned out',
-                            style: GoogleFonts.dmSans(
-                              color: context.kColors.textMuted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    AnimatedRotation(
-                      turns: isExpanded ? 0.25 : 0.0,
-                      duration: const Duration(milliseconds: 200),
-                      child: SvgPicture.asset(
-                        'assets/images/assumptions_icon.svg',
-                        width: 18,
-                        height: 18,
-                        colorFilter: ColorFilter.mode(
-                          context.kColors.textMuted,
-                          BlendMode.srcIn,
+    );
+
+    final rows = planning.when<List<Widget>>(
+      loading: () => [Text('Loading…', style: muted)],
+      error: (err, _) => ref.watch(isOnlineProvider)
+          ? [
+              Text(friendlyErrorMessage(err), style: muted),
+              TextButton(
+                onPressed: () => ref.invalidate(planningProvider),
+                child: const Text('Retry'),
+              ),
+            ]
+          : [Text('This list needs a connection.', style: muted)],
+      data: (overview) {
+        final days = overview.days.where(
+          (d) => d.expenses > 0 || d.bills > 0 || d.income > 0,
+        );
+        return [
+          Text('Next ${daysPhrase(overview.daysInWindow)}', style: muted),
+          if (days.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('Nothing is planned yet.', style: muted),
+            ),
+          for (final day in days)
+            for (final (value, kind) in [
+              (day.income, 'income'),
+              (day.bills, 'bills'),
+              (day.expenses, 'expense'),
+            ])
+              if (value > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          DateFormat('MMM d, E').format(day.date),
+                          style: muted,
                         ),
                       ),
-                    ),
-                  ],
+                      switch (kind) {
+                        'income' => amount(
+                          '+${CurrencyFormatter.format(value)} (income)',
+                          colors.success,
+                        ),
+                        'bills' => amount(
+                          '-${CurrencyFormatter.format(value)} (bills)',
+                          colors.textPrimary,
+                        ),
+                        _ => amount(
+                          '-${CurrencyFormatter.format(value)}',
+                          colors.textPrimary,
+                        ),
+                      },
+                    ],
+                  ),
                 ),
-              ),
-            ),
-          ),
+        ];
+      },
+    );
 
-          // Collapsible planned days breakdown
-          if (isExpanded) ...[
-            Divider(color: context.kColors.cardBorder, height: 1),
-            const SizedBox(height: 10),
-            for (final day in overview.days.where(
-              (d) => d.expenses > 0 || d.bills > 0 || d.income > 0,
-            )) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      DateFormat('MMM d, E').format(day.date),
-                      style: GoogleFonts.dmSans(
-                        color: context.kColors.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                    Text(
-                      day.bills > 0
-                          ? '-${CurrencyFormatter.format(day.bills)} (bills)'
-                          : (day.income > 0
-                                ? '+${CurrencyFormatter.format(day.income)} (income)'
-                                : '-${CurrencyFormatter.format(day.expenses)}'),
-                      style: GoogleFonts.dmSans(
-                        color: day.income > 0
-                            ? context.kColors.success
-                            : context.kColors.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        fontFeatures: CurrencyFormatter.tabularFigures,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 10),
-          ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Divider(color: colors.cardBorder, height: 1),
+          const SizedBox(height: 10),
+          ...rows,
         ],
       ),
     );
@@ -726,7 +751,7 @@ class _HeroLoadingState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 272,
+      height: 294,
       decoration: BoxDecoration(
         color: context.kColors.card,
         borderRadius: BorderRadius.circular(28),

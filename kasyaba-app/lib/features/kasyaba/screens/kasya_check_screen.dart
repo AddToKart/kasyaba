@@ -34,9 +34,8 @@ import '../widgets/quick_picks.dart';
 
 const String kasyaCheckRoute = '/planning/check';
 
-/// Opens the KasyaBa? purchase check, filled in with [preset] if one is given.
-void openKasyaCheck(BuildContext context, {PurchasePreset? preset}) =>
-    context.push(kasyaCheckRoute, extra: preset);
+/// Opens the KasyaBa? purchase check.
+void openKasyaCheck(BuildContext context) => context.push(kasyaCheckRoute);
 
 const List<int> _tenureOptions = [3, 6, 12, 24];
 
@@ -55,10 +54,7 @@ typedef _LaterCheck = ({
 /// Everything is calculated on the device from the same inputs as the daily
 /// safe-to-spend figure.
 class KasyaCheckScreen extends ConsumerStatefulWidget {
-  /// The quick pick to start with. Its name and price can still be changed.
-  final PurchasePreset? preset;
-
-  const KasyaCheckScreen({super.key, this.preset});
+  const KasyaCheckScreen({super.key});
 
   @override
   ConsumerState<KasyaCheckScreen> createState() => _KasyaCheckScreenState();
@@ -106,8 +102,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
         setState(() => _stage = _Stage.result);
       }
     });
-    final preset = widget.preset;
-    if (preset != null) _usePreset(preset);
   }
 
   @override
@@ -403,18 +397,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     final colors = context.kColors;
     final price = _price;
 
-    final paycheck = calc == null ? null : _paycheckFor(calc, estimate);
-    KasyaCheck? preview;
-    if (calc != null && price > 0 && !_needsDate) {
-      final cost = _installment
-          ? _installmentFor(_tenureMonths, calc).monthlyInstallment
-          : price;
-      preview = _checkOn(cost, calc, buffer, paycheck);
-    }
-    // What the preview is measured against.
-    final span = paycheck == null
-        ? 'Until payday'
-        : 'From ${DateFormat('MMM d').format(paycheck.payday)} pay';
     final dateQuestion = _installment
         ? 'When should your first installment be due?'
         : 'When will you buy it?';
@@ -462,40 +444,8 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
           style: _muted(13),
         ),
         _buildAmountField(),
-        const SizedBox(height: 4),
-        SizedBox(
-          height: 20,
-          // A plan is not judged until it has a date to judge it by.
-          child: _needsDate && price > 0
-              ? FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'Choose the first due date below to check it.',
-                    style: _muted(13),
-                  ),
-                )
-              : preview == null
-              ? null
-              : FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.circle,
-                        size: 9,
-                        color: _verdictColor(preview.verdict),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        preview.shareUsed == null
-                            ? '$span: ${_verdictShort(preview.verdict)} · no safe cash left'
-                            : '$span: ${_verdictShort(preview.verdict)} · uses ${(preview.shareUsed! * 100).round()}% of safe money',
-                        style: _muted(13),
-                      ),
-                    ],
-                  ),
-                ),
-        ),
+        // No verdict while typing: it is given only by "Check it".
+        const SizedBox(height: 14),
         if (hasError) ...[
           const SizedBox(height: 8),
           Text(
@@ -701,7 +651,10 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     // Shorter phones get smaller circles and tighter spacing, so the note at
     // the bottom is not left under the bottom bar.
     final isShort = MediaQuery.sizeOf(context).height < 820;
-    final ring = isShort ? 164.0 : 230.0;
+    final ring = isShort ? 176.0 : 240.0;
+    // The progress circle fits closely around the logo, which keeps its shape.
+    final progressSize = isShort ? 116.0 : 144.0;
+    final logoWidth = progressSize * 0.66;
 
     return AnimatedBuilder(
       animation: _checking,
@@ -724,8 +677,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                   children: [
                     for (final (size, strength) in [
                       (ring, 0.35),
-                      (ring * 186 / 230, 0.65),
-                      (ring * 140 / 230, 1.0),
+                      ((ring + progressSize) / 2, 0.65),
                     ])
                       Container(
                         width: size,
@@ -740,8 +692,8 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                         ),
                       ),
                     SizedBox(
-                      width: 88,
-                      height: 88,
+                      width: progressSize,
+                      height: progressSize,
                       child: CircularProgressIndicator(
                         value: _checking.value,
                         strokeWidth: 3,
@@ -752,8 +704,8 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                     Image.asset(
                       'assets/images/brand/splash_logo.png',
                       key: const ValueKey('kasya-checking-logo'),
-                      width: 50,
-                      height: 52,
+                      width: logoWidth,
+                      height: logoWidth * 528 / 512,
                       fit: BoxFit.contain,
                       filterQuality: FilterQuality.medium,
                     ),
@@ -1525,12 +1477,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     KasyaVerdict.kasya => context.kColors.success,
     KasyaVerdict.medyoKasya => context.kColors.warning,
     KasyaVerdict.hindiKasya => context.kColors.danger,
-  };
-
-  String _verdictShort(KasyaVerdict verdict) => switch (verdict) {
-    KasyaVerdict.kasya => 'Kasya',
-    KasyaVerdict.medyoKasya => 'Medyo kasya',
-    KasyaVerdict.hindiKasya => 'Hindi kasya',
   };
 
   String _verdictTitle(KasyaVerdict verdict) => switch (verdict) {

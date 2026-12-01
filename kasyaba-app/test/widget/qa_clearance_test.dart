@@ -16,6 +16,7 @@ import 'package:kasyaba/features/bills/screens/bills_screen.dart';
 import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
 import 'package:kasyaba/features/dashboard/screens/dashboard_screen.dart';
 import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
+import 'package:kasyaba/features/planning/screens/outlook_screen.dart';
 import 'package:kasyaba/features/planning/screens/planning_screen.dart';
 import 'package:kasyaba/features/savings/screens/goals_screen.dart';
 import 'package:kasyaba/features/savings/widgets/goal_deposit_sheet.dart';
@@ -46,6 +47,7 @@ void main() {
   }
 
   registerScreenClearanceTest('PlanningScreen', () => const PlanningScreen());
+  registerScreenClearanceTest('OutlookScreen', () => const OutlookScreen());
   registerScreenClearanceTest(
     'TransactionsScreen',
     () => const TransactionsScreen(),

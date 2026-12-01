@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:kasyaba/core/auth/auth_provider.dart';
 import 'package:kasyaba/core/connectivity/connectivity_service.dart';
 import 'package:kasyaba/core/database/cache_service.dart';
@@ -20,9 +21,9 @@ import 'package:kasyaba/features/kasyaba/data/purchase_presets.dart';
 import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
 import 'package:kasyaba/features/kasyaba/widgets/coming_months_panel.dart';
 import 'package:kasyaba/features/kasyaba/widgets/quick_picks.dart';
+import 'package:kasyaba/features/planning/screens/outlook_screen.dart';
 import 'package:kasyaba/features/planning/screens/planning_screen.dart';
-import 'package:kasyaba/features/planning/widgets/forecast_insights_section.dart';
-import 'package:kasyaba/features/planning/widgets/projection_section.dart';
+import 'package:kasyaba/features/planning/widgets/tips_section.dart';
 import 'package:kasyaba/features/savings/screens/create_goal_screen.dart';
 import 'package:kasyaba/features/transactions/widgets/category_picker_sheet.dart';
 import 'package:kasyaba/shared/widgets/pill_button.dart';
@@ -122,58 +123,204 @@ void main() {
     });
   });
 
-  group('forecast page cards', () {
-    Future<void> pump(WidgetTester tester) => QaHarness().pumpScreen(
+  String monthName() => DateFormat('MMMM').format(DateTime.now());
+
+  /// The last day of this month, as the Outlook heading writes it.
+  String monthEnd() => DateFormat(
+    'MMM d',
+  ).format(DateTime(DateTime.now().year, DateTime.now().month + 1, 0));
+
+  group('Your outlook', () {
+    Future<void> pump(
+      WidgetTester tester, {
+      Map<String, dynamic>? outlook,
+      Future<Projection> Function(ProjectionQuery)? projection,
+      List<CategoryExpenseSummary> categories = const [
+        CategoryExpenseSummary(categoryName: 'Transport', total: 10),
+        CategoryExpenseSummary(categoryName: 'Food', total: 40),
+      ],
+      Size viewport = const Size(400, 2600),
+      bool online = true,
+      TextScaler? textScaler,
+    }) => QaHarness().pumpScreen(
       tester,
-      const Scaffold(body: SingleChildScrollView(child: ProjectionSection())),
-      overrides: qaDefaultDataOverrides(),
-      viewport: const Size(360, 2600),
+      const OutlookScreen(),
+      overrides: [
+        ...qaDefaultDataOverrides(
+          dashboard: qaDefaultDashboard.copyWith(categoryExpenses: categories),
+          projection:
+              projection ??
+              (_) async => Projection.fromJson(outlook ?? qaProjectionJson()),
+        ),
+        if (!online) isOnlineProvider.overrideWithValue(false),
+      ],
+      viewport: viewport,
+      textScaler: textScaler,
     );
 
-    testWidgets('show what is left after expenses and obligations', (
+    testWidgets('breaks down the month-end forecast', (tester) async {
+      await pump(tester);
+
+      expect(find.text('Your outlook'), findsOneWidget);
+      expect(
+        find.text('BALANCE ON ${monthEnd().toUpperCase()}'),
+        findsOneWidget,
+      );
+      expect(find.text('₱12,000.00'), findsOneWidget);
+      // It adds up: 10,000 now + 30,000 in - 28,000 out.
+      expect(
+        find.text(
+          '₱10,000.00 now, plus ₱30,000.00 still expected in, less '
+          '₱28,000.00 still expected out.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('dates a shortfall from its first day, not its lowest', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final first = DateTime(now.year, now.month, 5);
+      final lowest = DateTime(now.year, now.month, 14);
+      String iso(DateTime date) => DateFormat('yyyy-MM-dd').format(date);
+      final json = qaProjectionJson(firstShortfallOn: iso(first));
+      ((json['months'] as List).first as Map<String, dynamic>)
+        ..['lowestBalance'] = '-6585.00'
+        ..['lowestOn'] = iso(lowest);
+      await pump(tester, outlook: json);
+
+      expect(
+        find.text(
+          'Money may run short on ${DateFormat('MMM d').format(first)}. '
+          'The lowest point is -₱6,585.00 on '
+          '${DateFormat('MMM d').format(lowest)}.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('says when nothing more is expected this month', (
+      tester,
+    ) async {
+      final json = qaProjectionJson();
+      ((json['months'] as List).first as Map<String, dynamic>)
+        ..['income'] = '0.00'
+        ..['leftOver'] = '0.00'
+        ..['closingBalance'] = '10000.00';
+      await pump(tester, outlook: json);
+
+      expect(
+        find.text('Nothing else is expected in or out this month.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('shows the month in and out, and the money left', (
       tester,
     ) async {
       await pump(tester);
 
+      expect(
+        find.text('${monthName().toUpperCase()} IN AND OUT'),
+        findsOneWidget,
+      );
       expect(
         find.text('MONEY LEFT AFTER EXPENSES AND OBLIGATIONS'),
         findsOneWidget,
       );
-      expect(find.text('₱8,500.00'), findsOneWidget);
-      expect(find.textContaining('disposable (discretionary)'), findsOneWidget);
+      expect(
+        find.text(
+          'DISPOSABLE (DISCRETIONARY) INCOME FOR ${monthName().toUpperCase()}',
+        ),
+        findsOneWidget,
+      );
       for (final label in [
+        'Money in',
+        'Everyday spending',
+        'Planned expenses',
+        'Bills, loans & goals',
+        'Left to spend freely',
         'Income',
-        'Expenses',
+        'Expense',
         'Financial obligations',
-        'Loans and installments',
-        'Goal savings',
       ]) {
-        expect(find.text(label), findsWidgets, reason: label);
+        expect(find.text(label), findsOneWidget, reason: label);
       }
-      expect(find.text('-₱12,500.00'), findsOneWidget);
-      expect(find.text('-₱9,000.00'), findsOneWidget);
+      // 30,000 - 12,000 - 500 - 9,000, the same in both cards.
+      expect(find.text('₱8,500.00'), findsNWidgets(2));
+      expect(find.text('+₱30,000.00'), findsNWidgets(2));
+      expect(find.text('−₱9,000.00'), findsNWidgets(2));
+      expect(find.text('−₱12,000.00'), findsOneWidget);
+      expect(find.text('−₱500.00'), findsOneWidget);
+      expect(find.text('−₱12,500.00'), findsOneWidget);
     });
 
-    testWidgets('show 12 months, the next payday and how it is estimated', (
+    testWidgets('shows where the spending went, biggest first', (tester) async {
+      await pump(tester);
+
+      expect(find.text('Where your spending went'), findsOneWidget);
+      expect(find.text('₱50.00'), findsOneWidget);
+      expect(find.text('Food 80%'), findsOneWidget);
+      expect(find.text('Transport 20%'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Food 80%')).dx,
+        lessThan(tester.getTopLeft(find.text('Transport 20%')).dx),
+      );
+    });
+
+    testWidgets('groups the smaller categories, so the parts add up', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        categories: [
+          for (final (name, total) in [
+            ('A', 40.0),
+            ('B', 25.0),
+            ('C', 15.0),
+            ('D', 10.0),
+            ('E', 6.0),
+            ('F', 4.0),
+          ])
+            CategoryExpenseSummary(categoryName: name, total: total),
+        ],
+      );
+
+      expect(find.text('Everything else 10%'), findsOneWidget);
+      expect(find.text('E 6%'), findsNothing);
+    });
+
+    testWidgets('says when nothing was spent this month', (tester) async {
+      await pump(tester, categories: const []);
+
+      expect(find.text('No spending recorded this month yet.'), findsOneWidget);
+    });
+
+    testWidgets('shows 12 months, the next payday and how it is estimated', (
       tester,
     ) async {
       await pump(tester);
+      // The year is on its own tab.
+      expect(find.textContaining('BALANCE BY THE END OF'), findsNothing);
+      await _tap(tester, find.text('Next 12 months'));
 
-      expect(find.text('NEXT 12 MONTHS'), findsOneWidget);
+      expect(find.textContaining('BALANCE BY THE END OF'), findsOneWidget);
       // The end of the last month, not just the end of this one.
-      expect(find.text('₱36,000.00'), findsOneWidget);
+      expect(find.text('₱36,000.00'), findsWidgets);
       expect(find.textContaining('Next payday:'), findsOneWidget);
+      expect(find.textContaining('You stay above ₱0.'), findsOneWidget);
       expect(
         find.textContaining('your average over the last 90 days'),
         findsOneWidget,
       );
+      expect(find.text('Where your spending went'), findsNothing);
+      expect(find.text('Left to spend freely'), findsNothing);
 
       Finder rows() => find.byWidgetPredicate((w) {
         final key = w.key;
         return key is ValueKey<String> && key.value.startsWith('month-');
       });
-      expect(rows(), findsNWidgets(4));
-      await _tap(tester, find.text('Show all 12 months'));
       expect(rows(), findsNWidgets(13));
 
       expect(find.text('Starts with'), findsNothing);
@@ -181,74 +328,133 @@ void main() {
       expect(find.text('Starts with'), findsOneWidget);
       expect(find.textContaining('Paydays:'), findsOneWidget);
     });
+
+    testWidgets('offline, keeps the saved spending and asks for a connection', (
+      tester,
+    ) async {
+      await pump(tester, online: false);
+
+      expect(find.text('Your outlook needs a connection.'), findsOneWidget);
+      expect(find.text('Left to spend freely'), findsNothing);
+      expect(find.text('Food 80%'), findsOneWidget);
+    });
+
+    testWidgets('says so when the server cannot make an outlook', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        projection: (_) async => throw const ProjectionUnavailable(),
+      );
+
+      expect(find.text('Your outlook is not available yet.'), findsOneWidget);
+    });
+
+    testWidgets('fits a narrow phone with large text', (tester) async {
+      await pump(
+        tester,
+        viewport: const Size(360, 3200),
+        textScaler: const TextScaler.linear(1.3),
+      );
+      await _tap(tester, find.text('Next 12 months'));
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('the Forecast page', () {
-    testWidgets('has one month-end balance, the same as the 12-month outlook', (
-      tester,
-    ) async {
+    testWidgets('keeps the breakdowns for the Outlook page', (tester) async {
+      await _open(tester, const PlanningScreen());
+
+      for (final text in [
+        'MONEY LEFT AFTER EXPENSES AND OBLIGATIONS',
+        'Left to spend freely',
+        'Where your spending went',
+        'Next 12 months',
+        'MONTH-END FORECAST',
+        'YOUR SPENDING PATTERNS',
+      ]) {
+        expect(find.text(text), findsNothing, reason: text);
+      }
+      expect(find.textContaining('IN AND OUT'), findsNothing);
+      expect(find.textContaining('WHERE TODAY'), findsNothing);
+    });
+
+    testWidgets('is laid out as in the design', (tester) async {
+      await _open(tester, const PlanningScreen());
+
+      expect(find.text('Check a purchase before you spend.'), findsOneWidget);
+      expect(find.byTooltip('How we calculate'), findsOneWidget);
+      final tops = [
+        for (final text in [
+          'SAFE TO SPEND TODAY',
+          'Test a purchase',
+          'YOUR OUTLOOK',
+          'See Outlook',
+          'SCHEDULED',
+          'Planned transactions',
+          'TIP FOR YOU',
+          'RECOVERY STEPS',
+        ])
+          tester.getTopLeft(find.text(text)).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      // The month-end figure the Outlook opens with.
+      expect(
+        find.text('Balance on ${monthEnd()}: ₱12,000.00'),
+        findsOneWidget,
+      );
+      expect(find.text('Based on 90 days of records'), findsOneWidget);
+      expect(find.text('Nothing expected this week'), findsOneWidget);
+    });
+
+    testWidgets('leaves the quick picks to KasyaBa?', (tester) async {
+      await _open(tester, const PlanningScreen());
+
+      // One place to pick from: inside KasyaBa?, opened by this button.
+      expect(find.text('Test a purchase'), findsOneWidget);
+      expect(find.byType(QuickPicks), findsNothing);
+      for (final category in kPurchasePresets) {
+        expect(find.text(category.name), findsNothing);
+      }
+    });
+
+    testWidgets('shows the tips one at a time', (tester) async {
       final harness = QaHarness();
       harness.adapter.responder = (request) =>
           QaHttpResponse.ok(<String, dynamic>{
             'data': <String, dynamic>{
-              'forecast': <String, dynamic>{
-                'predictedMonthEndBalance': '-250.00',
-                'projectedMonthEndIncome': '25000.00',
-                'projectedMonthEndExpenses': '27000.00',
-                'confidence': 'medium',
-                'healthGrade': 'Good',
-              },
-              'insights': <Object>[],
+              'insights': [
+                for (final n in [1, 2, 3])
+                  {'tone': 'info', 'title': 'Tip $n', 'detail': 'About $n'},
+              ],
             },
           });
       await harness.pumpScreen(
         tester,
-        const Scaffold(
-          body: SingleChildScrollView(
-            child: Column(
-              children: [ProjectionSection(), ForecastInsightsSection()],
-            ),
-          ),
-        ),
+        const PlanningScreen(),
         overrides: qaDefaultDataOverrides(),
-        viewport: const Size(360, 3200),
+        viewport: const Size(400, 2400),
       );
 
-      expect(find.text('MONTH-END FORECAST'), findsOneWidget);
-      // ₱12,000 ends this month in both cards; the other estimate is not shown.
-      expect(find.text('₱12,000.00'), findsNWidgets(2));
-      expect(find.text('-₱250.00'), findsNothing);
-      expect(find.text('Expected income this month'), findsNothing);
-      // The card adds up: 10,000 now + 30,000 in - 28,000 out.
-      expect(find.text('Balance now'), findsOneWidget);
-      expect(find.text('Income still expected'), findsOneWidget);
-      expect(find.text('₱28,000.00'), findsOneWidget);
-    });
-
-    testWidgets('offers the quick picks without opening KasyaBa? first', (
-      tester,
-    ) async {
-      await _open(tester, const PlanningScreen());
-
-      expect(find.byType(QuickPicks), findsOneWidget);
-      for (final category in kPurchasePresets) {
-        expect(find.text(category.name), findsOneWidget);
+      Finder inTips(Finder matching) =>
+          find.descendant(of: find.byType(TipsSection), matching: matching);
+      for (final n in [1, 2, 3, 1]) {
+        expect(find.text('Tip $n'), findsOneWidget);
+        expect(inTips(find.text('$n of 3')), findsOneWidget);
+        await _tap(tester, inTips(find.text('Next tip')));
       }
     });
 
-    testWidgets('a pick made there arrives filled in and can be changed', (
-      tester,
-    ) async {
-      final preset = kPurchasePresets.first.items.first;
-      await _open(tester, KasyaCheckScreen(preset: preset));
+    testWidgets('recovery steps agree with safe to spend', (tester) async {
+      await _open(tester, const PlanningScreen());
 
-      expect(_amountText(tester), '94990');
-      final item = tester.widget<TextField>(
-        find.byKey(const ValueKey('kasya-item')),
-      );
-      expect(item.controller!.text, preset.name);
-      await _type(tester, '89500');
-      expect(_amountText(tester), '89500');
+      final title = tester
+          .widget<Text>(find.textContaining('Keep under '))
+          .data!;
+      final perDay = title.replaceAll(RegExp('Keep under | a day'), '');
+      // The same figure as the large one on the card above.
+      expect(find.text(perDay), findsOneWidget);
+      expect(find.textContaining('cash flow deficit'), findsNothing);
     });
   });
 

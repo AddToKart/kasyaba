@@ -136,10 +136,16 @@ void main() {
       tester,
       const KasyaCheckScreen(),
       overrides: qaDefaultDataOverrides(),
-      viewport: const Size(360, 1600),
+      viewport: const Size(360, 740),
     );
     await tester.enterText(find.byKey(const ValueKey('kasya-amount')), '5');
     await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Check it'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await qaSettle(tester);
     await tester.tap(find.text('Check it'));
     await tester.pump(const Duration(milliseconds: 200));
 
@@ -151,6 +157,15 @@ void main() {
       'assets/images/brand/splash_logo.png',
     );
     expect(find.byIcon(Icons.calculate_outlined), findsNothing);
+    // Large, in its own shape, and inside the circle around it.
+    final size = tester.getSize(
+      find.byKey(const ValueKey('kasya-checking-logo')),
+    );
+    final circle = tester.getSize(find.byType(CircularProgressIndicator));
+    expect(size.width, greaterThanOrEqualTo(70));
+    expect(size.height / size.width, closeTo(528 / 512, 0.01));
+    expect(size.height, lessThan(circle.height * 0.75));
+    expect(size.width, lessThan(circle.width * 0.75));
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 

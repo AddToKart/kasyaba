@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
+import 'package:kasyaba/core/providers/projection_provider.dart';
+import 'package:kasyaba/features/planning/screens/outlook_screen.dart';
 import 'package:kasyaba/features/planning/screens/planning_screen.dart';
 
 void main() {
@@ -56,8 +58,12 @@ void main() {
   );
 
   testWidgets(
-      'planning screen renders 1:1 Figma Affordability Forecasting (Node 85:110)',
+      'planning screen renders the Figma Forecast page (node 4:2041)',
       (tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -75,27 +81,26 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    // Title and Header Subtitle (Node 92:38)
+    // Title and Header Subtitle (Figma node 4:2043)
     expect(find.text('KasyaBa?'), findsOneWidget);
-    expect(
-      find.text(
-          'Simulate any purchase before you spend. Evaluates bill conflicts, cash buffer, and savings goal delays.'),
-      findsOneWidget,
-    );
+    expect(find.text('Check a purchase before you spend.'), findsOneWidget);
 
-    // Hero Card (Node 85:1085)
+    // Hero Card (Figma node 4:2054)
     expect(find.text('SAFE TO SPEND TODAY'), findsOneWidget);
-    expect(find.text('Total balance'), findsOneWidget);
+    expect(find.text('of ₱825,150'), findsOneWidget);
+    expect(find.text('Bills  ₱0'), findsOneWidget);
     expect(find.text('Test a purchase'), findsOneWidget);
 
-    // Allocation Card (Node 92:57)
-    expect(find.textContaining('WHERE TODAY’S'), findsOneWidget);
-    expect(find.textContaining('Free'), findsOneWidget);
-    expect(find.textContaining('Goals'), findsOneWidget);
-    expect(find.textContaining('Bills'), findsOneWidget);
-
-    // Assumptions Card (Node 92:106)
+    // Your outlook and Scheduled (Figma node 4:2093)
+    expect(find.text('See Outlook'), findsOneWidget);
     expect(find.text('Planned transactions'), findsOneWidget);
+
+    // The planned days open under the row.
+    await tester.tap(find.text('Planned transactions'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Next 31 days'), findsOneWidget);
+    expect(find.text('-₱6,300.00 (bills)'), findsOneWidget);
+    expect(find.text('-₱4,799.00'), findsOneWidget);
   });
 
   testWidgets('tapping Test a purchase opens the KasyaBa check', (
@@ -135,5 +140,48 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('kasya check opened'), findsOneWidget);
+  });
+
+  testWidgets('tapping See Outlook opens the outlook, and back returns', (
+    tester,
+  ) async {
+    final router = GoRouter(
+      initialLocation: '/planning',
+      routes: [
+        GoRoute(
+          path: '/planning',
+          builder: (context, state) => const PlanningScreen(),
+        ),
+        GoRoute(
+          path: outlookRoute,
+          builder: (context, state) => const OutlookScreen(),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          planningProvider.overrideWith((ref) async => mockOverview),
+          dashboardProvider.overrideWith((ref) async => mockDashboard),
+          billsProvider.overrideWith((ref) async => []),
+          goalsProvider.overrideWith((ref) async => []),
+          projectionProvider.overrideWith(
+            (ref, query) => throw const ProjectionUnavailable(),
+          ),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.tap(find.text('See Outlook'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.text('Your outlook'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.text('See Outlook'), findsOneWidget);
   });
 }

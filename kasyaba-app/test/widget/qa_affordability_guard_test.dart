@@ -81,7 +81,8 @@ void main() {
     // Safe cash is the ₱12,345.67 fixture balance (no bills or goals).
     await _type(tester, '10000');
     await qaSettle(tester);
-    expect(find.text('Until payday: Medyo kasya · uses 81% of safe money'), findsOneWidget);
+    // Nothing is judged until "Check it".
+    expect(find.textContaining(RegExp('kasya ·|% of')), findsNothing);
 
     await tester.tap(find.text('Check it'));
     await qaSettle(tester);
@@ -125,6 +126,28 @@ void main() {
     await qaSettle(tester);
     expect(find.text('How we calculate?'), findsOneWidget);
     expect(find.text('Test your purchase'), findsOneWidget);
+  });
+
+  testWidgets('no verdict appears while the price is typed', (tester) async {
+    await _open(tester);
+
+    // From far within the safe cash to far beyond it.
+    for (final amount in ['5', '500', '10000', '8653486']) {
+      await _type(tester, amount);
+      await qaSettle(tester);
+      expect(
+        find.textContaining(RegExp('until payday', caseSensitive: false)),
+        findsNothing,
+        reason: amount,
+      );
+      expect(
+        find.textContaining(RegExp('hindi|medyo|% of', caseSensitive: false)),
+        findsNothing,
+        reason: amount,
+      );
+    }
+    // The answer is still one tap away.
+    expect(_checkButton(tester).onPressed, isNotNull);
   });
 
   testWidgets('a price above safe cash is Hindi Kasya with the shortfall', (

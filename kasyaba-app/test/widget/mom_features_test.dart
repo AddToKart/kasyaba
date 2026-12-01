@@ -7,9 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/notifications/notification_preferences.dart';
 import 'package:kasyaba/core/notifications/notification_service.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
-import 'package:kasyaba/core/providers/projection_provider.dart';
 import 'package:kasyaba/core/utils/deterministic_math.dart';
-import 'package:kasyaba/features/planning/widgets/forecast_insights_section.dart';
+import 'package:kasyaba/features/planning/widgets/tips_section.dart';
 import 'package:kasyaba/features/settings/screens/notification_settings_screen.dart';
 import 'package:kasyaba/features/transactions/widgets/planned_due_card.dart';
 
@@ -97,20 +96,11 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
-  testWidgets('forecast shows the prediction, patterns and recovery steps', (
-    tester,
-  ) async {
+  testWidgets('"Tip for you" shows what the server noticed', (tester) async {
     final harness = QaHarness();
     harness.adapter.responder = (request) =>
         QaHttpResponse.ok(<String, dynamic>{
           'data': <String, dynamic>{
-            'forecast': <String, dynamic>{
-              'predictedMonthEndBalance': '-250.00',
-              'projectedMonthEndIncome': '25000.00',
-              'projectedMonthEndExpenses': '27000.00',
-              'confidence': 'medium',
-              'healthGrade': 'Needs Attention',
-            },
             'insights': [
               <String, dynamic>{
                 'tone': 'watch',
@@ -118,37 +108,23 @@ void main() {
                 'detail': 'Details',
               },
             ],
-            'recovery': <String, dynamic>{
-              'summaryMessage': 'Attention required.',
-              'actionSteps': [
-                <String, dynamic>{
-                  'title': 'Cap daily spending',
-                  'description': 'Limit it.',
-                },
-              ],
-            },
           },
         });
     await harness.pumpScreen(
       tester,
-      const Scaffold(
-        body: SingleChildScrollView(child: ForecastInsightsSection()),
-      ),
-      // A server without the 12-month outlook: its own estimate is shown.
-      overrides: qaDefaultDataOverrides(
-        projection: (_) async => throw const ProjectionUnavailable(),
-      ),
-      viewport: const Size(360, 1400),
+      const Scaffold(body: SingleChildScrollView(child: TipsSection())),
+      overrides: qaDefaultDataOverrides(),
     );
 
-    expect(find.text('MONTH-END FORECAST'), findsOneWidget);
-    expect(find.text('-₱250.00'), findsOneWidget);
+    expect(find.text('TIP FOR YOU'), findsOneWidget);
     expect(find.text('You are spending faster than usual'), findsOneWidget);
-    expect(find.text('RECOVERY STEPS · Needs Attention'), findsOneWidget);
-    expect(find.text('1. Cap daily spending'), findsOneWidget);
+    expect(find.text('Details'), findsOneWidget);
+    // A single tip has nothing to move on to.
+    expect(find.text('Next tip'), findsNothing);
+    expect(find.text('1 of 1'), findsNothing);
   });
 
-  testWidgets('the predicted balance still shows if insights fail', (
+  testWidgets('"Tip for you" says so when tips cannot be loaded', (
     tester,
   ) async {
     final harness = QaHarness();
@@ -156,16 +132,11 @@ void main() {
         const QaHttpResponse(statusCode: 404, payload: <String, dynamic>{});
     await harness.pumpScreen(
       tester,
-      const Scaffold(
-        body: SingleChildScrollView(child: ForecastInsightsSection()),
-      ),
-      overrides: qaDefaultDataOverrides(
-        projection: (_) async => throw const ProjectionUnavailable(),
-      ),
+      const Scaffold(body: SingleChildScrollView(child: TipsSection())),
+      overrides: qaDefaultDataOverrides(),
     );
 
-    expect(find.text('₱11,000.00'), findsOneWidget);
-    expect(find.text('Spending patterns are unavailable right now.'), findsOneWidget);
+    expect(find.text('Tips are unavailable right now.'), findsOneWidget);
   });
 
   test('reminders use the suggested questions and fire in the future', () {
