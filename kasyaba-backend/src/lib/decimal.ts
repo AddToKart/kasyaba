@@ -24,6 +24,16 @@ export function toString(value: DecimalValue): string {
   return toDecimal(value).toFixed(2);
 }
 
+/**
+ * A whole-peso amount for messages the server writes itself, rounded half up
+ * and grouped by thousands: ₱8,000. The app shows whole pesos everywhere.
+ */
+export function pesos(value: DecimalValue): string {
+  const rounded = toDecimal(value).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+  const grouped = rounded.abs().toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${rounded.isNegative() ? '-' : ''}₱${grouped}`;
+}
+
 export function sumDecimals(values: DecimalValue[]): Decimal {
   return values.reduce<Decimal>((sum, v) => sum.plus(toDecimal(v)), new Decimal(0));
 }

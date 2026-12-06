@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toDecimal, toString, sumDecimals, averageDecimals, weightedAverage } from './decimal';
+import { toDecimal, toString, sumDecimals, averageDecimals, weightedAverage, pesos } from './decimal';
 import Decimal from 'decimal.js';
 
 describe('decimal utilities', () => {
@@ -73,6 +73,19 @@ describe('decimal utilities', () => {
 
     it('returns null for zero total weight', () => {
       expect(weightedAverage([{ value: '100', weight: 0 }])).toBeNull();
+    });
+  });
+  describe('pesos', () => {
+    it('shows whole pesos with thousands separators', () => {
+      expect(pesos('8000.00')).toBe('₱8,000');
+      expect(pesos(1234567)).toBe('₱1,234,567');
+      expect(pesos(0)).toBe('₱0');
+    });
+
+    it('rounds half up', () => {
+      expect(pesos('214.50')).toBe('₱215');
+      expect(pesos('214.49')).toBe('₱214');
+      expect(pesos('-1008.50')).toBe('-₱1,009');
     });
   });
 });

@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { prisma } from '../../config/database';
-import { toDecimalOrZero } from '../../lib/decimal';
+import { pesos, toDecimalOrZero } from '../../lib/decimal';
 import { daysBetween } from '../../lib/dates';
 import { endOfZonedMonth, formatZonedDate, getZonedParts, startOfZonedDay, startOfZonedMonth } from '../../lib/zoned-dates';
 import * as alertService from '../alerts/service';
@@ -504,7 +504,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       type: 'budget_overrun',
       severity,
       title: severity === 'critical' ? 'Budget significantly overrun' : 'Budget nearly exceeded',
-      message: `Your projected month-end spending (₱${projectedSpend.toFixed(2)}) is at ${percentUsed.toFixed(1)}% of your budget (₱${budgetAmount.toFixed(2)}).`,
+      message: `Your projected month-end spending (${pesos(projectedSpend)}) is at ${percentUsed.toFixed(0)}% of your budget (${pesos(budgetAmount)}).`,
       reasonData: {
         budgetAmount: budgetAmount.toNumber(),
         projectedSpend: projectedSpend.toNumber(),
@@ -543,7 +543,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       type: 'low_balance',
       severity: projectedBalance.lt(0) ? 'critical' : 'warning',
       title: projectedBalance.lt(0) ? 'Possible negative balance' : 'Low balance warning',
-      message: `Your projected month-end balance is ₱${projectedBalance.toFixed(2)}. This is below your ₱${minThreshold.toFixed(2)} threshold.`,
+      message: `Your projected month-end balance is ${pesos(projectedBalance)}. This is below your ${pesos(minThreshold)} threshold.`,
       reasonData: {
         projectedBalance: projectedBalance.toNumber(),
         minThreshold: minThreshold.toNumber(),
@@ -566,7 +566,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       type: 'month_end',
       severity: 'warning',
       title: 'Month-end deficit predicted',
-      message: `Your predicted month-end balance is ₱${projectedBalance.toFixed(2)}. Review your spending to avoid a deficit.`,
+      message: `Your predicted month-end balance is ${pesos(projectedBalance)}. Review your spending to avoid a deficit.`,
       reasonData: { predictedMonthEndBalance: projectedBalance.toNumber() },
       effectiveDate: now,
       deduplicationKey: key,
@@ -641,7 +641,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
           type: 'savings_goal',
           severity,
           title: 'Savings goal may be delayed',
-          message: `Your goal "${goal.name}" needs ₱${neededMonthly.toFixed(2)}/month to stay on track, but you're contributing ₱${averageMonthly.toFixed(2)}/month on average.`,
+          message: `Your goal "${goal.name}" needs ${pesos(neededMonthly)}/month to stay on track, but you're contributing ${pesos(averageMonthly)}/month on average.`,
           reasonData: {
             goalName: goal.name,
             targetAmount: targetAmount.toNumber(),
@@ -674,7 +674,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
   for (const bill of upcomingBills) {
     const daysUntilDue = daysBetween(now, bill.dueDate);
     const key = `${userId}:bill_due:${bill.id}`;
-    const billAmount = toDecimalOrZero(bill.amount).toFixed(2);
+    const billAmount = toDecimalOrZero(bill.amount);
     const dueDateStr = formatZonedDate(bill.dueDate, timeZone);
 
     await alertService.createAlert({
@@ -683,7 +683,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       type: 'bill_due',
       severity: daysUntilDue <= 1 ? 'warning' : 'info',
       title: `Bill due ${daysUntilDue === 0 ? 'today' : `in ${daysUntilDue} days`}`,
-      message: `"${bill.name}" of ₱${billAmount} is due on ${dueDateStr}.`,
+      message: `"${bill.name}" of ${pesos(billAmount)} is due on ${dueDateStr}.`,
       reasonData: {
         billName: bill.name,
         amount: billAmount,
@@ -717,7 +717,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       type: 'budget_overrun',
       severity,
       title: severity === 'critical' ? 'High expense spike warning' : 'Elevated spending rate',
-      message: `Your month-to-date expenses (₱${expensesMTD.toFixed(2)}) reach ${expensesMTD.div(usualIncome).times(100).toFixed(0)}% of your ${incomeLabel} (₱${usualIncome.toFixed(2)}).`,
+      message: `Your month-to-date expenses (${pesos(expensesMTD)}) reach ${expensesMTD.div(usualIncome).times(100).toFixed(0)}% of your ${incomeLabel} (${pesos(usualIncome)}).`,
       reasonData: { expensesMTD: expensesMTD.toNumber(), incomeMTD: incomeMTD.toNumber() },
       effectiveDate: now,
       deduplicationKey: key,

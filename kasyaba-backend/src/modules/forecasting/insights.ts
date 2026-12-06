@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { prisma } from '../../config/database';
-import { toDecimalOrZero } from '../../lib/decimal';
+import { pesos, toDecimalOrZero } from '../../lib/decimal';
 import { getZonedParts, startOfZonedMonth } from '../../lib/zoned-dates';
 import { computeSnapshot } from './service';
 import { payInMonth } from '../../lib/paydays';
@@ -46,9 +46,7 @@ const DAY_MS = 86400000;
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function peso(value: Decimal): string {
-  const [whole, cents] = value.abs().toFixed(2).split('.');
-  const grouped = whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${value.isNegative() ? '-' : ''}₱${grouped}.${cents}`;
+  return pesos(value);
 }
 
 function sum(values: Decimal[]): Decimal {
