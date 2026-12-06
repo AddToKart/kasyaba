@@ -4,6 +4,7 @@ import { OAuth2Client } from "google-auth-library";
 import { prisma } from "../../config/database";
 import { signAccessToken, signResetToken, verifyResetToken } from "../../middleware/auth";
 import { sendOtpEmail } from "../../lib/email";
+import { passwordProblems } from "../../lib/password-rules";
 import {
   AccountPendingDeletionError,
   AppError,
@@ -310,6 +311,8 @@ export async function getCurrentUser(userId: string) {
       salaryAmount: true,
       paydayFrequency: true,
       paydaySchedule: true,
+      dailyRate: true,
+      workdaysPerWeek: true,
       incomeType: true,
       createdAt: true,
       lastLoginAt: true,
@@ -329,6 +332,8 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
     data.paydayFrequency = input.paydayFrequency;
   if (input.paydaySchedule !== undefined)
     data.paydaySchedule = input.paydaySchedule;
+  if (input.dailyRate !== undefined) data.dailyRate = input.dailyRate;
+  if (input.workdaysPerWeek !== undefined) data.workdaysPerWeek = input.workdaysPerWeek;
   if (input.incomeType !== undefined) data.incomeType = input.incomeType;
   if (input.minimumBalanceThreshold !== undefined)
     data.minimumBalanceThreshold = input.minimumBalanceThreshold;
@@ -347,6 +352,8 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
       salaryAmount: true,
       paydayFrequency: true,
       paydaySchedule: true,
+      dailyRate: true,
+      workdaysPerWeek: true,
       incomeType: true,
       createdAt: true,
       lastLoginAt: true,
@@ -413,6 +420,8 @@ export async function exportUserData(userId: string) {
       salaryAmount: true,
       paydayFrequency: true,
       paydaySchedule: true,
+      dailyRate: true,
+      workdaysPerWeek: true,
       incomeType: true,
       createdAt: true,
       lastLoginAt: true,
@@ -984,6 +993,19 @@ export async function verifyOtp(
   return { resetToken };
 }
 
+/** A new password must not contain the user's name or email name. */
+async function assertPasswordAvoidsIdentity(userId: string, password: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { displayName: true, email: true },
+  });
+  const problem = passwordProblems(password, {
+    name: user?.displayName,
+    email: user?.email,
+  }).find((p) => p.includes("must not contain"));
+  if (problem) throw new ValidationError(problem, { newPassword: problem });
+}
+
 export async function resetPassword(
   param1: string,
   param2?: string,
@@ -1018,6 +1040,7 @@ export async function resetPassword(
     userId = payload.sub;
   }
 
+  await assertPasswordAvoidsIdentity(userId, newPassword);
   const passwordHash = await argon2.hash(newPassword);
   await prisma.user.update({
     where: { id: userId },
@@ -1044,6 +1067,13 @@ export async function changePassword(
     throw new ValidationError(
       "New password must be different from your current password",
     );
+  }
+  const nameProblem = passwordProblems(input.newPassword, {
+    name: user.displayName,
+    email: user.email,
+  }).find((problem) => problem.includes("must not contain"));
+  if (nameProblem) {
+    throw new ValidationError(nameProblem, { newPassword: nameProblem });
   }
 
   if (user.passwordHash) {
@@ -1081,7 +1111,8 @@ export async function seedDemoUser() {
         displayName: "Demo User",
         currencyCode: "PHP",
         minimumBalanceThreshold: 5000,
-        salaryAmount: 35000,
+        // Pay per payout: ₱17,500 every 15th and 30th.
+        salaryAmount: 17500,
         paydayFrequency: "semi-monthly",
         paydaySchedule: "15th & 30th",
       },

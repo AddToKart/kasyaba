@@ -2,89 +2,105 @@ import Decimal from 'decimal.js';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { toDecimalOrZero } from '../../lib/decimal';
-import { NotFoundError } from '../../lib/errors';
+import { NotFoundError, ValidationError } from '../../lib/errors';
 import { ledgerDay } from '../../lib/ledger-time';
-import { calculateDailySurplus } from '../forecasting/surplus';
+import { lastPayday, nextPayday, paydaysLeftInMonth, type PaySettings } from '../../lib/paydays';
+import { countsInReserve, paydaysLeftForGoal, savePerPayday } from '../../lib/goal-savings';
 import type { CreateGoalInput, UpdateGoalInput, CreateContributionInput } from './validation';
 
-export async function listGoals(userId: string) {
-  const [goals, dailySurplus] = await Promise.all([
-    prisma.savingsGoal.findMany({
-      where: { userId },
-      include: {
-        contributions: {
-          where: { userId },
-          select: { amount: true },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    }),
-    calculateDailySurplus(userId),
-  ]);
+interface GoalWithContributions {
+  id: string;
+  name: string;
+  targetAmount: Decimal | string | number;
+  targetDate: Date | null;
+  category: string | null;
+  status: string;
+  skipUntil: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  contributions: { amount: Decimal | string | number; contributedAt: Date }[];
+}
 
-  const now = new Date();
-
-  return goals.map((goal) => {
-    const currentAmount = goal.contributions.reduce(
-      (sum, c) => sum.plus(toDecimalOrZero(c.amount)),
-      new Decimal(0),
-    );
-    const targetAmount = toDecimalOrZero(goal.targetAmount);
-    const remaining = Decimal.max(0, targetAmount.minus(currentAmount));
-
-    let canAffordByTargetDate: boolean | null = null;
-    let earliestAffordableDate: string | null = null;
-    let monthlySavingsRequired: number | null = null;
-    let daysRemaining: number | null = null;
-
-    if (remaining.lte(0)) {
-      canAffordByTargetDate = true;
-      earliestAffordableDate = now.toISOString().split('T')[0];
-      monthlySavingsRequired = 0;
-    } else {
-      if (dailySurplus.gt(0)) {
-        const daysToSave = Math.ceil(remaining.div(dailySurplus).toNumber());
-        const estDate = new Date(now.getTime() + daysToSave * 86400000);
-        earliestAffordableDate = estDate.toISOString().split('T')[0];
-      }
-
-      if (goal.targetDate) {
-        const targetTime = new Date(goal.targetDate).getTime();
-        // Whole calendar days from today, the same count the app uses.
-        daysRemaining = Math.max(1, Math.round((targetTime - ledgerDay(now).getTime()) / 86400000));
-        monthlySavingsRequired = remaining
-          .div(daysRemaining)
-          .times(30)
-          .toDecimalPlaces(2)
-          .toNumber();
-        // Honest affordability: when there is no surplus basis (no configured
-        // salary and no trailing cashflow history), leave
-        // canAffordByTargetDate null — the client renders that as a neutral
-        // state instead of falsely declaring a brand-new goal "behind".
-        if (dailySurplus.gt(0)) {
-          const projectedSavings = currentAmount.plus(dailySurplus.times(daysRemaining));
-          canAffordByTargetDate = projectedSavings.gte(targetAmount);
-        }
-      }
-    }
-
-    return {
-      id: goal.id,
-      name: goal.name,
-      targetAmount: targetAmount.toNumber(),
-      currentAmount: currentAmount.toNumber(),
-      targetDate: goal.targetDate ? goal.targetDate.toISOString().split('T')[0] : null,
-      category: goal.category,
-      status: goal.status,
-      createdAt: goal.createdAt.toISOString(),
-      updatedAt: goal.updatedAt.toISOString(),
-      canAffordByTargetDate,
-      earliestAffordableDate,
-      monthlySavingsRequired,
-      daysRemaining,
-      dailySurplus: dailySurplus.toDecimalPlaces(2).toNumber(),
-    };
+async function payContext(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { timezone: true, paydayFrequency: true, paydaySchedule: true },
   });
+  const pay = { paydayFrequency: user?.paydayFrequency, paydaySchedule: user?.paydaySchedule };
+  return { pay, today: ledgerDay(new Date(), user?.timezone || undefined) };
+}
+
+/**
+ * A goal with its one savings rule: save per payday = remaining ÷ paydays left
+ * until the goal date. Only Active goals are set aside from safe-to-spend.
+ */
+function describeGoal(goal: GoalWithContributions, today: Date, pay: PaySettings) {
+  const currentAmount = goal.contributions.reduce(
+    (sum, c) => sum.plus(toDecimalOrZero(c.amount)),
+    new Decimal(0),
+  );
+  const targetAmount = toDecimalOrZero(goal.targetAmount);
+  const forSavings = {
+    target: targetAmount,
+    saved: currentAmount,
+    targetDate: goal.targetDate,
+    status: goal.status,
+    skipUntil: goal.skipUntil,
+  };
+  const perPayday = savePerPayday(forSavings, today, pay);
+  const since = lastPayday(today, pay);
+  const savedSinceLastPayday = since == null
+    ? new Decimal(0)
+    : goal.contributions
+        .filter((c) => c.contributedAt.getTime() >= since.getTime())
+        .reduce((sum, c) => sum.plus(toDecimalOrZero(c.amount)), new Decimal(0));
+  const daysRemaining = goal.targetDate
+    ? Math.max(0, Math.round((goal.targetDate.getTime() - today.getTime()) / 86_400_000))
+    : null;
+
+  return {
+    id: goal.id,
+    name: goal.name,
+    targetAmount: targetAmount.toNumber(),
+    currentAmount: currentAmount.toNumber(),
+    targetDate: goal.targetDate ? goal.targetDate.toISOString().split('T')[0] : null,
+    category: goal.category,
+    status: goal.status,
+    skipUntil: goal.skipUntil ? goal.skipUntil.toISOString().split('T')[0] : null,
+    createdAt: goal.createdAt.toISOString(),
+    updatedAt: goal.updatedAt.toISOString(),
+    savePerPayday: perPayday.toNumber(),
+    paydaysLeft: paydaysLeftForGoal(forSavings, today, pay),
+    savedSinceLastPayday: savedSinceLastPayday.toNumber(),
+    countsInReserve: countsInReserve(forSavings, today),
+    // Kept for app versions before the revision: the same rule over this month.
+    monthlySavingsRequired: perPayday.times(paydaysLeftInMonth(today, pay)).toNumber(),
+    daysRemaining,
+  };
+}
+
+/** A skipped payday has passed, so the goal is active again. */
+async function reactivateSkippedGoals(userId: string, today: Date) {
+  await prisma.savingsGoal.updateMany({
+    where: { userId, status: 'skip_this_payday', skipUntil: { lte: today } },
+    data: { status: 'active', skipUntil: null },
+  });
+}
+
+export async function listGoals(userId: string) {
+  const { pay, today } = await payContext(userId);
+  await reactivateSkippedGoals(userId, today);
+  const goals = await prisma.savingsGoal.findMany({
+    where: { userId },
+    include: {
+      contributions: {
+        where: { userId },
+        select: { amount: true, contributedAt: true },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+  return goals.map((goal) => describeGoal(goal, today, pay));
 }
 
 export async function getGoal(userId: string, id: string) {
@@ -103,21 +119,47 @@ export async function getGoal(userId: string, id: string) {
 }
 
 export async function createGoal(userId: string, input: CreateGoalInput) {
+  // "Save when I can" goals have no deadline; a goal with a deadline is active.
+  const flexible = input.status === 'flexible' || !input.targetDate;
   return prisma.savingsGoal.create({
     data: {
       userId,
       name: input.name,
       targetAmount: input.targetAmount,
-      targetDate: input.targetDate ? new Date(input.targetDate) : null,
+      targetDate: flexible ? null : new Date(input.targetDate!),
       category: input.category ?? null,
+      status: flexible ? 'flexible' : 'active',
     },
   });
 }
 
 export async function updateGoal(userId: string, id: string, input: UpdateGoalInput) {
-  await getGoal(userId, id);
-  const data: any = { ...input };
-  if (input.targetDate !== undefined) data.targetDate = input.targetDate ? new Date(input.targetDate) : null;
+  const existing = await getGoal(userId, id);
+  const data: Prisma.SavingsGoalUpdateInput = {};
+  if (input.name !== undefined) data.name = input.name;
+  if (input.targetAmount !== undefined) data.targetAmount = input.targetAmount;
+  if (input.category !== undefined) data.category = input.category;
+  if (input.targetDate !== undefined) {
+    data.targetDate = input.targetDate ? new Date(input.targetDate) : null;
+  }
+  const targetDate = input.targetDate !== undefined
+    ? (input.targetDate ? new Date(input.targetDate) : null)
+    : existing.targetDate;
+
+  if (input.status !== undefined) {
+    data.status = input.status;
+    data.skipUntil = null;
+    if (input.status === 'skip_this_payday') {
+      // Not counted until the next payday, then active again.
+      const { pay, today } = await payContext(userId);
+      data.skipUntil = nextPayday(today, pay);
+    }
+    if (input.status === 'flexible') data.targetDate = null;
+  }
+  const status = input.status ?? existing.status;
+  if (status !== 'flexible' && status !== 'completed' && status !== 'cancelled' && !targetDate) {
+    throw new ValidationError('A goal with a deadline needs a target date.');
+  }
   return prisma.savingsGoal.update({ where: { id }, data });
 }
 
@@ -188,46 +230,13 @@ export async function deleteContribution(userId: string, goalId: string, contrib
 
 export async function getProgress(userId: string, goalId: string) {
   const goal = await getGoal(userId, goalId);
-
-  const agg = await prisma.savingsContribution.aggregate({
-    where: { goalId, userId },
-    _sum: { amount: true },
-    _count: { id: true },
-  });
-
-  const totalContributed = toDecimalOrZero(agg._sum.amount);
+  const { pay, today } = await payContext(userId);
+  const described = describeGoal(goal, today, pay);
   const targetAmount = toDecimalOrZero(goal.targetAmount);
+  const totalContributed = new Decimal(described.currentAmount);
   const percentageComplete = targetAmount.gt(0)
     ? totalContributed.div(targetAmount).times(1000).round().div(10).toNumber()
     : 0;
-  const remaining = Decimal.max(0, targetAmount.minus(totalContributed));
-
-  const dailySurplus = await calculateDailySurplus(userId);
-  const now = new Date();
-  const earliestAffordableDate = dailySurplus.gt(0)
-    ? new Date(
-        now.getTime() +
-          Math.ceil(remaining.div(dailySurplus).toNumber()) * 86400000,
-      ).toISOString().split('T')[0]
-    : null;
-
-  let canAffordByTargetDate: boolean | null = null;
-  let monthlySavingsRequired: number | null = null;
-
-  if (goal.targetDate) {
-    // The same whole calendar days as the goal list.
-    const daysUntilTarget = Math.max(
-      1,
-      Math.round((new Date(goal.targetDate).getTime() - ledgerDay(now).getTime()) / 86400000),
-    );
-    const projectedSavings = totalContributed.plus(dailySurplus.times(daysUntilTarget));
-    canAffordByTargetDate = projectedSavings.gte(targetAmount);
-    monthlySavingsRequired = remaining
-      .div(daysUntilTarget)
-      .times(30)
-      .toDecimalPlaces(2)
-      .toNumber();
-  }
 
   return {
     goalId: goal.id,
@@ -235,12 +244,11 @@ export async function getProgress(userId: string, goalId: string) {
     targetAmount: targetAmount.toFixed(2),
     totalContributed: totalContributed.toFixed(2),
     percentageComplete,
-    remaining: remaining.toFixed(2),
-    contributionCount: agg._count.id,
-    canAffordByTargetDate,
-    earliestAffordableDate,
-    monthlySavingsRequired,
-    dailySurplus: dailySurplus.toDecimalPlaces(2).toNumber(),
+    remaining: Decimal.max(0, targetAmount.minus(totalContributed)).toFixed(2),
+    contributionCount: goal.contributions.length,
+    savePerPayday: described.savePerPayday,
+    paydaysLeft: described.paydaysLeft,
+    monthlySavingsRequired: described.monthlySavingsRequired,
     status: goal.status,
   };
 }

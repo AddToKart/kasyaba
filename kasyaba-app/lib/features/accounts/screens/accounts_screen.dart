@@ -647,7 +647,7 @@ class _AddAccountSheetState extends ConsumerState<_AddAccountSheet> {
                 fontWeight: FontWeight.w700,
                 color: context.kColors.textPrimary,
               ),
-              decoration: _inputDecoration('e.g. BPI Savings, Maya'),
+              decoration: _inputDecoration('e.g. BPI Savings, Maya, etc.'),
             ),
           ),
           const SizedBox(height: 12),
@@ -669,19 +669,19 @@ class _AddAccountSheetState extends ConsumerState<_AddAccountSheet> {
                 items: const [
                   DropdownMenuItem(
                     value: 'cash',
-                    child: Text('Cash Wallet (Physical Cash)'),
+                    child: Text('Cash on hand'),
                   ),
                   DropdownMenuItem(
                     value: 'bank',
-                    child: Text('Bank Account (BPI, BDO, UnionBank)'),
+                    child: Text('Bank account (e.g. BDO, BPI, etc.)'),
                   ),
                   DropdownMenuItem(
                     value: 'ewallet',
-                    child: Text('E-wallet (GCash, Maya, GrabPay)'),
+                    child: Text('E-wallet (e.g. GCash, Maya, etc.)'),
                   ),
                   DropdownMenuItem(
                     value: 'other',
-                    child: Text('Other (Investment, Credit, Vault)'),
+                    child: Text('Other (e.g. investment, credit, etc.)'),
                   ),
                 ],
                 onChanged: (value) {
@@ -696,9 +696,7 @@ class _AddAccountSheetState extends ConsumerState<_AddAccountSheet> {
             child: TextField(
               controller: _balanceController,
               inputFormatters: [currencyAmountInputFormatter],
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
+              keyboardType: TextInputType.number,
               style: GoogleFonts.dmSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,

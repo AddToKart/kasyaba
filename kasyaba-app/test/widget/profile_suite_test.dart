@@ -65,7 +65,7 @@ void main() {
         // Verify Header & Hero
         expect(find.text('Accounts'), findsOneWidget);
         expect(find.text('Total across accounts'), findsOneWidget);
-        expect(find.text('₱825,149.80'), findsWidgets);
+        expect(find.text('₱825,150'), findsWidgets);
 
         // Verify Accounts List
         expect(find.text('Cash Wallet'), findsOneWidget);

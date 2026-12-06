@@ -61,8 +61,9 @@ void main() {
 
     // No keypad of the app's own: the field takes the phone's keyboard.
     expect(find.text('7'), findsNothing);
-    await _typeAmount(tester, '1250.5');
-    expect(find.textContaining('₱11,095.17'), findsOneWidget);
+    await _typeAmount(tester, '1250');
+    // ₱12,345.67 − ₱1,250 = ₱11,095.67, shown in whole pesos.
+    expect(find.textContaining('₱11,096'), findsOneWidget);
 
     await tester.tap(find.text('More'));
     await qaSettle(tester);
@@ -78,7 +79,7 @@ void main() {
     final created = harness.adapter.calls('POST', '/expense-categories');
     expect(created.single.jsonBody?['name'], 'Groceries');
     final expense = harness.adapter.calls('POST', '/expenses').single.jsonBody!;
-    expect(expense['amount'], '1250.50');
+    expect(expense['amount'], '1250.00');
     expect(expense['categoryId'], groceriesId);
     expect(expense['accountId'], qaAccountId);
     expect(expense['status'], 'posted');

@@ -10,24 +10,11 @@ import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/onboarding_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
+import '../../../core/utils/onboarding_answers.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/pill_button.dart';
-
-/// "15th and 30th", or a date-based schedule spelled out.
-String describePaydaySchedule(String? frequency, String schedule) {
-  final anchored = RegExp(r'^from (\d{4}-\d{2}-\d{2})$').firstMatch(schedule);
-  final date = anchored == null
-      ? null
-      : DateTime.tryParse(anchored.group(1)!);
-  if (date == null) return schedule.replaceAll('&', 'and');
-  return switch (frequency) {
-    'weekly' => 'Every ${DateFormat('EEEE').format(date)}',
-    'bi-weekly' => 'Every other ${DateFormat('EEEE').format(date)}',
-    _ => 'Monthly from ${DateFormat('MMM d').format(date)}',
-  };
-}
 
 /// Profile summary of income, payday and the safety buffer.
 class MoneySetupCard extends ConsumerWidget {
@@ -60,7 +47,9 @@ class MoneySetupCard extends ConsumerWidget {
       frequency: profile.paydayFrequency,
       schedule: schedule,
     );
-    final days = next.difference(DateUtils.dateOnly(now)).inDays;
+    final days = DateTime.utc(next.year, next.month, next.day)
+        .difference(DateTime.utc(now.year, now.month, now.day))
+        .inDays;
 
     final muted = GoogleFonts.dmSans(
       fontSize: 13,
@@ -154,14 +143,16 @@ class MoneySetupCard extends ConsumerWidget {
               onPressed: onEdit,
             ),
           ] else ...[
+            // Pay exactly as entered, per payout: no hidden monthly figure.
             row(
               'Income',
-              '${isAllowance ? 'Allowance' : 'Salary'} · ${CurrencyFormatter.format(salary)} a month',
+              '${isAllowance ? 'Allowance' : 'Salary'} · '
+                  '${describePay(salary, profile.paydayFrequency, schedule)}',
             ),
             Divider(height: 1, color: colors.divider),
             row(
-              isAllowance ? 'Allowance day' : 'Payday',
-              '${describePaydaySchedule(profile.paydayFrequency, schedule)} · next in $days ${days == 1 ? 'day' : 'days'}',
+              isAllowance ? 'Next allowance' : 'Next payday',
+              '${DateFormat('MMM d').format(next)} (in $days ${days == 1 ? 'day' : 'days'})',
             ),
           ],
           Divider(height: 1, color: colors.divider),
@@ -209,7 +200,7 @@ class _SafetyBufferSheet extends ConsumerStatefulWidget {
 
 class _SafetyBufferSheetState extends ConsumerState<_SafetyBufferSheet> {
   late final TextEditingController _amount = TextEditingController(
-    text: widget.current > 0 ? widget.current.toStringAsFixed(2) : '',
+    text: widget.current > 0 ? '${CurrencyFormatter.toPesos(widget.current)}' : '',
   );
   bool _isSaving = false;
 
@@ -275,7 +266,7 @@ class _SafetyBufferSheetState extends ConsumerState<_SafetyBufferSheet> {
             controller: _amount,
             autofocus: true,
             inputFormatters: [currencyAmountInputFormatter],
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            keyboardType: TextInputType.number,
             style: GoogleFonts.dmSans(color: colors.textPrimary, fontSize: 17),
             decoration: const InputDecoration(
               prefixText: '₱ ',

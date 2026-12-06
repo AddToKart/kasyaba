@@ -100,7 +100,7 @@ void main() {
       expect(nextPayday.day, 10);
     });
 
-    test('supports bi-weekly frequency', () {
+    test('supports bi-weekly frequency without a known payday', () {
       final now = DateTime(2026, 10, 5);
       final nextPayday = computeNextPayday(now, frequency: 'bi-weekly');
       expect(nextPayday.difference(now).inDays, 14);
@@ -147,332 +147,348 @@ void main() {
     });
   });
 
-  group('calculateDailySafeSpend', () {
+  // Revision plan test cases. Today is Sat Dec 5, 2026.
+  final dec5 = DateTime(2026, 12, 5);
+  const twice = UserProfile(
+    id: 'u1',
+    email: 'juan@example.com',
+    paydayFrequency: 'semi-monthly',
+    paydaySchedule: '15th & 30th',
+    salaryAmount: 20000,
+  );
+  BillItem bill(String name, double amount, DateTime due, [String? status]) =>
+      BillItem(
+        id: name,
+        name: name,
+        amount: amount,
+        dueDate: due,
+        status: status ?? 'upcoming',
+      );
+  const phone = SavingsGoal(
+    id: 'phone',
+    name: 'Phone',
+    targetAmount: 12000,
+    currentAmount: 3000,
+    targetDate: '2027-02-15',
+  );
+  TransactionEntry gift() => TransactionEntry(
+    id: 'gift',
+    title: 'Birthday gift',
+    accountId: 'a1',
+    amount: 500,
+    isExpense: true,
+    date: DateTime(2026, 12, 10),
+    categoryName: 'Gifts',
+    status: 'planned',
+  );
+
+  group('paydays (formula 2)', () {
+    test('5: twice a month on the 15th and 30th pays next on Dec 15', () {
+      expect(
+        computeNextPayday(
+          dec5,
+          frequency: 'semi-monthly',
+          schedule: '15th & 30th',
+        ),
+        DateTime(2026, 12, 15),
+      );
+    });
+
+    test('6: February 2027 pays on the 15th and 28th', () {
+      expect(
+        paydaysInMonth(
+          DateTime(2027, 2),
+          frequency: 'semi-monthly',
+          schedule: '15th & 30th',
+        ),
+        [DateTime(2027, 2, 15), DateTime(2027, 2, 28)],
+      );
+    });
+
     test(
-      'calculates exact daily safe spend with bills and goal contributions',
+      '7: every 2 weeks from Nov 27 pays Dec 11, Dec 25 and 3 times in April',
       () {
-        // Oct 16 to Oct 30 -> 14 days
-        final now = DateTime(2026, 10, 16);
-        final bills = [
-          BillItem(
-            id: '1',
-            name: 'Internet',
-            amount: 1500.0,
-            dueDate: DateTime(2026, 10, 25),
-            status: 'upcoming',
+        const every2 = 'from 2026-11-27';
+        expect(
+          paydaysInMonth(
+            DateTime(2026, 12),
+            frequency: 'bi-weekly',
+            schedule: every2,
           ),
-          BillItem(
-            id: '2',
-            name: 'Electricity (Due After Payday)',
-            amount: 3000.0,
-            dueDate: DateTime(2026, 11, 5),
-            status: 'upcoming',
+          [DateTime(2026, 12, 11), DateTime(2026, 12, 25)],
+        );
+        expect(
+          paydaysInMonth(
+            DateTime(2027, 4),
+            frequency: 'bi-weekly',
+            schedule: every2,
           ),
-          BillItem(
-            id: '3',
-            name: 'Water (Already Paid)',
-            amount: 500.0,
-            dueDate: DateTime(2026, 10, 20),
-            status: 'paid',
+          [DateTime(2027, 4, 2), DateTime(2027, 4, 16), DateTime(2027, 4, 30)],
+        );
+        expect(
+          payInMonth(
+            15000,
+            DateTime(2027, 4),
+            frequency: 'bi-weekly',
+            schedule: every2,
           ),
-        ];
+          45000,
+        );
+      },
+    );
 
-        final goals = [
-          const SavingsGoal(
-            id: 'g1',
-            name: 'Emergency Fund',
-            targetAmount: 50000,
-            currentAmount: 10000,
-            monthlySavingsRequired: 3000.0,
-          ),
-        ];
+    test('8: daily pay is paid weekly on Saturday, next on Dec 12', () {
+      expect(
+        computeNextPayday(
+          dec5,
+          frequency: 'daily',
+          schedule: 'from 2026-12-12',
+        ),
+        DateTime(2026, 12, 12),
+      );
+    });
 
-        // totalLiquidBalance = 10,000
-        // unpaidBillsDue before Oct 30 = 1500 (Electricity is after, Water is paid)
-        // scheduledGoalContributions for 14 days = (3000 / 30) * 14 = 1400.0
-        // Numerator = 10,000 - 1500 - 1400 = 7100.0
-        // Days = 14
-        // Daily Safe Spend = 7100 / 14 = 507.1428...
-        final calc = calculateDailySafeSpend(
-          totalLiquidBalance: 10000.0,
-          bills: bills,
-          goals: goals,
+    test('9: ₱20,000 twice a month is ₱40,000 in December', () {
+      expect(
+        payInMonth(
+          20000,
+          DateTime(2026, 12),
+          frequency: 'semi-monthly',
+          schedule: '15th & 30th',
+        ),
+        40000,
+      );
+    });
+
+    test('finds the last payday on or before today', () {
+      expect(
+        lastPayday(dec5, frequency: 'semi-monthly', schedule: '15th & 30th'),
+        DateTime(2026, 11, 30),
+      );
+    });
+  });
+
+  group('safe to spend until payday (formula 4)', () {
+    test(
+      '2: the screen the panel flagged is ₱89,500 until Dec 6, one total',
+      () {
+        final calc = calculateSafeToSpend(
+          cash: 100000,
+          bills: [
+            bill('Rent', 8000, DateTime(2026, 12, 6)),
+            bill('Electricity', 2500, DateTime(2026, 12, 6)),
+          ],
+          goals: const [],
           profile: const UserProfile(
-            id: 'u1',
-            email: 'test@example.com',
-            paydaySchedule: '15th & 30th',
-            paydayFrequency: 'semi-monthly',
+            id: 'u',
+            email: 'e@example.com',
+            paydayFrequency: 'monthly',
+            paydaySchedule: '6th',
           ),
-          now: now,
+          now: dec5,
         );
-
-        expect(calc.daysUntilPayday, 14);
-        expect(calc.unpaidBillsDue, 1500.0);
-        expect(calc.unpaidBillsCount, 1);
-        expect(calc.scheduledGoalContributions, closeTo(1400.0, 0.001));
-        expect(calc.numerator, closeTo(7100.0, 0.001));
-        expect(calc.dailySafeSpend, closeTo(507.14, 0.01));
+        expect(calc.nextPayday, DateTime(2026, 12, 6));
+        expect(calc.amount, 89500);
+        expect(calc.isShort, isFalse);
       },
     );
 
-    test('excludes cancelled unpaid bills from safe spend', () {
-      final now = DateTime(2026, 10, 16);
-      final bills = [
-        BillItem(
-          id: '1',
-          name: 'Internet',
-          amount: 1500.0,
-          dueDate: DateTime(2026, 10, 25),
-          status: 'upcoming',
-        ),
-        BillItem(
-          id: '2',
-          name: 'Cancelled Gym',
-          amount: 5000.0,
-          dueDate: DateTime(2026, 10, 20),
-          status: 'cancelled',
-        ),
-        BillItem(
-          id: '3',
-          name: 'Water (Already Paid)',
-          amount: 500.0,
-          dueDate: DateTime(2026, 10, 20),
-          status: 'paid',
-        ),
-      ];
-
-      final calc = calculateDailySafeSpend(
-        totalLiquidBalance: 10000.0,
-        bills: bills,
-        goals: [],
-        profile: const UserProfile(
-          id: 'u1',
-          email: 'test@example.com',
-          paydaySchedule: '15th & 30th',
-          paydayFrequency: 'semi-monthly',
-        ),
-        now: now,
+    test('3: Juan has ₱11,700 safe to spend until Dec 15', () {
+      final calc = calculateSafeToSpend(
+        cash: 18000,
+        bills: [
+          bill('Electricity', 2500, DateTime(2026, 12, 10)),
+          bill('Internet', 1500, DateTime(2026, 12, 15)),
+          // After payday, so not counted yet.
+          bill('Rent', 8000, DateTime(2026, 12, 20)),
+          // Paid and cancelled bills are never counted.
+          bill('Water', 400, DateTime(2026, 12, 8), 'paid'),
+          bill('Gym', 900, DateTime(2026, 12, 8), 'cancelled'),
+        ],
+        goals: const [phone],
+        profile: twice,
+        planned: [gift()],
+        now: dec5,
       );
-
-      // Only the upcoming bill is reserved; cancelled and paid are ignored.
-      expect(calc.unpaidBillsDue, 1500.0);
-      expect(calc.unpaidBillsCount, 1);
-      expect(calc.numerator, 8500.0);
-      expect(calc.dailySafeSpend, closeTo(607.14, 0.01));
+      expect(calc.billsDue, 4000);
+      expect(calc.billsCount, 2);
+      expect(calc.savings, 1800);
+      expect(calc.goalReserves.single.paydaysLeft, 5);
+      expect(calc.plannedExpenses, 500);
+      expect(calc.amount, 11700);
+      expect(calc.daysUntilPayday, 10);
     });
 
-    test('treats cancelled status case-insensitively', () {
-      final now = DateTime(2026, 10, 16);
-      final bills = [
-        BillItem(
-          id: '1',
-          name: 'Cancelled',
-          amount: 9000.0,
-          dueDate: DateTime(2026, 10, 20),
-          status: ' CANCELLED ',
-        ),
-      ];
-
-      final calc = calculateDailySafeSpend(
-        totalLiquidBalance: 10000.0,
-        bills: bills,
-        goals: [],
-        profile: const UserProfile(
-          id: 'u1',
-          email: 'test@example.com',
-          paydaySchedule: '15th & 30th',
-          paydayFrequency: 'semi-monthly',
-        ),
-        now: now,
+    test('with the phone goal paused, Juan has ₱13,500', () {
+      final calc = calculateSafeToSpend(
+        cash: 18000,
+        bills: [
+          bill('Electricity', 2500, DateTime(2026, 12, 10)),
+          bill('Internet', 1500, DateTime(2026, 12, 15)),
+        ],
+        goals: [phone.copyWith(status: GoalStatus.paused)],
+        profile: twice,
+        planned: [gift()],
+        now: dec5,
       );
-
-      expect(calc.unpaidBillsDue, 0.0);
-      expect(calc.unpaidBillsCount, 0);
-      expect(calc.numerator, 10000.0);
-    });
-
-    test('clamps negative numerator to 0 daily safe spend', () {
-      final now = DateTime(2026, 10, 16);
-      final bills = [
-        BillItem(
-          id: '1',
-          name: 'Rent',
-          amount: 15000.0,
-          dueDate: DateTime(2026, 10, 20),
-          status: 'upcoming',
-        ),
-      ];
-
-      final calc = calculateDailySafeSpend(
-        totalLiquidBalance: 5000.0,
-        bills: bills,
-        goals: [],
-        now: now,
-      );
-
-      expect(calc.numerator, -10000.0);
-      expect(calc.dailySafeSpend, 0.0);
-    });
-  });
-
-  group('calculateWorkHoursEquivalent', () {
-    test(
-      'calculates work-hours and workdays accurately for monthly salary',
-      () {
-        // Monthly Salary = 44,000
-        // Hourly Wage = 44,000 / 176 = 250.00 / hr
-        // Item Price = 21,125
-        // Work Hours = 21,125 / 250 = 84.5 hours
-        // Workdays = 84.5 / 8 = 10.5625 days (~10.6 workdays)
-        final result = calculateWorkHoursEquivalent(
-          itemPrice: 21125.0,
-          monthlySalary: 44000.0,
-        );
-
-        expect(result.hasSalary, true);
-        expect(result.hourlyWage, 250.0);
-        expect(result.workHours, 84.5);
-        expect(result.workDays, closeTo(10.56, 0.01));
-      },
-    );
-
-    test('returns hasSalary false when salary is null or 0', () {
-      final res1 = calculateWorkHoursEquivalent(
-        itemPrice: 5000.0,
-        monthlySalary: null,
-      );
-      expect(res1.hasSalary, false);
-      expect(res1.workHours, 0.0);
-
-      final res2 = calculateWorkHoursEquivalent(
-        itemPrice: 5000.0,
-        monthlySalary: 0.0,
-      );
-      expect(res2.hasSalary, false);
-    });
-  });
-
-  group('calculateInstallmentComparison', () {
-    test('calculates 0% BNPL installment correctly', () {
-      // Item Price = 12,000, 3 months, 0% interest
-      // Monthly Installment = 4,000
-      // Cash Preserved Today = 12,000 - 4,000 = 8,000
-      // Total Interest = 0
-      // Total Cost = 12,000
-      final result = calculateInstallmentComparison(
-        purchaseAmount: 12000.0,
-        tenureMonths: 3,
-        monthlyInterestRatePercent: 0.0,
-        currentBalance: 20000.0,
-        daysUntilPayday: 14,
-      );
-
-      expect(result.monthlyInstallment, 4000.0);
-      expect(result.totalInterest, 0.0);
-      expect(result.totalCost, 12000.0);
-      expect(result.cashPreservedToday, 8000.0);
-      expect(result.cashDailySafeSpendImpact, closeTo(12000 / 14, 0.01));
-      expect(result.installmentDailySafeSpendImpact, closeTo(4000 / 14, 0.01));
-    });
-
-    test('calculates interest-bearing BNPL installment correctly', () {
-      // Item Price = 10,000, 6 months, 3% monthly interest
-      // Monthly Interest = 10,000 * 0.03 = 300
-      // Total Interest = 300 * 6 = 1,800
-      // Total Cost = 11,800
-      // Monthly Installment = 11,800 / 6 = 1966.67
-      // Cash Preserved Today = 10,000 - 1966.67 = 8033.33
-      final result = calculateInstallmentComparison(
-        purchaseAmount: 10000.0,
-        tenureMonths: 6,
-        monthlyInterestRatePercent: 3.0,
-        currentBalance: 25000.0,
-        daysUntilPayday: 14,
-      );
-
-      expect(result.monthlyInterestAmount, 300.0);
-      expect(result.totalInterest, 1800.0);
-      expect(result.totalCost, 11800.0);
-      expect(result.monthlyInstallment, closeTo(1966.67, 0.01));
-      expect(result.cashPreservedToday, closeTo(8033.33, 0.01));
+      expect(calc.savings, 0);
+      expect(calc.pausedGoals, 1);
+      expect(calc.amount, 13500);
     });
 
     test(
-      'exposes post-installment balance while keeping full cash balance',
+      '4: ₱3,000 cash and ₱4,000 of bills shows ₱0, short by ₱1,000',
       () {
-        final result = calculateInstallmentComparison(
-          purchaseAmount: 12000.0,
-          tenureMonths: 3,
-          monthlyInterestRatePercent: 0.0,
-          currentBalance: 20000.0,
-          daysUntilPayday: 14,
+        final calc = calculateSafeToSpend(
+          cash: 3000,
+          bills: [bill('Electricity', 4000, DateTime(2026, 12, 10))],
+          goals: const [],
+          profile: twice,
+          now: dec5,
         );
+        expect(calc.amount, 0);
+        expect(calc.isShort, isTrue);
+        expect(calc.shortBy, 1000);
+      },
+    );
 
-        expect(result.postCashBalance, 8000.0);
-        expect(result.postInstallmentBalance, 16000.0);
+    test(
+      'counts an overdue bill and takes saved-since-payday off the goal',
+      () {
+        final calc = calculateSafeToSpend(
+          cash: 18000,
+          bills: [bill('Water', 400, DateTime(2026, 11, 28), 'overdue')],
+          goals: [phone.copyWith(savedSinceLastPayday: 500)],
+          profile: twice,
+          now: dec5,
+        );
+        expect(calc.billsDue, 400);
+        expect(calc.savings, 1300);
       },
     );
   });
 
-  group('goalMonthlyNeed', () {
-    test('prefers the server monthly requirement', () {
-      const goal = SavingsGoal(
-        id: 'g1',
-        name: 'Emergency Fund',
-        targetAmount: 50000,
-        currentAmount: 10000,
-        monthlySavingsRequired: 3000,
+  group('savings goals (formula 5)', () {
+    test('10: ₱9,000 left over 5 paydays is ₱1,800 per payday', () {
+      expect(
+        paydaysLeftForGoal(
+          phone,
+          today: dec5,
+          frequency: 'semi-monthly',
+          schedule: '15th & 30th',
+        ),
+        5,
       );
-
-      expect(goalMonthlyNeed(goal), 3000.0);
+      expect(
+        savePerPayday(
+          phone,
+          today: dec5,
+          frequency: 'semi-monthly',
+          schedule: '15th & 30th',
+        ),
+        1800,
+      );
     });
 
-    test('uses remaining days when monthly requirement is absent', () {
-      const goal = SavingsGoal(
-        id: 'g1',
-        name: 'Laptop',
-        targetAmount: 40000,
-        currentAmount: 10000,
-        daysRemaining: 10,
-      );
+    test(
+      'resuming in January: keep Feb 15 is ₱3,000, move to Mar 15 is ₱1,800',
+      () {
+        final jan14 = DateTime(2027, 1, 14);
+        double perPayday(SavingsGoal goal) => savePerPayday(
+          goal,
+          today: jan14,
+          frequency: 'semi-monthly',
+          schedule: '15th & 30th',
+        );
+        expect(perPayday(phone), 3000);
+        expect(perPayday(phone.copyWith(targetDate: '2027-03-15')), 1800);
+      },
+    );
 
-      expect(goalMonthlyNeed(goal), closeTo(90000.0, 0.001));
+    test('a skipped goal counts again from its next payday', () {
+      final skipped = phone.copyWith(
+        status: GoalStatus.skipThisPayday,
+        skipUntil: '2026-12-15',
+      );
+      expect(countsInReserve(skipped, dec5), isFalse);
+      expect(countsInReserve(skipped, DateTime(2026, 12, 15)), isTrue);
     });
 
-    test('uses the target date when provided', () {
-      final targetDate = DateTime.now().add(const Duration(days: 60));
-      final goal = SavingsGoal(
-        id: 'g1',
-        name: 'Vacation',
-        targetAmount: 40000,
-        currentAmount: 10000,
-        targetDate: targetDate.toIso8601String(),
-      );
+    test(
+      '"Save when I can" goals have no amount per payday and never count',
+      () {
+        final flexible = phone.copyWith(
+          status: GoalStatus.flexible,
+          targetDate: null,
+        );
+        expect(
+          savePerPayday(flexible, today: dec5, frequency: 'semi-monthly'),
+          0,
+        );
+        expect(countsInReserve(flexible, dec5), isFalse);
+      },
+    );
 
-      // Sixty calendar days away, whatever the time of day.
-      expect(goalMonthlyNeed(goal), closeTo(30000 / 60 * 30, 0.01));
+    test('asks for all that is left once no payday is left', () {
+      expect(
+        savePerPayday(
+          phone,
+          today: DateTime(2027, 2, 20),
+          frequency: 'semi-monthly',
+          schedule: '15th & 30th',
+        ),
+        9000,
+      );
+    });
+  });
+
+  group('installments (formula 7)', () {
+    test('15: a ₱24,000 laptop at 1.5% for 12 months is ₱2,360 a month', () {
+      final plan = calculateInstallmentComparison(
+        purchaseAmount: 24000,
+        tenureMonths: 12,
+        monthlyInterestRatePercent: 1.5,
+      );
+      expect(plan.totalInterest, closeTo(4320, 0.001));
+      expect(plan.monthlyInstallment, closeTo(2360, 0.001));
     });
 
-    test('falls back to a 365-day horizon', () {
-      const goal = SavingsGoal(
-        id: 'g1',
-        name: 'House',
-        targetAmount: 365000,
-        currentAmount: 0,
+    test('15: Juan\'s monthly room is ₱8,900', () {
+      const room = MonthlyRoom(
+        payPerPayout: 20000,
+        lowestPaydays: 2,
+        monthlyBills: 12000,
+        goalSavingsPerPayday: 1800,
+        avgDaily: 500,
       );
-
-      expect(goalMonthlyNeed(goal), closeTo(30000.0, 0.001));
+      expect(room.lowestMonthPay, 40000);
+      expect(room.goalSavings, 3600);
+      expect(room.everyday, 15500);
+      expect(room.room, 8900);
     });
 
-    test('returns zero when the goal is already funded', () {
-      const goal = SavingsGoal(
-        id: 'g1',
-        name: 'Done',
-        targetAmount: 10000,
-        currentAmount: 12000,
-      );
+    test(
+      'adds up the bills due this month, paid or not, but not cancelled',
+      () {
+        expect(
+          monthlyBillsIn([
+            bill('Electricity', 2500, DateTime(2026, 12, 10)),
+            bill('Internet', 1500, DateTime(2026, 12, 15), 'paid'),
+            bill('Rent', 8000, DateTime(2026, 12, 20)),
+            bill('Gym', 900, DateTime(2026, 12, 8), 'cancelled'),
+            bill('Rent', 8000, DateTime(2027, 1, 20)),
+          ], dec5),
+          12000,
+        );
+      },
+    );
 
-      expect(goalMonthlyNeed(goal), 0.0);
+    test('knows the paydays in the lowest-paid month', () {
+      expect(lowestPaydaysInMonth('monthly'), 1);
+      expect(lowestPaydaysInMonth('semi-monthly'), 2);
+      expect(lowestPaydaysInMonth('bi-weekly'), 2);
+      expect(lowestPaydaysInMonth('weekly'), 4);
+      expect(lowestPaydaysInMonth('daily'), 4);
     });
   });
 

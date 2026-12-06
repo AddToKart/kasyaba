@@ -96,7 +96,7 @@ void main() {
     expect(find.text('30% used'), findsOneWidget);
     expect(find.text('Food & Dining'), findsOneWidget);
     expect(find.text('Utilities'), findsOneWidget);
-    expect(find.text('₱3,500.00 of ₱10,000.00'), findsOneWidget);
+    expect(find.text('₱3,500 of ₱10,000'), findsOneWidget);
     expect(find.text('Good'), findsNWidgets(2));
   });
 

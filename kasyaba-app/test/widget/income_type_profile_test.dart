@@ -30,8 +30,10 @@ void main() {
   testWidgets('a salaried account shows Salary on Profile', (tester) async {
     await _open(tester, _profile(incomeType: 'salary', amount: 30000));
 
-    expect(find.text('Salary · ₱30,000.00 a month'), findsOneWidget);
-    expect(find.text('Payday'), findsOneWidget);
+    // Pay per payout, as entered, with no hidden monthly figure.
+    expect(find.text('Salary · ₱30,000 every 15th'), findsOneWidget);
+    expect(find.text('Next payday'), findsOneWidget);
+    expect(find.textContaining('a month'), findsNothing);
     expect(find.textContaining('Allowance'), findsNothing);
   });
 
@@ -40,15 +42,15 @@ void main() {
   ) async {
     await _open(tester, _profile(incomeType: 'allowance', amount: 4000));
 
-    expect(find.text('Allowance · ₱4,000.00 a month'), findsOneWidget);
-    expect(find.text('Allowance day'), findsOneWidget);
+    expect(find.text('Allowance · ₱4,000 every 15th'), findsOneWidget);
+    expect(find.text('Next allowance'), findsOneWidget);
     expect(find.textContaining('Salary'), findsNothing);
 
     await tester.tap(find.byTooltip('Edit allowance settings'));
     await qaSettle(tester);
 
     expect(find.text('Allowance Settings'), findsOneWidget);
-    expect(find.text('Monthly Allowance'), findsOneWidget);
+    expect(find.text('Allowance per payout'), findsOneWidget);
     // Payslip deductions are for salaries only.
     expect(find.text('PH Statutory Calc'), findsNothing);
   });

@@ -25,12 +25,13 @@ TextStyle projectionStrong(BuildContext context, double size, [Color? color]) =>
 
 /// What the outlook assumes, in plain words.
 String estimateNote(Projection data) {
-  final everyday = CurrencyFormatter.format(data.everydayMonthly);
+  final everyday = CurrencyFormatter.format(data.everydayDaily);
+  final recorded = data.everydayRecordedDays;
   final spending = switch (data.everydayBasis) {
     'history' =>
-      'Everyday spending is taken as $everyday a month, your average over the last ${data.everydayDays} days.',
+      'Everyday spending is taken as $everyday a day, your average over the last ${data.everydayDays} days.',
     'recent' =>
-      'Everyday spending is taken as $everyday a month, from only ${data.everydayDays} ${data.everydayDays == 1 ? 'day' : 'days'} of records, so it may change a lot.',
+      'Everyday spending is taken as $everyday a day: what you spent in $recorded ${recorded == 1 ? 'day' : 'days'} of records, divided by ${data.everydayDays} days so one big purchase does not swing it.',
     _ =>
       'No everyday spending is recorded yet, so none is assumed. Add your expenses for a closer estimate.',
   };
@@ -80,8 +81,8 @@ class ProjectionLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Zero is never shown as "-₱0.00".
-    final shown = amount == 0 ? 0.0 : amount;
+    // Zero is never shown as "-₱0".
+    final shown = CurrencyFormatter.toPesos(amount) == 0 ? 0.0 : amount;
     return Padding(
       padding: EdgeInsets.only(top: 6, left: indented ? 14 : 0),
       child: Row(

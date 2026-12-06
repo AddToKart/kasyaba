@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import 'currency_formatter.dart';
+
 /// How the user's money comes in.
 enum IncomeType { salary, allowance, other }
 
@@ -7,12 +9,17 @@ enum IncomeType { salary, allowance, other }
 String incomeWord(String? incomeType) =>
     incomeType == 'allowance' ? 'allowance' : 'salary';
 
-/// Values match the frequencies already used by Settings and the server.
+/// How the user is paid. [value] is what the server stores.
+///
+/// "Twice a month (kinsenas)" is one choice on screen, then asks whether pay
+/// comes on fixed dates or every 2 weeks: every 2 weeks gives 26 paydays a
+/// year, not 24, so the two are kept apart underneath.
 enum PayFrequency {
-  monthly('monthly', 'Monthly'),
-  twiceAMonth('semi-monthly', 'Twice a month'),
-  every2Weeks('bi-weekly', 'Every 2 weeks'),
-  weekly('weekly', 'Weekly');
+  daily('daily', 'Daily (arawan)'),
+  weekly('weekly', 'Weekly'),
+  twiceAMonth('semi-monthly', 'Fixed dates (15 & 30)'),
+  every2Weeks('bi-weekly', 'Every 2 weeks (same weekday)'),
+  monthly('monthly', 'Monthly');
 
   const PayFrequency(this.value, this.label);
 
@@ -20,7 +27,39 @@ enum PayFrequency {
   final String label;
 
   /// Counted from a date rather than from days of the month.
-  bool get usesDate => this == every2Weeks || this == weekly;
+  bool get usesDate => this == daily || this == weekly || this == every2Weeks;
+
+  /// Shown under "Twice a month (kinsenas)".
+  bool get isTwiceAMonth => this == twiceAMonth || this == every2Weeks;
+
+  static PayFrequency? parse(String? value) {
+    final normalized = (value ?? '').trim().toLowerCase();
+    if (normalized == 'biweekly') return PayFrequency.every2Weeks;
+    for (final frequency in PayFrequency.values) {
+      if (frequency.value == normalized) return frequency;
+    }
+    return null;
+  }
+}
+
+/// The four answers to "How do you usually get paid?", in this order.
+enum PaySchedule {
+  daily('Daily (arawan)'),
+  weekly('Weekly'),
+  twiceAMonth('Twice a month (kinsenas)'),
+  monthly('Monthly');
+
+  const PaySchedule(this.label);
+
+  final String label;
+
+  static PaySchedule of(PayFrequency frequency) => switch (frequency) {
+    PayFrequency.daily => PaySchedule.daily,
+    PayFrequency.weekly => PaySchedule.weekly,
+    PayFrequency.twiceAMonth ||
+    PayFrequency.every2Weeks => PaySchedule.twiceAMonth,
+    PayFrequency.monthly => PaySchedule.monthly,
+  };
 }
 
 String ordinalDay(int day) {
@@ -36,10 +75,34 @@ String ordinalDay(int day) {
   return '$day$suffix';
 }
 
+/// Weekday names in [DateTime.weekday] order (Monday is 1).
+const List<String> weekdayNames = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+/// The first [weekday] strictly after [today]. Paydays always come after today.
+DateTime nextWeekday(DateTime today, int weekday) {
+  final day = DateTime(today.year, today.month, today.day);
+  final ahead = (weekday - day.weekday + 7) % 7;
+  return DateTime(day.year, day.month, day.day + (ahead == 0 ? 7 : ahead));
+}
+
+/// Pay per payout for daily (arawan) work: daily rate × workdays per week,
+/// paid once a week.
+double dailyPayPerPayout(double dailyRate, int workdaysPerWeek) =>
+    (dailyRate * workdaysPerWeek).roundToDouble();
+
 /// The `paydaySchedule` string saved to the profile.
 ///
-/// Day-of-month schedules look like `15th & 30th`. Weekly and two-week
-/// schedules store a known payday as `from 2026-11-17`.
+/// Day-of-month schedules look like `15th & 30th`. Daily and weekly pay save
+/// the next payout date, and every-2-weeks pay the last payday, as
+/// `from 2026-11-17`; paydays are then counted 7 or 14 days from it.
 String buildPaydaySchedule({
   required PayFrequency frequency,
   required int firstDay,
@@ -54,14 +117,48 @@ String buildPaydaySchedule({
   return '${ordinalDay(days[0])} & ${ordinalDay(days[1])}';
 }
 
-/// The server and safe-to-spend math treat salary as a monthly figure.
-double monthlyAmount(double amount, PayFrequency frequency) =>
-    switch (frequency) {
-      PayFrequency.weekly => amount * 52 / 12,
-      PayFrequency.every2Weeks => amount * 26 / 12,
-      PayFrequency.monthly || PayFrequency.twiceAMonth => amount,
-    };
+/// When pay arrives, in words: "every 15th and 30th", "every Saturday",
+/// "every other Friday" or "every 30th".
+String describePaydays(String? frequency, String? schedule) {
+  final sched = (schedule ?? '').trim();
+  final anchor = DateTime.tryParse(
+    RegExp(r'^from (\d{4}-\d{2}-\d{2})$').firstMatch(sched)?.group(1) ?? '',
+  );
+  final weekday = anchor == null ? null : weekdayNames[anchor.weekday - 1];
+  switch (PayFrequency.parse(frequency)) {
+    case PayFrequency.daily:
+    case PayFrequency.weekly:
+      return weekday == null ? 'every week' : 'every $weekday';
+    case PayFrequency.every2Weeks:
+      return weekday == null ? 'every 2 weeks' : 'every other $weekday';
+    case PayFrequency.monthly:
+      final day = anchor?.day ?? _days(sched).firstOrNull;
+      return day == null ? 'every month' : 'every ${ordinalDay(day)}';
+    case PayFrequency.twiceAMonth:
+    case null:
+      if (sched.toLowerCase().contains('end')) {
+        final first = _days(sched).firstOrNull ?? 15;
+        return 'every ${ordinalDay(first)} and end of month';
+      }
+      final days = _days(sched);
+      if (days.length >= 2) {
+        return 'every ${ordinalDay(days[0])} and ${ordinalDay(days[1])}';
+      }
+      if (days.length == 1) return 'every ${ordinalDay(days[0])}';
+      return 'every 15th and 30th';
+  }
+}
 
-/// What arrives on one payday, given what the user typed.
-double amountPerPayday(double amount, PayFrequency frequency) =>
-    frequency == PayFrequency.twiceAMonth ? amount / 2 : amount;
+List<int> _days(String schedule) =>
+    RegExp(r'\d{1,2}')
+        .allMatches(schedule)
+        .map((m) => int.parse(m.group(0)!))
+        .where((d) => d >= 1 && d <= 31)
+        .toSet()
+        .toList()
+      ..sort();
+
+/// The pay as the user entered it: "₱20,000 every 15th and 30th".
+String describePay(double payPerPayout, String? frequency, String? schedule) =>
+    '${CurrencyFormatter.format(payPerPayout)} '
+    '${describePaydays(frequency, schedule)}';

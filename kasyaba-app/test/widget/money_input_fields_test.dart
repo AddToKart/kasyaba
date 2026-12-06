@@ -107,11 +107,11 @@ void main() {
       overrides: qaDefaultDataOverrides(),
     );
 
-    await _expectTypable(tester, 42, typed: '1250.50');
-    // The phone's number keyboard, with a decimal point.
+    await _expectTypable(tester, 42, typed: '1250');
+    // The phone's number keyboard, whole pesos only.
     expect(
       tester.widget<TextField>(_moneyField(42)).keyboardType,
-      const TextInputType.numberWithOptions(decimal: true),
+      TextInputType.number,
     );
   });
 
@@ -123,6 +123,6 @@ void main() {
       overrides: qaDefaultDataOverrides(),
     );
 
-    await _expectTypable(tester, 44, typed: '999.75');
+    await _expectTypable(tester, 44, typed: '999');
   });
 }

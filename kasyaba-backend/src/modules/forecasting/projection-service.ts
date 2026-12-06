@@ -4,13 +4,14 @@ import { prisma } from '../../config/database';
 import { NotFoundError } from '../../lib/errors';
 import { ledgerDay, ledgerNow } from '../../lib/ledger-time';
 import { isPayday } from '../../lib/paydays';
+import { averageDailySpending, MAX_AVERAGE_DAYS } from '../../lib/everyday-spending';
 import {
   computeProjection,
-  estimateEverydaySpending,
   type BillRecord,
   type Projection,
   PAY_SOURCE_PATTERN,
 } from './projection';
+import { firstRecordOn } from './service';
 
 const DAY_MS = 86_400_000;
 const LOAN_PATTERN = /amorti[sz]ation|\bloan|mortgage|installment|hulugan/i;
@@ -45,7 +46,7 @@ export async function getProjection(
   const now = ledgerNow();
   const today = ledgerDay(new Date(), user.timezone || undefined);
   const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
-  const historyStart = new Date(today.getTime() - 90 * DAY_MS);
+  const historyStart = new Date(today.getTime() - MAX_AVERAGE_DAYS * DAY_MS);
   const excluded = new Set(options.excludeAccountIds ?? []);
 
   const [accounts, categories, templates, instances, linkedBills, goals] = await Promise.all([
@@ -71,7 +72,7 @@ export async function getProjection(
       select: { expenseEntryId: true, templateId: true, name: true },
     }),
     prisma.savingsGoal.findMany({
-      where: { userId, status: 'active' },
+      where: { userId, status: { in: ['active', 'skip_this_payday'] } },
       include: { contributions: { select: { amount: true, contributedAt: true } } },
     }),
   ]);
@@ -141,7 +142,7 @@ export async function getProjection(
     monthIncome,
     monthExpenses,
     recentExpenses,
-    firstExpense,
+    firstRecord,
     incomeToday,
   ] = await Promise.all([
     prisma.incomeEntry.findMany({
@@ -164,11 +165,7 @@ export async function getProjection(
       where: { ...posted, spentAt: { gte: historyStart, lte: now }, id: { notIn: billExpenseIds } },
       select: { amount: true, spentAt: true },
     }),
-    prisma.expenseEntry.findFirst({
-      where: { ...posted, spentAt: { lte: now }, id: { notIn: billExpenseIds } },
-      orderBy: { spentAt: 'asc' },
-      select: { spentAt: true },
-    }),
+    firstRecordOn(userId, now),
     prisma.incomeEntry.aggregate({
       where: { ...posted, receivedAt: { gte: today, lt: new Date(today.getTime() + DAY_MS) } },
       _sum: { amount: true },
@@ -195,12 +192,12 @@ export async function getProjection(
     today,
     months: options.months,
     startingBalance,
-    salaryAmount: toDecimal(user.salaryAmount),
+    payPerPayout: toDecimal(user.salaryAmount),
     pay,
     paidToday: isPayday(today, pay) && toDecimal(incomeToday._sum.amount).gt(0),
-    everyday: estimateEverydaySpending(
+    everyday: averageDailySpending(
       recentExpenses.map((e) => ({ date: e.spentAt, amount: toDecimal(e.amount) })),
-      firstExpense?.spentAt ?? null,
+      firstRecord,
       today,
     ),
     // A planned entry whose date has passed is still waiting, so it counts today.
@@ -245,6 +242,8 @@ export async function getProjection(
           g.contributions.filter((c) => c.contributedAt >= monthStart && c.contributedAt <= now),
         ),
         targetDate: g.targetDate,
+        status: g.status,
+        skipUntil: g.skipUntil,
       };
     }),
     thisMonth: {

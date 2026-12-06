@@ -10,6 +10,7 @@ import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/preference_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
+import '../../../core/utils/onboarding_answers.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 
@@ -17,7 +18,7 @@ import '../../dashboard/widgets/dashboard_tokens.dart';
 ///  Math Breakdown Screen — 1:1 Carbon Copy of "How we calculate"
 /// ─────────────────────────────────────────────────────────────
 class MathBreakdownScreen extends ConsumerWidget {
-  final DailySafeSpendCalculation? calculation;
+  final SafeToSpendCalculation? calculation;
 
   const MathBreakdownScreen({super.key, this.calculation});
 
@@ -36,8 +37,8 @@ class MathBreakdownScreen extends ConsumerWidget {
 
     final calc =
         calculation ??
-        calculateDailySafeSpend(
-          totalLiquidBalance: adjustedLiquidBalance(
+        calculateSafeToSpend(
+          cash: adjustedLiquidBalance(
             dashboardTotalBalance: dashboard?.totalBalance ?? 0.0,
             accountBalances: accountBalances,
             excludedAccountIds: excludedAccountIds,
@@ -123,7 +124,7 @@ class MathBreakdownScreen extends ConsumerWidget {
       );
     }
 
-    final hasSafeSpend = calc.dailySafeSpend > 0;
+    final hasSafeSpend = !calc.isShort;
     final accentColor = hasSafeSpend
         ? context.kColors.success
         : context.kColors.danger;
@@ -224,57 +225,23 @@ class MathBreakdownScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // ── Card 1: Exact deterministic formula ─────
+                        // ── Card 1: The formula ─────────────────────
                         _CardContainer(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  _BadgeCircle(label: 'Σ'),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      'Exact deterministic formula',
-                                      style: GoogleFonts.dmSans(
-                                        color: context.kColors.textPrimary,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              _CardTitle(badge: 'Σ', title: 'The formula'),
                               const SizedBox(height: 14),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: context.kColors.canvas.withValues(
-                                    alpha: 0.7,
-                                  ),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: context.kColors.cardBorder
-                                        .withValues(alpha: 0.5),
-                                  ),
-                                ),
-                                child: Text(
-                                  'Daily Safe Spend = Math.max(0, (Total Liquid Balance - Unpaid Bills Due Before Next Payday - Planned Expenses Before Payday - Scheduled Goal Contributions) / Days Until Next Payday)',
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 12,
-                                    color: context.kColors.textSecondary,
-                                    height: 1.45,
-                                  ),
-                                ),
+                              _FormulaBox(
+                                'Safe to spend = Cash − Bills due on or before payday − Savings for this payday − Planned expenses before payday',
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                'In simple words:\n(Available Cash Pool) ÷ (Days Left Until Payday)',
+                                'One total until payday. It is not divided by days. If the result is below zero, you see ₱0 and how much is short.',
                                 style: GoogleFonts.dmSans(
                                   fontSize: 12,
                                   color: context.kColors.textSecondary
-                                      .withValues(alpha: 0.7),
+                                      .withValues(alpha: 0.8),
                                   height: 1.35,
                                 ),
                               ),
@@ -283,80 +250,68 @@ class MathBreakdownScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 14),
 
-                        // ── Card 2: Find your safe cash ─────────────
+                        // ── Card 2: Your numbers ─────────────────────
                         _CardContainer(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  _BadgeCircle(label: '1'),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      'Find your safe cash',
-                                      style: GoogleFonts.dmSans(
-                                        color: context.kColors.textPrimary,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              _CardTitle(badge: '1', title: 'Your numbers'),
                               const SizedBox(height: 16),
                               _BreakdownMetricRow(
-                                label: 'Cash in wallets',
-                                value: CurrencyFormatter.format(
-                                  calc.totalLiquidBalance,
-                                ),
+                                label:
+                                    'Cash (cash on hand, bank and e-wallets)',
+                                value: CurrencyFormatter.format(calc.cash),
                                 valueColor: context.kColors.textPrimary,
-                              ),
-                              const SizedBox(height: 12),
-                              if (calc.plannedExpensesDue > 0) ...[
-                                _BreakdownMetricRow(
-                                  label: 'Planned expenses before payday',
-                                  value:
-                                      '- ${CurrencyFormatter.format(calc.plannedExpensesDue)}',
-                                  valueColor: context.kColors.danger,
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              _BreakdownMetricRow(
-                                label: 'Unpaid bills before payday',
-                                value:
-                                    '- ${CurrencyFormatter.format(calc.unpaidBillsDue)}',
-                                valueColor: calc.unpaidBillsDue > 0
-                                    ? context.kColors.danger
-                                    : context.kColors.textPrimary,
                               ),
                               const SizedBox(height: 12),
                               _BreakdownMetricRow(
                                 label:
-                                    'Savings for ${calc.activeGoalsCount} goal${calc.activeGoalsCount == 1 ? '' : 's'}',
+                                    'Bills due on or before payday (${calc.billsCount})',
                                 value:
-                                    '- ${CurrencyFormatter.format(calc.scheduledGoalContributions)}',
-                                valueColor: calc.scheduledGoalContributions > 0
+                                    '- ${CurrencyFormatter.format(calc.billsDue)}',
+                                valueColor: calc.billsDue > 0
                                     ? context.kColors.danger
                                     : context.kColors.textPrimary,
                               ),
-                              if (calc.goalDetails.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  calc.goalDetails
-                                      .map((g) => g.title)
-                                      .join(', '),
-                                  style: GoogleFonts.dmSans(
-                                    color: context.kColors.textSecondary
-                                        .withValues(alpha: 0.65),
-                                    fontSize: 12,
+                              const SizedBox(height: 12),
+                              _BreakdownMetricRow(
+                                label: [
+                                  'Savings for this payday (${calc.goalReserves.length} ${calc.goalReserves.length == 1 ? 'goal' : 'goals'})',
+                                  if (calc.pausedGoals > 0)
+                                    '${calc.pausedGoals} paused',
+                                ].join(' · '),
+                                value:
+                                    '- ${CurrencyFormatter.format(calc.savings)}',
+                                valueColor: calc.savings > 0
+                                    ? context.kColors.danger
+                                    : context.kColors.textPrimary,
+                              ),
+                              for (final goal in calc.goalReserves)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    _goalLine(goal),
+                                    style: GoogleFonts.dmSans(
+                                      color: context.kColors.textSecondary
+                                          .withValues(alpha: 0.75),
+                                      fontSize: 12,
+                                      height: 1.35,
+                                    ),
                                   ),
                                 ),
-                              ],
+                              const SizedBox(height: 12),
+                              _BreakdownMetricRow(
+                                label: 'Planned expenses before payday',
+                                value:
+                                    '- ${CurrencyFormatter.format(calc.plannedExpenses)}',
+                                valueColor: calc.plannedExpenses > 0
+                                    ? context.kColors.danger
+                                    : context.kColors.textPrimary,
+                              ),
                               const SizedBox(height: 16),
                               _BreakdownMetricRow(
-                                label: 'Safe cash',
-                                value: CurrencyFormatter.format(calc.numerator),
+                                label: 'Result',
+                                value: CurrencyFormatter.format(calc.total),
                                 valueColor: context.kColors.textPrimary,
                                 isBold: true,
                               ),
@@ -365,84 +320,37 @@ class MathBreakdownScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 14),
 
-                        // ── Card 3: Spread it until payday ──────────
+                        // ── Card 3: Your next payday ─────────────────
                         _CardContainer(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  _BadgeCircle(label: '2'),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      'Spread it until payday',
-                                      style: GoogleFonts.dmSans(
-                                        color: context.kColors.textPrimary,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              _CardTitle(badge: '2', title: 'Your next payday'),
                               const SizedBox(height: 16),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Next configured payday',
-                                          style: GoogleFonts.dmSans(
-                                            fontSize: 14,
-                                            color:
-                                                context.kColors.textSecondary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          'Schedule: ${calc.paydaySchedule}',
-                                          style: GoogleFonts.dmSans(
-                                            fontSize: 12,
-                                            color: context.kColors.textSecondary
-                                                .withValues(alpha: 0.7),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Text(
-                                    DateFormat(
-                                      'MMMM d, yyyy',
-                                    ).format(calc.nextPayday),
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                      color: context.kColors.textPrimary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
                               _BreakdownMetricRow(
-                                label: 'Days until payday',
-                                value: '÷ ${calc.daysUntilPayday} days',
+                                label:
+                                    'Paid ${describePaydays(calc.paydayFrequency, calc.paydaySchedule)}',
+                                value: DateFormat(
+                                  'MMM d, yyyy',
+                                ).format(calc.nextPayday),
                                 valueColor: context.kColors.textPrimary,
-                                isBold: true,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Bills due on payday are counted. Planned expenses on payday come out of the new pay.',
+                                style: GoogleFonts.dmSans(
+                                  fontSize: 12,
+                                  color: context.kColors.textSecondary
+                                      .withValues(alpha: 0.8),
+                                  height: 1.35,
+                                ),
                               ),
                             ],
                           ),
                         ),
                         const SizedBox(height: 14),
 
-                        // ── Card 4: Daily Safe Spend Final Result ───
+                        // ── Card 4: The result ───────────────────────
                         _CardContainer(
                           borderColor: accentColor.withValues(alpha: 0.4),
                           child: Row(
@@ -453,7 +361,7 @@ class MathBreakdownScreen extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'DAILY SAFE SPEND',
+                                      'SAFE TO SPEND UNTIL ${DateFormat('MMM d').format(calc.nextPayday).toUpperCase()}',
                                       style: GoogleFonts.dmSans(
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
@@ -461,14 +369,16 @@ class MathBreakdownScreen extends ConsumerWidget {
                                         color: accentColor,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Available to spend today',
-                                      style: GoogleFonts.dmSans(
-                                        fontSize: 12.5,
-                                        color: context.kColors.textSecondary,
+                                    if (calc.isShort) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Short by ${CurrencyFormatter.format(calc.shortBy)}',
+                                        style: GoogleFonts.dmSans(
+                                          fontSize: 12.5,
+                                          color: context.kColors.danger,
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -479,7 +389,7 @@ class MathBreakdownScreen extends ConsumerWidget {
                                   fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerRight,
                                   child: Text(
-                                    '${CurrencyFormatter.format(calc.dailySafeSpend)} / day',
+                                    CurrencyFormatter.format(calc.amount),
                                     style: GoogleFonts.bricolageGrotesque(
                                       fontSize: 20,
                                       fontWeight: FontWeight.bold,
@@ -504,7 +414,77 @@ class MathBreakdownScreen extends ConsumerWidget {
   }
 }
 
+/// "Phone: ₱1,800 per payday (₱9,000 ÷ 5 paydays), ₱0 saved since payday".
+String _goalLine(GoalReserve goal) {
+  final perPayday = CurrencyFormatter.format(goal.savePerPayday);
+  final parts = [
+    '${goal.title}: $perPayday per payday',
+    if (goal.paydaysLeft > 0)
+      '(left to save ÷ ${goal.paydaysLeft} ${goal.paydaysLeft == 1 ? 'payday' : 'paydays'})',
+  ];
+  final saved = goal.savedSinceLastPayday > 0
+      ? ', less ${CurrencyFormatter.format(goal.savedSinceLastPayday)} saved since your last payday'
+      : '';
+  return '${parts.join(' ')}$saved';
+}
+
 // ── Reusable Component Containers & Rows ─────────────────────────────
+
+class _CardTitle extends StatelessWidget {
+  final String badge;
+  final String title;
+
+  const _CardTitle({required this.badge, required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        _BadgeCircle(label: badge),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            title,
+            style: GoogleFonts.dmSans(
+              color: context.kColors.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FormulaBox extends StatelessWidget {
+  final String text;
+
+  const _FormulaBox(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.kColors.canvas.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: context.kColors.cardBorder.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Text(
+        text,
+        style: GoogleFonts.dmSans(
+          fontSize: 12,
+          color: context.kColors.textSecondary,
+          height: 1.45,
+        ),
+      ),
+    );
+  }
+}
 
 class _CardContainer extends StatelessWidget {
   final Widget child;

@@ -9,8 +9,13 @@ const amountSchema = z
 export const createGoalSchema = z.object({
   name: z.string().min(1, 'Goal name is required').max(200),
   targetAmount: amountSchema,
+  // Required for a goal with a deadline; left out for "Save when I can".
   targetDate: dateOnlySchema.optional(),
   category: z.string().trim().min(1).max(100).optional(),
+  status: z.enum(['active', 'flexible']).optional(),
+}).refine((input) => input.status !== 'active' || input.targetDate != null, {
+  path: ['targetDate'],
+  message: 'A goal with a deadline needs a target date.',
 });
 
 export const updateGoalSchema = z.object({
@@ -18,7 +23,9 @@ export const updateGoalSchema = z.object({
   targetAmount: amountSchema.optional(),
   targetDate: dateOnlySchema.nullable().optional(),
   category: z.string().trim().min(1).max(100).nullable().optional(),
-  status: z.enum(['active', 'completed', 'paused', 'cancelled']).optional(),
+  status: z
+    .enum(['active', 'skip_this_payday', 'paused', 'flexible', 'completed', 'cancelled'])
+    .optional(),
 });
 
 export const createContributionSchema = z.object({

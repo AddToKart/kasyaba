@@ -174,7 +174,6 @@ async function buildDashboard(userId: string, _period = 'month') {
     projectedMonthEndExpenses: forecast.projectedMonthEndExpenses,
     healthScore: forecast.healthScore,
     healthGrade: forecast.healthGrade,
-    confidence: forecast.confidence,
     upcomingBills: upcomingBills.map((b) => ({
       id: b.id,
       name: b.name,

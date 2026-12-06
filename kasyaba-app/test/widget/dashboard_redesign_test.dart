@@ -67,7 +67,7 @@ void main() {
           name: 'Emergency Fund',
           targetAmount: 200000.0,
           currentAmount: 50000.0,
-          daysRemaining: 180,
+          targetDate: '2027-06-01',
         ),
       ];
 
@@ -128,11 +128,12 @@ void main() {
       expect(find.text('M'), findsOneWidget);
       expect(find.text('Mary'), findsOneWidget);
 
-      // 2. Hero Card: "SAFE TO SPEND TODAY", "Total balance", formatted values
-      expect(find.text('SAFE TO SPEND TODAY'), findsOneWidget);
-      expect(find.textContaining('Spent today'), findsOneWidget);
-      expect(find.text('Total balance'), findsOneWidget);
-      expect(find.text('₱825,149.80'), findsOneWidget);
+      // 2. Hero Card: one total until payday, with cash in its breakdown
+      expect(find.textContaining('SAFE TO SPEND UNTIL'), findsOneWidget);
+      expect(find.textContaining('Spent today'), findsNothing);
+      expect(find.textContaining('/ day'), findsNothing);
+      expect(find.text('Cash'), findsOneWidget);
+      expect(find.text('₱825,150'), findsOneWidget);
 
       // Verify Quick Action buttons: Expense and Income ONLY (NO Transfer)
       expect(find.text('Expense'), findsOneWidget);
@@ -154,7 +155,7 @@ void main() {
       expect(find.text('Shopping'), findsOneWidget);
       expect(find.text('Entertainment'), findsOneWidget);
       expect(find.text('Education'), findsOneWidget);
-      expect(find.text('₱51,000.00'), findsOneWidget);
+      expect(find.text('₱51,000'), findsOneWidget);
 
       // 7. "More" Card
       expect(find.text('Recent activity'), findsOneWidget);

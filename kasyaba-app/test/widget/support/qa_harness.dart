@@ -588,6 +588,7 @@ PlanningOverview qaDefaultPlanningOverview() {
 Map<String, dynamic> qaProjectionJson({
   String firstShortfallOn = '',
   List<Map<String, dynamic>> payments = const [],
+  String everydayDaily = '600.00',
 }) {
   final now = DateTime.now();
   String month(int offset) {
@@ -636,9 +637,11 @@ Map<String, dynamic> qaProjectionJson({
     'installmentPayments': payments,
     'assumptions': {
       'hasPay': true,
+      'everydaySpendingDaily': everydayDaily,
       'everydaySpendingMonthly': '20000.00',
       'everydayBasis': 'history',
-      'everydayHistoryDays': 90,
+      'everydayHistoryDays': 30,
+      'everydayRecordedDays': 90,
     },
   };
 }

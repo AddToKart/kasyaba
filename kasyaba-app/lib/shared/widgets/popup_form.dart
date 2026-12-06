@@ -197,9 +197,7 @@ class PopupAmountCard extends StatelessWidget {
                       key: fieldKey,
                       controller: controller,
                       inputFormatters: inputFormatters,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
+                      keyboardType: TextInputType.number,
                       onChanged: onChanged,
                       validator: validator,
                       style: style,

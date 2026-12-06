@@ -159,7 +159,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/planning/breakdown',
             pageBuilder: (context, state) {
-              final extraCalc = state.extra as DailySafeSpendCalculation?;
+              final extraCalc = state.extra as SafeToSpendCalculation?;
               return MotionPageTransitions.slideUpTransition(
                 key: state.pageKey,
                 child: MathBreakdownScreen(calculation: extraCalc),

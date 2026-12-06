@@ -10,7 +10,7 @@ import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/deterministic_math.dart';
+import '../widgets/goal_reserve_controls.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/offline_status.dart';
@@ -44,6 +44,10 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
   late final TextEditingController _amountController;
   late final TextEditingController _alreadySavedController;
   DateTime? _targetDate;
+
+  /// "Has a deadline" (date required) or "Save when I can" (no deadline and
+  /// no amount per payday).
+  bool _hasDeadline = true;
   String? _category;
   bool _isSubmitting = false;
   String? _errorMessage;
@@ -65,6 +69,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
     if (g?.targetDate != null) {
       _targetDate = DateTime.tryParse(g!.targetDate!);
     }
+    if (g != null) _hasDeadline = !g.isFlexible;
   }
 
   @override
@@ -87,53 +92,41 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
         0.0;
   }
 
-  double get _monthlyRequired {
-    if (_targetAmount <= 0) return 0.0;
-
-    return goalMonthlyNeed(
-      SavingsGoal(
-        id: widget.existingGoal?.id ?? 'preview',
-        name: _nameController.text.trim(),
-        targetAmount: _targetAmount,
-        currentAmount: _alreadySaved,
-        targetDate: _targetDate?.toIso8601String(),
-      ),
-    );
-  }
-
-  bool get _previewShortHorizon {
-    if (_targetDate == null || _targetAmount <= 0) return false;
-    final today = DateTime.now();
-    final calendarToday = DateTime(today.year, today.month, today.day);
-    final days = DateTime(_targetDate!.year, _targetDate!.month, _targetDate!.day)
-        .difference(calendarToday)
-        .inDays;
-    return days < 31;
-  }
-
-  /// For horizons under a month, a "per month" run-rate reads absurd (it can
-  /// exceed the goal itself), so the preview switches to an honest per-day pace.
+  /// What the goal would ask for on each payday.
   String get _previewPaceLabel {
     if (_targetAmount <= 0) return 'Enter a target amount';
-    final remainingPreview =
-        (_targetAmount - _alreadySaved).clamp(0.0, double.infinity);
-    if (remainingPreview <= 0) return 'Goal already funded';
+    final remaining = (_targetAmount - _alreadySaved).clamp(0.0, double.infinity);
+    if (remaining <= 0) return 'Goal already funded';
+    if (_targetDate == null) return 'Pick a target date';
+    final goal = SavingsGoal(
+      id: widget.existingGoal?.id ?? 'preview',
+      name: _nameController.text.trim(),
+      targetAmount: _targetAmount,
+      currentAmount: _alreadySaved,
+      targetDate: _targetDate!.toIso8601String(),
+    );
+    final profile = ref.watch(userProfileProvider).valueOrNull;
+    final left = goalPaydaysLeft(goal, profile);
+    final perPayday = CurrencyFormatter.format(goalPerPayday(goal, profile));
+    return left == 0
+        ? '$perPayday now'
+        : '$perPayday per payday';
+  }
 
-    if (!_previewShortHorizon) {
-      return '${CurrencyFormatter.format(_monthlyRequired, decimalDigits: 0)} a month';
+  String get _previewDetail {
+    if (_targetDate == null || _targetAmount <= _alreadySaved) {
+      return 'Save per payday = what is left ÷ the paydays until the goal date.';
     }
-
-    final today = DateTime.now();
-    final calendarToday = DateTime(today.year, today.month, today.day);
-    final days = DateTime(_targetDate!.year, _targetDate!.month, _targetDate!.day)
-        .difference(calendarToday)
-        .inDays;
-    if (days <= 0) {
-      return '${CurrencyFormatter.format(remainingPreview, decimalDigits: 0)} today';
-    }
-
-    final daily = remainingPreview / days;
-    return '${CurrencyFormatter.format(daily, decimalDigits: 2)} a day for the next $days days';
+    final goal = SavingsGoal(
+      id: 'preview',
+      name: '',
+      targetAmount: _targetAmount,
+      currentAmount: _alreadySaved,
+      targetDate: _targetDate!.toIso8601String(),
+    );
+    final left = goalPaydaysLeft(goal, ref.watch(userProfileProvider).valueOrNull);
+    final remaining = CurrencyFormatter.format(_targetAmount - _alreadySaved);
+    return '$remaining ÷ $left ${left == 1 ? 'payday' : 'paydays'}. It is set aside from your safe-to-spend each payday. You can pause it any time.';
   }
 
   Future<void> _pickDate() async {
@@ -234,6 +227,11 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
       setState(() => _errorMessage = 'Please enter a valid target amount');
       return;
     }
+    if (_hasDeadline && _targetDate == null) {
+      setState(() => _errorMessage = 'Pick a target date, or choose "Save when I can".');
+      return;
+    }
+    final targetDate = _hasDeadline ? _targetDate : null;
 
     setState(() {
       _isSubmitting = true;
@@ -244,19 +242,24 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
       AppHaptics.mediumImpact();
       final repo = ref.read(budgetRepositoryProvider);
       if (widget.existingGoal != null) {
+        final wasFlexible = widget.existingGoal!.isFlexible;
         await repo.updateGoal(
           goalId: widget.existingGoal!.id,
           name: name,
           targetAmount: target,
-          targetDate: _targetDate,
+          targetDate: targetDate,
           category: _category,
           changeCategory: _category != widget.existingGoal!.category,
+          // Switching between a deadline and "Save when I can".
+          status: _hasDeadline == wasFlexible
+              ? (_hasDeadline ? GoalStatus.active : GoalStatus.flexible)
+              : null,
         );
       } else {
         final created = await repo.addGoal(
           name: name,
           targetAmount: target,
-          targetDate: _targetDate,
+          targetDate: targetDate,
           category: _category,
         );
 
@@ -345,24 +348,44 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
 
         _buildCategoryPicker(),
 
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _pickDate,
-          child: PopupRowCard(
-            label: 'Target date',
-            child: Row(
-              children: [
-                Expanded(child: Text(dateText, style: valueStyle)),
-                Icon(
-                  Icons.calendar_today_rounded,
-                  size: 18,
-                  color: colors.textSecondary,
-                ),
-              ],
+        Wrap(
+          spacing: 8,
+          children: [
+            CategoryChoicePill(
+              key: const ValueKey('goal-has-deadline'),
+              label: 'Has a deadline',
+              isSelected: _hasDeadline,
+              onTap: () => setState(() => _hasDeadline = true),
             ),
-          ),
+            CategoryChoicePill(
+              key: const ValueKey('goal-save-when-i-can'),
+              label: 'Save when I can',
+              isSelected: !_hasDeadline,
+              onTap: () => setState(() => _hasDeadline = false),
+            ),
+          ],
         ),
         const SizedBox(height: 14),
+        if (_hasDeadline) ...[
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _pickDate,
+            child: PopupRowCard(
+              label: 'Target date',
+              child: Row(
+                children: [
+                  Expanded(child: Text(dateText, style: valueStyle)),
+                  Icon(
+                    Icons.calendar_today_rounded,
+                    size: 18,
+                    color: colors.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
 
         PopupRowCard(
           label: 'Already saved',
@@ -375,9 +398,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                   key: const ValueKey('goal-saved'),
                   controller: _alreadySavedController,
                   inputFormatters: [currencyAmountInputFormatter],
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
+                  keyboardType: TextInputType.number,
                   onChanged: (_) => setState(() {}),
                   style: valueStyle,
                   decoration: InputDecoration(
@@ -403,31 +424,42 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'You would need about',
-                style: GoogleFonts.dmSans(
-                  color: colors.textSecondary,
-                  fontSize: 14,
+              if (_hasDeadline) ...[
+                Text(
+                  'You would need to save',
+                  style: GoogleFonts.dmSans(
+                    color: colors.textSecondary,
+                    fontSize: 14,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _previewPaceLabel,
-                style: GoogleFonts.bricolageGrotesque(
-                  color: colors.success,
-                  fontSize: _previewShortHorizon ? 22 : 26,
-                  fontWeight: FontWeight.bold,
+                const SizedBox(height: 4),
+                Text(
+                  _previewPaceLabel,
+                  key: const ValueKey('goal-per-payday'),
+                  style: GoogleFonts.bricolageGrotesque(
+                    color: colors.success,
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'This comes out of your safe-to-spend each day, so you will see it in your daily number.',
-                style: GoogleFonts.dmSans(
-                  color: colors.textSecondary,
-                  fontSize: 13,
-                  height: 1.4,
+                const SizedBox(height: 6),
+                Text(
+                  _previewDetail,
+                  style: GoogleFonts.dmSans(
+                    color: colors.textSecondary,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
                 ),
-              ),
+              ] else
+                Text(
+                  'No deadline and no amount per payday. Add money whenever you can; it is not set aside from your safe-to-spend.',
+                  style: GoogleFonts.dmSans(
+                    color: colors.textSecondary,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
             ],
           ),
         ),

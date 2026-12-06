@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:reactive_forms/reactive_forms.dart';
+import '../../../core/utils/password_rules.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../app/theme/kasyaba_tokens.dart';
@@ -750,7 +751,9 @@ class _AuthReactiveFieldState extends State<AuthReactiveField> {
 // ── Primary Pill Button (Node 11:822-823, height: 60/56, r: 28, Periwinkle Gray) ──
 class AuthPrimaryPillButton extends StatelessWidget {
   final bool isLoading;
-  final VoidCallback onPressed;
+
+  /// Null shows the button disabled.
+  final VoidCallback? onPressed;
   final String label;
   final double height;
 
@@ -821,65 +824,60 @@ class AuthTrustFooter extends StatelessWidget {
   }
 }
 
-// ── Live 4-Segment Password Strength Indicator ──
-/// The two requirements shown under a new password.
-bool passwordIsLongEnough(String password) => password.length >= 8;
-
-bool passwordHasNumber(String password) => RegExp(r'\d').hasMatch(password);
-
-/// 0 empty, 1 weak (too short), 2 fair (no number), 3 good, 4 strong: both
-/// requirements plus two of 12+ characters, mixed case and a symbol.
-int passwordStrengthLevel(String password) {
-  if (password.isEmpty) return 0;
-  if (!passwordIsLongEnough(password)) return 1;
-  if (!passwordHasNumber(password)) return 2;
-  final extras = [
-    password.length >= 12,
-    RegExp(r'[a-z]').hasMatch(password) &&
-        RegExp(r'[A-Z]').hasMatch(password),
-    RegExp(r'[^A-Za-z0-9]').hasMatch(password),
-  ].where((met) => met).length;
-  return extras >= 2 ? 4 : 3;
-}
-
+// ── Live password checklist and strength ──
+/// The password rules as a live checklist: each turns green with a check as
+/// soon as it passes. Weak if any rule fails, Good when all pass, Strong when
+/// all pass and the password is 12+ characters.
 class PasswordStrengthBar extends StatelessWidget {
   final String password;
 
-  const PasswordStrengthBar({super.key, required this.password});
+  /// For the rule against the user's name and email name.
+  final String? name;
+  final String? email;
+
+  const PasswordStrengthBar({
+    super.key,
+    required this.password,
+    this.name,
+    this.email,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final level = passwordStrengthLevel(password);
-    if (level == 0) return const SizedBox.shrink();
+    final strength = passwordStrength(password, name: name, email: email);
+    if (strength == PasswordStrength.empty) return const SizedBox.shrink();
 
     final colors = context.kColors;
-    final (color, label) = switch (level) {
-      1 => (colors.danger, 'Weak'),
-      2 => (colors.warning, 'Fair'),
-      3 => (colors.success, 'Good'),
-      _ => (colors.success, 'Strong'),
+    final (color, label, filled) = switch (strength) {
+      PasswordStrength.weak => (colors.danger, 'Weak', 1),
+      PasswordStrength.good => (colors.success, 'Good', 3),
+      _ => (colors.success, 'Strong', 4),
     };
 
     Widget rule(String text, bool met) => Semantics(
       label: '$text: ${met ? 'done' : 'still needed'}',
       excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            met ? Icons.check_rounded : Icons.circle_outlined,
-            size: met ? 16 : 12,
-            color: met ? colors.success : colors.textMuted,
-          ),
-          const SizedBox(width: 5),
-          Text(
-            text,
-            style: GoogleFonts.dmSans(
-              fontSize: 12,
-              color: colors.textSecondary,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Icon(
+              met ? Icons.check_circle_rounded : Icons.circle_outlined,
+              size: met ? 16 : 13,
+              color: met ? colors.success : colors.textMuted,
             ),
-          ),
-        ],
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                text,
+                style: GoogleFonts.dmSans(
+                  fontSize: 12.5,
+                  color: met ? colors.success : colors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
 
@@ -888,33 +886,24 @@ class PasswordStrengthBar extends StatelessWidget {
       children: [
         const SizedBox(height: 8),
         Row(
-          children: List.generate(4, (index) {
-            return Expanded(
-              child: Container(
-                height: 4,
-                margin: EdgeInsets.only(right: index < 3 ? 4 : 0),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(2),
-                  color: index < level ? color : colors.cardBorder,
-                ),
-              ),
-            );
-          }),
-        ),
-        const SizedBox(height: 8),
-        Row(
           children: [
             Expanded(
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 4,
-                children: [
-                  rule('8+ characters', passwordIsLongEnough(password)),
-                  rule('A number', passwordHasNumber(password)),
-                ],
+              child: Row(
+                children: List.generate(4, (index) {
+                  return Expanded(
+                    child: Container(
+                      height: 4,
+                      margin: EdgeInsets.only(right: index < 3 ? 4 : 0),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(2),
+                        color: index < filled ? color : colors.cardBorder,
+                      ),
+                    ),
+                  );
+                }),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
               decoration: BoxDecoration(
@@ -923,6 +912,7 @@ class PasswordStrengthBar extends StatelessWidget {
               ),
               child: Text(
                 label,
+                key: const ValueKey('password-strength'),
                 style: GoogleFonts.dmSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -932,6 +922,13 @@ class PasswordStrengthBar extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 6),
+        for (final (text, met) in passwordChecklist(
+          password,
+          name: name,
+          email: email,
+        ))
+          rule(text, met),
       ],
     );
   }

@@ -64,11 +64,15 @@ void main() {
         expect(find.text('Kurt C.'), findsOneWidget);
         expect(find.text('kurt@kasyaba.ph'), findsOneWidget);
 
-        // Verify Salary summary card shows configured monthly net pay and semi-monthly payout
+        // The pay per payout, exactly as entered, and the next payday date
         expect(find.text('Your money setup'), findsOneWidget);
         expect(find.text('Edit'), findsOneWidget);
-        expect(find.text('Salary · ₱50,000.00 a month'), findsOneWidget);
-        expect(find.textContaining('15th and 30th · next in'), findsOneWidget);
+        expect(
+          find.text('Salary · ₱50,000 every 15th and 30th'),
+          findsOneWidget,
+        );
+        expect(find.text('Next payday'), findsOneWidget);
+        expect(find.textContaining(' days)'), findsOneWidget);
         expect(find.text('Safety buffer'), findsOneWidget);
 
         // Verify MONEY and YOUR DATA groups
@@ -169,7 +173,12 @@ void main() {
         expect(find.text('Salary & Payday Settings'), findsOneWidget);
         expect(find.text('Direct Net Pay'), findsOneWidget);
         expect(find.text('PH Statutory Calc'), findsOneWidget);
-        expect(find.text('Monthly Net Take-Home Salary'), findsOneWidget);
+        expect(find.text('Take-home pay per payout'), findsOneWidget);
+        expect(
+          find.text('The amount that lands in your account each payday.'),
+          findsOneWidget,
+        );
+        expect(find.text('Custom / Other'), findsNothing);
 
         // Tap on "PH Statutory Calc" mode
         await tester.tap(find.text('PH Statutory Calc'));
@@ -185,9 +194,15 @@ void main() {
         await tester.pumpAndSettle();
 
         // Verify computed net pay is displayed
-        expect(find.text('ESTIMATED NET PAYSLIP (PH 2026)'), findsOneWidget);
+        expect(find.text('ESTIMATED NET PAY (PH)'), findsOneWidget);
         expect(find.text('Computed Net Pay:'), findsOneWidget);
-        expect(find.text('₱26,670.00'), findsOneWidget);
+        expect(find.text('₱26,542'), findsOneWidget);
+        expect(
+          find.text('Estimate only. Your payslip may differ.'),
+          findsOneWidget,
+        );
+        // Twice a month: net pay ÷ 2 paydays.
+        expect(find.textContaining('Per payout: ₱13,271'), findsOneWidget);
       },
     );
 

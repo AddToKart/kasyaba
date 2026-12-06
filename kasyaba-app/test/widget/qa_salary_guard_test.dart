@@ -111,7 +111,7 @@ void main() {
       );
       expect(find.byType(AppSheet), findsOneWidget);
       expect(
-        find.textContaining('Enter your monthly net salary'),
+        find.textContaining('Enter your take-home pay per payout'),
         findsWidgets,
       );
     },
@@ -130,8 +130,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // The live payslip proves the calculator path is active.
-      expect(find.text('₱26,670.00'), findsOneWidget);
-      expect(find.text('ESTIMATED NET PAYSLIP (PH 2026)'), findsOneWidget);
+      expect(find.text('₱26,542'), findsOneWidget);
+      expect(find.text('ESTIMATED NET PAY (PH)'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Save settings'));
       await tester.pumpAndSettle();
@@ -152,7 +152,8 @@ void main() {
       final salaryAmount = body!['salaryAmount'];
       expect(salaryAmount, isA<String>());
       expect(salaryAmount, isNot('0.00'));
-      expect(double.parse(salaryAmount! as String), greaterThan(0));
+      // Net monthly pay ÷ the 2 paydays of a twice-a-month schedule.
+      expect(salaryAmount, '13271.00');
 
       // The save succeeded, so the modal is dismissed.
       expect(find.text('Salary & Payday Settings'), findsNothing);

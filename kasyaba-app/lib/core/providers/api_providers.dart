@@ -248,7 +248,7 @@ Future<void> _ensureDefaultAccount(Ref ref) async {
     await dio.post(
       '/accounts',
       data: {
-        'name': 'Cash Wallet',
+        'name': 'Cash on hand',
         'type': 'cash',
         'openingBalance': '0.00',
         'currencyCode': 'PHP',
@@ -1274,6 +1274,27 @@ final balanceAfterProvider = FutureProvider.autoDispose.family<double?, String>(
 // -----------------------------------------------------------------------------
 // Savings Goals Model & Provider
 // -----------------------------------------------------------------------------
+/// A goal's status. Only Active goals are set aside from safe-to-spend;
+/// skipped goals count again from their next payday.
+enum GoalStatus {
+  active('active'),
+  skipThisPayday('skip_this_payday'),
+  paused('paused'),
+  flexible('flexible'),
+  completed('completed'),
+  cancelled('cancelled');
+
+  const GoalStatus(this.value);
+
+  /// The value the server uses.
+  final String value;
+
+  static GoalStatus parse(Object? raw) => GoalStatus.values.firstWhere(
+    (status) => status.value == raw?.toString(),
+    orElse: () => GoalStatus.active,
+  );
+}
+
 @freezed
 class SavingsGoal with _$SavingsGoal {
   const SavingsGoal._();
@@ -1284,15 +1305,39 @@ class SavingsGoal with _$SavingsGoal {
     required double targetAmount,
     required double currentAmount,
     String? targetDate,
-    bool? canAffordByTargetDate,
-    String? earliestAffordableDate,
-    double? monthlySavingsRequired,
-    int? daysRemaining,
     String? category,
+    @Default(GoalStatus.active) GoalStatus status,
+
+    /// For a skipped goal: the payday it counts again from.
+    String? skipUntil,
+
+    /// Saved since the last payday, which this payday's reserve is reduced by.
+    @Default(0) double savedSinceLastPayday,
   }) = _SavingsGoal;
 
   double get progress =>
       targetAmount > 0 ? (currentAmount / targetAmount).clamp(0.0, 1.0) : 0.0;
+
+  double get remainingAmount =>
+      targetAmount - currentAmount > 0 ? targetAmount - currentAmount : 0.0;
+
+  static DateTime? _dayOf(String? raw) {
+    final parsed = raw == null ? null : DateTime.tryParse(raw);
+    return parsed == null
+        ? null
+        : DateTime(parsed.year, parsed.month, parsed.day);
+  }
+
+  DateTime? get targetDay => _dayOf(targetDate);
+
+  DateTime? get skipUntilDay => _dayOf(skipUntil);
+
+  /// "Save when I can": no deadline and no amount per payday. Older goals
+  /// without a target date are read the same way.
+  bool get isFlexible => status == GoalStatus.flexible || targetDay == null;
+
+  bool get isPausedOrSkipped =>
+      status == GoalStatus.paused || status == GoalStatus.skipThisPayday;
 
   factory SavingsGoal.fromJson(Map<String, dynamic> json) {
     double parseNum(dynamic val) {
@@ -1308,16 +1353,9 @@ class SavingsGoal with _$SavingsGoal {
       currentAmount: parseNum(json['currentAmount'] ?? json['savedAmount']),
       targetDate: json['targetDate']?.toString(),
       category: json['category']?.toString(),
-      canAffordByTargetDate: json['canAffordByTargetDate'] as bool?,
-      earliestAffordableDate: json['earliestAffordableDate']?.toString(),
-      monthlySavingsRequired: json['monthlySavingsRequired'] != null
-          ? parseNum(json['monthlySavingsRequired'])
-          : null,
-      daysRemaining: json['daysRemaining'] is int
-          ? json['daysRemaining'] as int
-          : (json['daysRemaining'] != null
-                ? int.tryParse(json['daysRemaining'].toString())
-                : null),
+      status: GoalStatus.parse(json['status']),
+      skipUntil: json['skipUntil']?.toString(),
+      savedSinceLastPayday: parseNum(json['savedSinceLastPayday']),
     );
   }
 }
@@ -1817,6 +1855,8 @@ class TransactionMutator {
     _ref.invalidate(transactionsProvider);
   }
 
+  /// A goal with a deadline needs [targetDate]; without one it is a
+  /// "Save when I can" goal.
   Future<SavingsGoal?> addGoal({
     required String name,
     required double targetAmount,
@@ -1827,6 +1867,7 @@ class TransactionMutator {
       'name': name,
       'targetAmount': targetAmount.toStringAsFixed(2),
       if (targetDate != null) 'targetDate': _dateOnlyPayload(targetDate),
+      'status': targetDate == null ? 'flexible' : 'active',
       'category': ?category,
     };
 
@@ -1851,11 +1892,13 @@ class TransactionMutator {
     DateTime? targetDate,
     String? category,
     bool changeCategory = false,
+    GoalStatus? status,
   }) async {
     final data = {
       'name': name,
       'targetAmount': targetAmount.toStringAsFixed(2),
       if (targetDate != null) 'targetDate': _dateOnlyPayload(targetDate),
+      if (status != null) 'status': status.value,
       // Sent only when the user changed it; null clears the category.
       if (changeCategory) 'category': category,
     };
@@ -1868,6 +1911,26 @@ class TransactionMutator {
     _ref.invalidate(projectionProvider);
     _ref.invalidate(goalDetailProvider(goalId));
     _ref.invalidate(alertsProvider);
+  }
+
+  /// Counts a goal in safe-to-spend again, skips it for this payday, or pauses
+  /// it. [targetDate] moves the goal date at the same time.
+  Future<void> setGoalStatus(
+    String goalId,
+    GoalStatus status, {
+    DateTime? targetDate,
+  }) async {
+    await _dio.patch(
+      '/goals/$goalId',
+      data: {
+        'status': status.value,
+        if (targetDate != null) 'targetDate': _dateOnlyPayload(targetDate),
+      },
+    );
+    _ref.invalidate(goalsProvider);
+    _ref.invalidate(dashboardProvider);
+    _ref.invalidate(projectionProvider);
+    _ref.invalidate(goalDetailProvider(goalId));
   }
 
   Future<void> deleteGoal(String goalId) async {
@@ -1995,9 +2058,15 @@ class TransactionMutator {
     String? paydaySchedule,
     double? minimumBalanceThreshold,
     String? incomeType,
+    double? dailyRate,
+    int? workdaysPerWeek,
+    bool clearDailyPay = false,
   }) async {
     final data = {
       'incomeType': ?incomeType,
+      if (clearDailyPay) ...{'dailyRate': null, 'workdaysPerWeek': null},
+      'dailyRate': ?dailyRate?.toStringAsFixed(2),
+      'workdaysPerWeek': ?workdaysPerWeek,
       'displayName': ?displayName,
       'salaryAmount': ?salaryAmount?.toStringAsFixed(2),
       'paydayFrequency': ?paydayFrequency,
@@ -2010,19 +2079,6 @@ class TransactionMutator {
     _ref.invalidate(planningProvider);
     _ref.invalidate(projectionProvider);
     _ref.invalidate(alertsProvider);
-  }
-
-  Future<PurchaseCheckResult> evaluatePurchaseCheck({
-    required String itemTitle,
-    required double amount,
-  }) async {
-    final res = await _dio.post(
-      '/forecasting/purchase-check',
-      data: {'itemTitle': itemTitle, 'amount': amount},
-    );
-    return PurchaseCheckResult.fromJson(
-      res.data['data'] as Map<String, dynamic>,
-    );
   }
 }
 
@@ -2042,11 +2098,16 @@ class UserProfile with _$UserProfile {
     required String id,
     required String email,
     String? displayName,
+    /// Pay per payout, exactly as entered.
     double? salaryAmount,
     String? paydayFrequency,
     String? paydaySchedule,
     double? minimumBalanceThreshold,
     String? incomeType,
+
+    /// Daily (arawan) pay: the rate and workdays per week behind the payout.
+    double? dailyRate,
+    int? workdaysPerWeek,
   }) = _UserProfile;
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -2065,6 +2126,8 @@ class UserProfile with _$UserProfile {
       paydaySchedule: json['paydaySchedule']?.toString() ?? '15th & 30th',
       minimumBalanceThreshold: parseOptNum(json['minimumBalanceThreshold']),
       incomeType: json['incomeType']?.toString(),
+      dailyRate: parseOptNum(json['dailyRate']),
+      workdaysPerWeek: (json['workdaysPerWeek'] as num?)?.toInt(),
     );
   }
 }
@@ -2078,110 +2141,6 @@ final userProfileProvider = FutureProvider<UserProfile>((ref) async {
     rethrow;
   }
 });
-
-class GoalImpactItem {
-  final String goalName;
-  final String? originalTargetDate;
-  final String? delayedTargetDate;
-  final int delayDays;
-
-  const GoalImpactItem({
-    required this.goalName,
-    this.originalTargetDate,
-    this.delayedTargetDate,
-    required this.delayDays,
-  });
-
-  factory GoalImpactItem.fromJson(Map<String, dynamic> json) {
-    return GoalImpactItem(
-      goalName: json['goalName']?.toString() ?? 'Savings Goal',
-      originalTargetDate: json['originalTargetDate']?.toString(),
-      delayedTargetDate: json['delayedTargetDate']?.toString(),
-      delayDays: (json['delayDays'] as num?)?.toInt() ?? 0,
-    );
-  }
-}
-
-class PurchaseCheckResult {
-  final String itemTitle;
-  final double amount;
-  final String verdict;
-  final String statusTitle;
-  final String statusMessage;
-  final double currentBalance;
-  final double postPurchaseBalance;
-  final double projectedMonthEndBalance;
-  final double postPurchaseMonthEndBalance;
-  final double totalUpcomingBills;
-  final double cashAfterBills;
-  final String? earliestSafeBuyDate;
-  final int? daysUntilSafeBuy;
-  final List<String> reasons;
-  final List<GoalImpactItem> goalImpacts;
-
-  /// What the user has been saving per day, from their own records.
-  final double dailySurplus;
-
-  PurchaseCheckResult({
-    this.dailySurplus = 0,
-    required this.itemTitle,
-    required this.amount,
-    required this.verdict,
-    required this.statusTitle,
-    required this.statusMessage,
-    required this.currentBalance,
-    required this.postPurchaseBalance,
-    required this.projectedMonthEndBalance,
-    required this.postPurchaseMonthEndBalance,
-    required this.totalUpcomingBills,
-    required this.cashAfterBills,
-    this.earliestSafeBuyDate,
-    this.daysUntilSafeBuy,
-    required this.reasons,
-    this.goalImpacts = const [],
-  });
-
-  factory PurchaseCheckResult.fromJson(Map<String, dynamic> json) {
-    double parseNum(dynamic val) {
-      if (val == null) return 0.0;
-      if (val is num) return val.toDouble();
-      return double.tryParse(val.toString()) ?? 0.0;
-    }
-
-    return PurchaseCheckResult(
-      dailySurplus: parseNum(json['dailySurplus']),
-      itemTitle: json['itemTitle']?.toString() ?? 'Intended Purchase',
-      amount: parseNum(json['amount']),
-      verdict: json['verdict']?.toString() ?? 'AFFORDABLE',
-      statusTitle: json['statusTitle']?.toString() ?? 'Evaluated Purchase',
-      statusMessage: json['statusMessage']?.toString() ?? '',
-      currentBalance: parseNum(json['currentBalance']),
-      postPurchaseBalance: parseNum(json['postPurchaseBalance']),
-      projectedMonthEndBalance: parseNum(json['projectedMonthEndBalance']),
-      postPurchaseMonthEndBalance: parseNum(
-        json['postPurchaseMonthEndBalance'],
-      ),
-      totalUpcomingBills: parseNum(json['totalUpcomingBills']),
-      cashAfterBills: parseNum(json['cashAfterBills']),
-      earliestSafeBuyDate: json['earliestSafeBuyDate']?.toString(),
-      daysUntilSafeBuy: json['daysUntilSafeBuy'] is int
-          ? json['daysUntilSafeBuy'] as int
-          : (json['daysUntilSafeBuy'] != null
-                ? int.tryParse(json['daysUntilSafeBuy'].toString())
-                : null),
-      reasons:
-          (json['reasons'] as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          [],
-      goalImpacts:
-          (json['goalImpacts'] as List<dynamic>?)
-              ?.map((e) => GoalImpactItem.fromJson(e as Map<String, dynamic>))
-              .toList() ??
-          [],
-    );
-  }
-}
 
 // -----------------------------------------------------------------------------
 // Financial Alerts Model & Provider

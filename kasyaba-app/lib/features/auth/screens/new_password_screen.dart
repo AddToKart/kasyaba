@@ -7,6 +7,7 @@ import 'package:reactive_forms/reactive_forms.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
+import '../../../core/utils/password_rules.dart';
 import '../widgets/auth_widgets.dart';
 
 class NewPasswordScreen extends ConsumerStatefulWidget {
@@ -27,7 +28,16 @@ class _NewPasswordScreenState extends ConsumerState<NewPasswordScreen> {
   final formGroup = FormGroup(
     {
       'newPassword': FormControl<String>(
-        validators: [Validators.required, Validators.minLength(8), Validators.pattern(r'\d')],
+        validators: [
+          Validators.required,
+          Validators.delegate(
+            (c) => passwordCharacterRules.every(
+                  (rule) => rule.test((c.value as String?) ?? ''),
+                )
+                ? null
+                : {'passwordRules': true},
+          ),
+        ],
       ),
       'confirmPassword': FormControl<String>(validators: [Validators.required]),
     },
@@ -48,6 +58,7 @@ class _NewPasswordScreenState extends ConsumerState<NewPasswordScreen> {
     if (!formGroup.valid) return;
 
     final newPassword = formGroup.control('newPassword').value as String;
+    if (!passwordPassesAll(newPassword, email: widget.email)) return;
 
     setState(() {
       _localError = null;
@@ -173,10 +184,8 @@ class _NewPasswordScreenState extends ConsumerState<NewPasswordScreen> {
                                       validationMessages: {
                                         ValidationMessage.required: (_) =>
                                             'Password is required',
-                                        ValidationMessage.minLength: (_) =>
-                                            'At least 8 characters required',
-                                        ValidationMessage.pattern: (_) =>
-                                            'Add at least one number',
+                                        'passwordRules': (_) =>
+                                            'Meet every rule below',
                                       },
                                     ),
                                     ReactiveFormConsumer(
@@ -185,7 +194,10 @@ class _NewPasswordScreenState extends ConsumerState<NewPasswordScreen> {
                                             (form.control('newPassword').value
                                                 as String?) ??
                                             '';
-                                        return PasswordStrengthBar(password: password);
+                                        return PasswordStrengthBar(
+                                          password: password,
+                                          email: widget.email,
+                                        );
                                       },
                                     ),
                                     const SizedBox(height: 14),

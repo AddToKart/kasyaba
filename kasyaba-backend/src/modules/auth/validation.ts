@@ -1,4 +1,14 @@
 import { z } from 'zod';
+import { PASSWORD_RULES, passwordProblems } from '../../lib/password-rules';
+
+/** 8+ characters with upper and lowercase letters, a number and a symbol. */
+const strongPassword = (label: string) => {
+  let schema = z.string().max(128, `${label} must be at most 128 characters`);
+  for (const rule of PASSWORD_RULES) {
+    schema = schema.refine(rule.test, `${label} needs ${rule.message}`) as unknown as typeof schema;
+  }
+  return schema;
+};
 
 export const registerSchema = z.object({
   email: z
@@ -6,11 +16,15 @@ export const registerSchema = z.object({
     .email('Invalid email address')
     .max(254, 'Email address is too long')
     .transform((e) => e.toLowerCase()),
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .max(128, 'Password must be at most 128 characters'),
+  password: strongPassword('Password'),
   displayName: z.string().min(1, 'Display name is required').max(100).optional(),
+}).superRefine((input, ctx) => {
+  // The character rules are reported above; this adds the name rule.
+  const nameProblem = passwordProblems(input.password, {
+    name: input.displayName,
+    email: input.email,
+  }).find((problem) => problem.includes('must not contain'));
+  if (nameProblem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: nameProblem });
 });
 
 export const loginSchema = z.object({
@@ -62,19 +76,13 @@ export const resetPasswordSchema = z.object({
     .transform((e) => e.toLowerCase())
     .optional(),
   token: z.string().min(1, 'Reset token is required').optional(),
-  newPassword: z
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .max(128, 'Password must be at most 128 characters'),
+  newPassword: strongPassword('Password'),
 });
 
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, 'Current password is required').max(128),
-    newPassword: z
-      .string()
-      .min(8, 'New password must be at least 8 characters')
-      .max(128, 'New password must be at most 128 characters'),
+    newPassword: strongPassword('New password'),
   })
   .refine((data) => data.currentPassword !== data.newPassword, {
     message: 'New password must be different from your current password',
@@ -88,8 +96,13 @@ const moneySchema = z
 export const updateProfileSchema = z.object({
   displayName: z.string().trim().min(1).max(100).nullable().optional(),
   salaryAmount: moneySchema.nullable().optional(),
+  // daily, weekly, semi-monthly, bi-weekly or monthly. Free text is still read
+  // for older app versions.
   paydayFrequency: z.string().trim().min(1).max(50).nullable().optional(),
   paydaySchedule: z.string().trim().min(1).max(100).nullable().optional(),
+  // Daily (arawan) pay; salaryAmount then holds rate × workdays per week.
+  dailyRate: moneySchema.nullable().optional(),
+  workdaysPerWeek: z.number().int().min(1).max(7).nullable().optional(),
   incomeType: z.enum(['salary', 'allowance', 'other']).nullable().optional(),
   minimumBalanceThreshold: moneySchema.optional(),
 });

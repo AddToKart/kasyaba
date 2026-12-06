@@ -86,7 +86,8 @@ void main() {
     expect(find.text('Check a purchase before you spend.'), findsOneWidget);
 
     // Hero Card (Figma node 4:2054)
-    expect(find.text('SAFE TO SPEND TODAY'), findsOneWidget);
+    expect(find.textContaining('SAFE TO SPEND UNTIL'), findsOneWidget);
+    expect(find.textContaining('/ day'), findsNothing);
     expect(find.text('of ₱825,150'), findsOneWidget);
     expect(find.text('Bills  ₱0'), findsOneWidget);
     expect(find.text('Test a purchase'), findsOneWidget);
@@ -99,8 +100,8 @@ void main() {
     await tester.tap(find.text('Planned transactions'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Next 31 days'), findsOneWidget);
-    expect(find.text('-₱6,300.00 (bills)'), findsOneWidget);
-    expect(find.text('-₱4,799.00'), findsOneWidget);
+    expect(find.text('-₱6,300 (bills)'), findsOneWidget);
+    expect(find.text('-₱4,799'), findsOneWidget);
   });
 
   testWidgets('tapping Test a purchase opens the KasyaBa check', (

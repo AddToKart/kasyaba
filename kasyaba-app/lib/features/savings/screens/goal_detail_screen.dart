@@ -12,7 +12,6 @@ import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/deterministic_math.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
@@ -22,6 +21,7 @@ import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../widgets/goal_deposit_sheet.dart';
+import '../widgets/goal_reserve_controls.dart';
 
 /// ─────────────────────────────────────────────────────────────
 ///  Goal Detail Screen (Figma Node 42:6692 — "tap a goal")
@@ -222,35 +222,9 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
         ? DateFormat('MMM d, yyyy').format(targetDateTime)
         : 'No target date';
 
-    final now = DateTime.now();
-    final monthlyNeed = goalMonthlyNeed(goal);
-    final daysLeft = goalDaysUntilTarget(goal, now: now);
-    final double dailySetAside;
-    if (remaining <= 0) {
-      dailySetAside = 0;
-    } else if (daysLeft != null) {
-      dailySetAside = remaining / daysLeft;
-    } else {
-      dailySetAside = monthlyNeed / 30;
-    }
-    final shortHorizon = daysLeft != null && daysLeft < 31 && remaining > 0;
-
-    // Brand-new goals owe nothing yet: "Behind schedule" only makes sense
-    // once the goal has money in it, otherwise the label reads like a
-    // punishment for simply creating a plan.
-    final hasStarted = goal.currentAmount > 0;
-    final bool? canAfford = goal.canAffordByTargetDate;
-    final String? statusLabel = switch (canAfford) {
-      null => null,
-      true => 'On track',
-      false when hasStarted => 'Behind schedule',
-      false => 'Just started',
-    };
-    final statusColor = statusLabel == 'On track'
-        ? context.kColors.success
-        : statusLabel == 'Behind schedule'
-            ? context.kColors.danger
-            : context.kColors.textSecondary;
+    final profile = ref.watch(userProfileProvider).valueOrNull;
+    final perPayday = goalPerPayday(goal, profile);
+    final paydaysLeft = goalPaydaysLeft(goal, profile);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -314,27 +288,36 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
               ),
               const SizedBox(height: 14),
 
-              // On track / behind schedule badge
-              if (statusLabel != null) ...[
-                Text(
-                  '$statusLabel · $targetDateStr',
-                  style: GoogleFonts.dmSans(
-                    color: statusColor,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      goal.isFlexible ? 'No deadline' : targetDateStr,
+                      style: GoogleFonts.dmSans(
+                        color: context.kColors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-              ],
+                  if (goal.isPausedOrSkipped || goal.isFlexible) ...[
+                    const SizedBox(width: 8),
+                    GoalStatusTag(goal: goal),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 4),
               Text(
-                shortHorizon
-                    ? 'Save about ${CurrencyFormatter.format(dailySetAside, decimalDigits: 2)} a day for the remaining $daysLeft day${daysLeft == 1 ? '' : 's'}'
-                    : 'Needs about ${CurrencyFormatter.format(monthlyNeed, decimalDigits: 0)} a month',
+                goalPaceText(goal, profile),
                 style: GoogleFonts.dmSans(
                   color: context.kColors.textSecondary,
                   fontSize: 14,
                 ),
               ),
+              if (!goal.isFlexible && remaining > 0) ...[
+                const SizedBox(height: 8),
+                GoalCountSwitch(goal: goal),
+              ],
             ],
           ),
         ),
@@ -364,9 +347,18 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
               _DetailRow(label: 'Target date', value: targetDateStr),
               Divider(color: context.kColors.divider, height: 16),
               _DetailRow(
-                label: 'Set aside each day',
-                value: CurrencyFormatter.format(dailySetAside),
+                label: 'Save per payday',
+                value: goal.isFlexible
+                    ? 'When you can'
+                    : CurrencyFormatter.format(perPayday),
               ),
+              if (!goal.isFlexible) ...[
+                Divider(color: context.kColors.divider, height: 16),
+                _DetailRow(
+                  label: 'Paydays left',
+                  value: '$paydaysLeft',
+                ),
+              ],
             ],
           ),
         ),

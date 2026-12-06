@@ -187,11 +187,11 @@ void main() {
       expect(_option(qaAccountId), findsOneWidget);
       expect(_option(_newId('bank', 'Bank')), findsOneWidget);
       expect(_option(_newId('ewallet', 'E-wallet')), findsOneWidget);
-      expect(find.text('₱0.00'), findsNWidgets(2));
+      expect(find.text('₱0'), findsNWidgets(2));
 
       // Choosing one creates nothing yet.
       await _tap(tester, _option(_newId('bank', 'Bank')));
-      expect(find.textContaining('Balance after: ₱0.00'), findsOneWidget);
+      expect(find.textContaining('Balance after: ₱0'), findsOneWidget);
       expect(harness.adapter.calls('POST', '/accounts'), isEmpty);
     });
 
@@ -273,7 +273,7 @@ void main() {
       for (final name in [...kBankChoices, ...kEwalletChoices]) {
         expect(find.text(name), findsOneWidget, reason: name);
       }
-      expect(find.text('Cash'), findsNothing);
+      expect(find.text('Cash on hand'), findsNothing);
       expect(find.text('Add more'), findsNWidgets(2));
     });
 
@@ -283,7 +283,7 @@ void main() {
       await _open(tester, type: 'transfer', accounts: const [_bank, _cash]);
 
       await _tap(tester, find.text('To'));
-      expect(find.text('Cash'), findsOneWidget);
+      expect(find.text('Cash on hand'), findsOneWidget);
       // The wallet money comes from is not offered, even as a suggestion.
       expect(
         find.descendant(of: find.byType(Wrap), matching: find.text('BPI')),

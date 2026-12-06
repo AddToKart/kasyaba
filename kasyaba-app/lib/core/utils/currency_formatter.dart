@@ -1,43 +1,39 @@
 import 'package:flutter/painting.dart';
 import 'package:intl/intl.dart';
 
-/// Central currency and tabular number formatter enforcing standard Philippine
-/// Peso representation (₱#,##0.00) with monospace tabular figure alignment.
+/// Central currency formatter. Every amount is shown in whole pesos
+/// (₱60,372), rounded half up, with tabular figures. The calculations round
+/// each result to whole pesos too, so what is shown is what is added up.
 class CurrencyFormatter {
   CurrencyFormatter._();
 
-  static final NumberFormat _standard = NumberFormat.currency(
-    locale: 'en_PH',
-    symbol: '₱',
-    decimalDigits: 2,
-  );
+  static final NumberFormat _whole = NumberFormat('#,##0', 'en_PH');
 
   /// Tabular font feature ensuring all digits align vertically in tables & cards
   static const TextStyle tabularStyle = TextStyle(
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
-  static const List<FontFeature> tabularFigures = [FontFeature.tabularFigures()];
+  static const List<FontFeature> tabularFigures = [
+    FontFeature.tabularFigures(),
+  ];
 
-  /// Standard currency formatting: ₱60,372.00 or -₱2,100.00
-  static String format(num amount, {int? decimalDigits}) {
-    if (decimalDigits != null && decimalDigits != 2) {
-      final pattern = decimalDigits == 0 ? '#,##0' : '#,##0.${'0' * decimalDigits}';
-      final formatted = NumberFormat(pattern, 'en_PH').format(amount.abs());
-      return amount < 0 ? '-₱$formatted' : '₱$formatted';
-    }
-    if (amount < 0) {
-      return '-₱${NumberFormat('#,##0.00', 'en_PH').format(amount.abs())}';
-    }
-    return _standard.format(amount);
-  }
+  /// Whole pesos, rounded half up: 1,234.50 becomes 1,235.
+  static int toPesos(num amount) =>
+      amount < 0 ? -(-amount + 0.5).floor() : (amount + 0.5).floor();
 
-  /// Currency formatting with explicit plus/minus: +₱5,000.00 or -₱2,100.00
+  static String _pesos(num amount) => _whole.format(toPesos(amount).abs());
+
+  /// ₱60,372 or -₱2,100. [decimalDigits] is kept for older callers; amounts
+  /// are always shown in whole pesos.
+  // ignore: avoid_unused_constructor_parameters
+  static String format(num amount, {int? decimalDigits}) =>
+      toPesos(amount) < 0 ? '-₱${_pesos(amount)}' : '₱${_pesos(amount)}';
+
+  /// With an explicit plus or minus: +₱5,000 or -₱2,100.
   static String formatSigned(num amount, {bool isExpense = false}) {
-    final absFormatted = _standard.format(amount.abs());
-    if (isExpense || amount < 0) {
-      return '-$absFormatted';
-    }
+    final absFormatted = '₱${_pesos(amount.abs())}';
+    if (isExpense || amount < 0) return '-$absFormatted';
     return '+$absFormatted';
   }
 

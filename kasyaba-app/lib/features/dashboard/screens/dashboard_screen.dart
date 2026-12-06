@@ -19,7 +19,7 @@ import '../../../shared/widgets/offline_status.dart';
 import '../widgets/dashboard_skeleton.dart';
 import '../widgets/dashboard_tokens.dart';
 import '../widgets/dashboard_header.dart';
-import '../widgets/hero_safe_spend_card.dart';
+import '../widgets/safe_to_spend_card.dart';
 import '../widgets/quick_stats_row.dart';
 import '../widgets/kasyaba_affordability_card.dart';
 import '../../kasyaba/screens/kasya_check_screen.dart';
@@ -62,6 +62,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       'fair' => colors.icon,
       'poor' => colors.danger,
       'needs attention' => colors.danger,
+      'not enough data' => colors.textSecondary,
       _ => colors.success,
     };
 
@@ -197,7 +198,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             buildHealthInfoRow(
               label: 'Average Daily Spend',
               value: dailyBurn > 0
-                  ? '${CurrencyFormatter.format(dailyBurn)} / day'
+                  ? '${CurrencyFormatter.format(dailyBurn)} a day'
                   : 'No spending history yet',
               icon: Icons.local_fire_department_outlined,
             ),
@@ -257,21 +258,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   /// and scheduled goal contributions) divided by the current daily burn.
   /// Returns null when there is no spending history to derive a burn rate.
   static int? _calculateRunway(
-    DailySafeSpendCalculation calc,
+    SafeToSpendCalculation calc,
     double expenses,
   ) {
     final now = DateTime.now();
     final dayOfMonth = now.day.clamp(1, 31);
     final dailyBurn = expenses > 0 ? (expenses / dayOfMonth) : 0.0;
     if (dailyBurn <= 0) return null;
-    final available = calc.numerator;
+    final available = calc.total;
     if (available <= 0) return 0;
     final days = (available / dailyBurn).floor();
     return days.clamp(0, 999);
   }
 
   Future<void> _openBreakdown(
-    DailySafeSpendCalculation calc,
+    SafeToSpendCalculation calc,
     double safetyBuffer,
   ) async {
     final action = await showSafeSpendDialog(context, calc);
@@ -284,6 +285,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       case null:
         break;
     }
+  }
+
+  /// For someone who no longer pays the bills picked during setup.
+  Future<void> _forgetSetupBills() async {
+    final userId = ref.read(authProvider).userId;
+    if (userId == null) return;
+    await ref.read(onboardingProvider.notifier).forgetBills(userId);
+    ref.invalidate(onboardingBillsProvider);
   }
 
   @override
@@ -322,8 +331,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       accountBalances: accountBalancesAsync.valueOrNull,
       excludedAccountIds: excludedAccountIds,
     );
-    final safeSpendCalc = calculateDailySafeSpend(
-      totalLiquidBalance: adjustedBalance,
+    final safeSpendCalc = calculateSafeToSpend(
+      cash: adjustedBalance,
       bills: billsAsync.valueOrNull ?? const [],
       goals: goalsAsync.valueOrNull ?? const [],
       profile: userProfileAsync.valueOrNull,
@@ -331,6 +340,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ref.watch(plannedTransactionsProvider).valueOrNull ?? const [],
       excludedAccountIds: excludedAccountIds,
     );
+
+    final missingBillAmounts = ref.watch(missingBillAmountsProvider);
 
     final runwayDays = _calculateRunway(
       safeSpendCalc,
@@ -421,14 +432,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           ),
                           data: (data) => TourAnchor(
                             id: TourTargets.hero,
-                            child: HeroSafeSpendCard(
-                              totalBalance: adjustedBalance,
-                              today: calculateTodayAllowance(
-                                safeSpendCalc,
-                                transactions,
-                                excludedAccountIds: excludedAccountIds,
-                              ),
-                              safeSpendCalc: safeSpendCalc,
+                            child: SafeToSpendCard(
+                              calc: safeSpendCalc,
+                              payPerPayout:
+                                  userProfileAsync.valueOrNull?.salaryAmount,
+                              missingBillAmounts: missingBillAmounts.length,
+                              onAddBillAmounts: () => context.go('/bills'),
+                              onForgetBills: _forgetSetupBills,
                               isVisible: _isBalanceVisible,
                               onToggleVisibility: () => setState(
                                 () => _isBalanceVisible = !_isBalanceVisible,
@@ -459,12 +469,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
                     // ── Deficit Alert (Existing Users Low on Cash) ──
                     if (!isBrandNewUser &&
-                        safeSpendCalc.dailySafeSpend == 0.0 &&
-                        safeSpendCalc.numerator < 0) ...[
+                        missingBillAmounts.isEmpty &&
+                        safeSpendCalc.isShort) ...[
                       FadeSlideEntrance.staggered(
                         index: 1,
                         child: _DeficitAlertCard(
-                          deficitAmount: safeSpendCalc.numerator.abs(),
+                          deficitAmount: safeSpendCalc.shortBy,
                           nextPayday: safeSpendCalc.nextPayday,
                           onAddIncome: () =>
                               context.push('/transactions/add', extra: 'income'),
@@ -686,7 +696,7 @@ class _DeficitAlertCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'PAY PERIOD DEFICIT',
+                      'BEFORE PAYDAY',
                       style: GoogleFonts.dmSans(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
@@ -696,7 +706,7 @@ class _DeficitAlertCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Safe spend paused (₱0.00/day)',
+                      'Your bills are bigger than your cash before payday.',
                       style: GoogleFonts.bricolageGrotesque(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -710,7 +720,7 @@ class _DeficitAlertCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Your upcoming bills and savings commitments exceed your current cash by ${CurrencyFormatter.format(deficitAmount)}. KasyaBa? has paused daily spending (₱0.00/day) until your next payday on $formattedPayday to protect you from running out of funds.',
+            'Your bills and savings are ${CurrencyFormatter.format(deficitAmount)} more than your cash before payday on $formattedPayday. Add income you have received, or pause a goal so it is not set aside.',
             style: GoogleFonts.dmSans(
               fontSize: 13,
               color: colors.textSecondary,
@@ -783,7 +793,7 @@ class _DeficitAlertCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          'Adjust Goals',
+                          'Pause a goal',
                           style: GoogleFonts.dmSans(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,

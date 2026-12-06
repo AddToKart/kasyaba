@@ -143,11 +143,22 @@ class Projection {
   final MonthMoney thisMonth;
   final List<InstallmentPayment> installmentPayments;
   final bool hasPay;
+
+  /// Average daily everyday spending: the last N days' spending ÷ N, with N
+  /// between 14 and 30.
+  final double everydayDaily;
+
+  /// The daily average × the days in this month.
   final double everydayMonthly;
 
-  /// `history`, `recent` or `none`.
+  /// `history`, `recent` (under 14 days of records) or `none`.
   final String everydayBasis;
+
+  /// N, the days the average is taken over.
   final int everydayDays;
+
+  /// Days that actually have records behind them.
+  final int everydayRecordedDays;
 
   Projection.fromJson(Map<String, dynamic> json)
     : startingBalance = _money(json['startingBalance']),
@@ -166,6 +177,13 @@ class Projection {
           InstallmentPayment.fromJson(payment),
       ],
       hasPay = _map(json['assumptions'])['hasPay'] == true,
+      everydayDaily = _money(
+        _map(json['assumptions'])['everydaySpendingDaily'],
+      ),
+      everydayRecordedDays =
+          (_map(json['assumptions'])['everydayRecordedDays'] as num?)
+              ?.toInt() ??
+          0,
       everydayMonthly = _money(
         _map(json['assumptions'])['everydaySpendingMonthly'],
       ),

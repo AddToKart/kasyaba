@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/pill_button.dart';
+import '../../../core/utils/validated_input.dart';
 
 /// Shows the 1-Tap Wallet Balance Reconciliation modal sheet.
 Future<void> showReconcileBalanceSheet(
@@ -64,7 +65,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
     double discrepancy,
   ) async {
     if (!_formKey.currentState!.validate()) return;
-    if (discrepancy.abs() < 0.005) return;
+    if (CurrencyFormatter.toPesos(discrepancy) == 0) return;
 
     setState(() => _isSubmitting = true);
     final now = DateTime.now();
@@ -413,9 +414,8 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                     const SizedBox(height: 6),
                     TextFormField(
                       controller: _actualBalanceController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [currencyAmountInputFormatter],
                       autofocus: true,
                       style: GoogleFonts.bricolageGrotesque(
                         fontSize: 22,
@@ -501,13 +501,13 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                             'Enter your actual physical cash or bank balance to calculate discrepancy.',
                         messageColor: context.kColors.textSecondary,
                       )
-                    else if (discrepancy.abs() < 0.005)
+                    else if (CurrencyFormatter.toPesos(discrepancy) == 0)
                       _InfoCard(
                         background: context.kColors.successTint,
                         border: context.kColors.success,
                         icon: Icons.check_circle_rounded,
                         iconColor: context.kColors.success,
-                        title: 'In Perfect Sync (₱0.00 discrepancy)',
+                        title: 'In Perfect Sync (₱0 discrepancy)',
                         titleColor: context.kColors.success,
                         message:
                             'Recorded app balance matches your physical wallet exactly.',
@@ -576,7 +576,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                       ),
                     const SizedBox(height: 18),
                     PillButton(
-                      label: discrepancy != null && discrepancy.abs() < 0.005
+                      label: discrepancy != null && CurrencyFormatter.toPesos(discrepancy) == 0
                           ? 'Balances Already Match'
                           : 'Sync & Log Adjustment',
                       isLoading: _isSubmitting,

@@ -12,7 +12,6 @@ import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/deterministic_math.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_card.dart';
@@ -21,6 +20,7 @@ import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../widgets/goal_deposit_sheet.dart';
+import '../widgets/goal_reserve_controls.dart';
 
 /// ─────────────────────────────────────────────────────────────
 ///  Goals Screen (Figma Node 42:6585)
@@ -83,6 +83,7 @@ class GoalsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final goalsAsync = ref.watch(goalsProvider);
+    final profile = ref.watch(userProfileProvider).valueOrNull;
     final isOnline = ref.watch(isOnlineProvider);
 
     return Scaffold(
@@ -301,37 +302,12 @@ class GoalsScreen extends ConsumerWidget {
                             final goal = entry.value;
                             final progress = goal.progress;
                             final percent = (progress * 100).round();
-                            final monthlyNeed = goalMonthlyNeed(goal);
-                            final dateText = _formatTargetDate(goal.targetDate);
-                            final daysLeft = goalDaysUntilTarget(goal);
-                            final shortHorizon = daysLeft != null &&
-                                daysLeft < 31 &&
-                                goal.currentAmount < goal.targetAmount;
-                            final remainingAmount =
-                                (goal.targetAmount - goal.currentAmount)
-                                    .clamp(0.0, double.infinity);
-                            final dailyRate = daysLeft != null &&
-                                    remainingAmount > 0
-                                ? remainingAmount / daysLeft
-                                : monthlyNeed / 30;
-                            final hasStarted = goal.currentAmount > 0;
-                            final bool? canAfford = goal.canAffordByTargetDate;
-                            final statusLabel = switch (canAfford) {
-                              null => null,
-                              true => 'On track',
-                              false when hasStarted => 'Behind schedule',
-                              false => 'Just started',
-                            };
-                            final statusColor = statusLabel == 'On track'
-                                ? context.kColors.success
-                                : statusLabel == 'Behind schedule'
-                                    ? context.kColors.danger
-                                    : context.kColors.textSecondary;
-                            final paceLabel = statusLabel == null
-                                ? null
-                                : shortHorizon
-                                    ? 'Needs ~${CurrencyFormatter.format(dailyRate, decimalDigits: 2)} a day for the next $daysLeft days'
-                                    : 'Needs about ${CurrencyFormatter.format(monthlyNeed)} a month';
+                            final dateText = goal.isFlexible
+                                ? 'No deadline'
+                                : _formatTargetDate(goal.targetDate);
+                            final paceLabel = goalPaceText(goal, profile);
+                            final isLeftOut =
+                                goal.isPausedOrSkipped || goal.isFlexible;
 
                             return FadeSlideEntrance.staggered(
                               index: 1 + i,
@@ -461,31 +437,37 @@ class GoalsScreen extends ConsumerWidget {
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
                                               children: [
-                                                 Text(
-                                                   statusLabel != null
-                                                       ? '$statusLabel · $dateText'
-                                                       : dateText,
-                                                   style: GoogleFonts.dmSans(
-                                                     fontSize: 14,
-                                                     fontWeight: FontWeight.w700,
-                                                     color: statusLabel == null
-                                                         ? context
+                                                 Row(
+                                                   children: [
+                                                     Flexible(
+                                                       child: Text(
+                                                         dateText,
+                                                         style: GoogleFonts.dmSans(
+                                                           fontSize: 14,
+                                                           fontWeight:
+                                                               FontWeight.w700,
+                                                           color: context
                                                                .kColors
-                                                               .textSecondary
-                                                         : statusColor,
-                                                   ),
+                                                               .textSecondary,
+                                                         ),
+                                                       ),
+                                                     ),
+                                                     if (isLeftOut) ...[
+                                                       const SizedBox(width: 8),
+                                                       GoalStatusTag(goal: goal),
+                                                     ],
+                                                   ],
                                                  ),
                                                  const SizedBox(height: 2),
-                                                 if (paceLabel != null)
-                                                   Text(
-                                                     paceLabel,
-                                                     style: GoogleFonts.dmSans(
-                                                       fontSize: 13,
-                                                       color: context
-                                                           .kColors
-                                                           .textSecondary,
-                                                     ),
+                                                 Text(
+                                                   paceLabel,
+                                                   style: GoogleFonts.dmSans(
+                                                     fontSize: 13,
+                                                     color: context
+                                                         .kColors
+                                                         .textSecondary,
                                                    ),
+                                                 ),
                                               ],
                                             ),
                                           ),
@@ -512,6 +494,11 @@ class GoalsScreen extends ConsumerWidget {
                                           ),
                                         ],
                                       ),
+                                      if (!goal.isFlexible &&
+                                          goal.remainingAmount > 0) ...[
+                                        const SizedBox(height: 6),
+                                        GoalCountSwitch(goal: goal),
+                                      ],
                                     ],
                                   ),
                                 ),

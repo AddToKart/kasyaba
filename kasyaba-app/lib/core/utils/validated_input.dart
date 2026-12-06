@@ -5,11 +5,11 @@ const int kMaxNameLength = 200;
 const int kMaxDescriptionLength = 500;
 const int kMaxNotesLength = 500;
 
-/// Allows up to 12 integer digits and 2 decimal places, rejecting signs,
-/// separators, and oversized values before they reach the API.
+/// Whole pesos only: up to 12 digits, with no signs, separators or
+/// centavos, so every amount the app adds up is a whole peso.
 final TextInputFormatter currencyAmountInputFormatter =
     TextInputFormatter.withFunction((oldValue, newValue) {
-      return RegExp(r'^\d{0,12}(\.\d{0,2})?$').hasMatch(newValue.text)
+      return RegExp(r'^\d{0,12}$').hasMatch(newValue.text)
           ? newValue
           : oldValue;
     });

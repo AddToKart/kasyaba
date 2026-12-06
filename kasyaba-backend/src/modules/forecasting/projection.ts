@@ -7,18 +7,16 @@
  * date. That way every payment is checked against the money that has actually
  * arrived by then, including the paydays before it.
  *
- * Everyday spending is the one estimate: the average of up to the last 3
- * months, spread evenly over the days.
+ *   New balance = Previous balance + Inflows that day − Outflows that day
+ *
+ * Each payday brings the pay per payout as entered. Everyday spending is the one
+ * estimate: the average daily spending of the last 14 to 30 days (formula 6).
  */
 import Decimal from 'decimal.js';
-import { isPayday, nextPayday, paycheckAmount, type PaySettings } from '../../lib/paydays';
+import { isPayday, nextPayday, payPeriodDays, type PaySettings } from '../../lib/paydays';
+import { countsInReserve, paydaysLeftForGoal, remainingFor, savePerPayday } from '../../lib/goal-savings';
 
 const DAY_MS = 86_400_000;
-const DAYS_PER_MONTH = 365.25 / 12;
-const HISTORY_DAYS = 90;
-const MIN_HISTORY_DAYS = 28;
-/** A short history is never read as less than two weeks of spending. */
-const MIN_RECENT_DAYS = 14;
 
 /** An income source that is the regular pay itself. */
 export const PAY_SOURCE_PATTERN = /salary|payday|pay ?check|allowance|sweldo/i;
@@ -54,7 +52,9 @@ export interface ProjectionGoal {
   target: Decimal;
   saved: Decimal;
   savedThisMonth: Decimal;
-  targetDate?: Date | null;
+  targetDate: Date | null;
+  status: string;
+  skipUntil?: Date | null;
 }
 
 export interface Installment {
@@ -69,11 +69,13 @@ export interface ProjectionInput {
   /** Full months to show after the rest of this month. */
   months: number;
   startingBalance: Decimal;
-  salaryAmount: Decimal;
+  /** Pay per payout, as entered. */
+  payPerPayout: Decimal;
   pay: PaySettings;
   /** True when income has already been recorded on today's payday. */
   paidToday: boolean;
-  everyday: { monthly: Decimal; basis: 'history' | 'recent' | 'none'; days: number };
+  /** Average daily everyday spending and the N days it is taken over. */
+  everyday: { daily: Decimal; days: number; recordedDays: number };
   plannedIncome: DatedAmount[];
   plannedExpenses: DatedAmount[];
   recurring: RecurringBill[];
@@ -126,6 +128,9 @@ export function addMonthsClamped(date: Date, months: number, dayOfMonth = date.g
 const toDay = (date: Date) =>
   utcDay(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 
+const daysInMonthOf = (date: Date) =>
+  utcDay(date.getUTCFullYear(), date.getUTCMonth() + 1, 0).getUTCDate();
+
 /**
  * The due dates of a bill between [from] and [to], following the same rules the
  * server uses when it creates bills. Those are only created about two months
@@ -176,11 +181,8 @@ export function paydaysBetween(input: {
   paidToday: boolean;
 }): Date[] {
   const { today, end, pay, paidToday } = input;
-  const frequency = (pay.paydayFrequency ?? '').trim().toLowerCase();
   const dated = /^from \d{4}-\d{2}-\d{2}$/.test((pay.paydaySchedule ?? '').trim());
-  const period = frequency === 'weekly'
-    ? 7
-    : frequency === 'bi-weekly' || frequency === 'biweekly' ? 14 : null;
+  const period = payPeriodDays(pay.paydayFrequency);
 
   const days: Date[] = [];
   if (!paidToday && isPayday(today, pay)) days.push(today);
@@ -204,10 +206,9 @@ export function paydaysEarlierThisMonth(
   pay: PaySettings,
   paidToday: boolean,
 ): number {
-  const frequency = (pay.paydayFrequency ?? '').trim().toLowerCase();
   const dated = /^from \d{4}-\d{2}-\d{2}$/.test((pay.paydaySchedule ?? '').trim());
   // A weekly pay without a known payday gives nothing to count back from.
-  if (['weekly', 'bi-weekly', 'biweekly'].includes(frequency) && !dated) return 0;
+  if (payPeriodDays(pay.paydayFrequency) != null && !dated) return 0;
 
   const monthStart = utcDay(today.getUTCFullYear(), today.getUTCMonth(), 1);
   let count = 0;
@@ -215,47 +216,6 @@ export function paydaysEarlierThisMonth(
     if (isPayday(date, pay)) count += 1;
   }
   return count + (paidToday && isPayday(today, pay) ? 1 : 0);
-}
-
-/** How much to set aside each month for a goal, as the app shows it. */
-export function goalMonthlyNeed(goal: ProjectionGoal, today: Date): Decimal {
-  const remaining = Decimal.max(0, goal.target.minus(goal.saved));
-  if (remaining.lte(0)) return zero();
-  const days = goal.targetDate
-    ? Math.round((toDay(goal.targetDate).getTime() - today.getTime()) / DAY_MS)
-    : 0;
-  const need = remaining.div(days > 0 ? days : 365).times(30);
-  return Decimal.min(need, remaining);
-}
-
-/**
- * Average everyday spending from up to the last 3 months. [expenses] must not
- * include bill payments, which are counted as bills.
- */
-export function estimateEverydaySpending(
-  expenses: DatedAmount[],
-  firstRecordOn: Date | null,
-  today: Date,
-): ProjectionInput['everyday'] {
-  if (!firstRecordOn) return { monthly: zero(), basis: 'none', days: 0 };
-
-  const oldest = new Date(today.getTime() - HISTORY_DAYS * DAY_MS);
-  const start = toDay(firstRecordOn) > oldest ? toDay(firstRecordOn) : oldest;
-  const pastDays = Math.round((today.getTime() - start.getTime()) / DAY_MS);
-  const isLongEnough = pastDays >= MIN_HISTORY_DAYS;
-  // A long history uses finished days only. A short one includes today.
-  const days = isLongEnough ? pastDays : Math.max(MIN_RECENT_DAYS, pastDays + 1);
-
-  const total = expenses
-    .filter((e) => e.date >= start && (isLongEnough ? e.date < today : true))
-    .reduce((sum, e) => sum.plus(e.amount), zero());
-  if (total.lte(0)) return { monthly: zero(), basis: 'none', days: 0 };
-
-  return {
-    monthly: total.div(days).times(DAYS_PER_MONTH).toDecimalPlaces(2),
-    basis: isLongEnough ? 'history' : 'recent',
-    days: isLongEnough ? days : pastDays + 1,
-  };
 }
 
 export function computeProjection(input: ProjectionInput) {
@@ -269,13 +229,11 @@ export function computeProjection(input: ProjectionInput) {
   };
 
   // ── Pay ──────────────────────────────────────────────────────────
-  const hasPay = input.salaryAmount.gt(0);
+  const hasPay = input.payPerPayout.gt(0);
   const paydays = hasPay
     ? paydaysBetween({ today, end, pay: input.pay, paidToday: input.paidToday })
     : [];
-  const paycheck = hasPay
-    ? paycheckAmount(input.salaryAmount, input.pay.paydayFrequency)
-    : zero();
+  const paycheck = hasPay ? input.payPerPayout : zero();
   for (const date of paydays) add(date, 'income', paycheck, { isPayday: true });
 
   for (const entry of input.plannedIncome) {
@@ -313,28 +271,31 @@ export function computeProjection(input: ProjectionInput) {
   for (const entry of input.plannedExpenses) add(toDay(entry.date), 'planned', entry.amount);
 
   // ── Everyday spending, spread over the days after today ──────────
-  const daily = input.everyday.monthly.div(DAYS_PER_MONTH);
+  const daily = input.everyday.daily;
   for (let date = new Date(today.getTime() + DAY_MS); date <= end; date = new Date(date.getTime() + DAY_MS)) {
     add(date, 'everyday', daily);
   }
 
-  // ── Goal savings, set aside on the first payday of each month ─────
-  const goals = input.goals.map((goal) => ({
-    need: goalMonthlyNeed(goal, today),
-    remaining: Decimal.max(0, goal.target.minus(goal.saved)),
-    savedThisMonth: goal.savedThisMonth,
-  }));
-  for (let offset = 0; offset <= input.months; offset += 1) {
-    const first = utcDay(today.getUTCFullYear(), today.getUTCMonth() + offset, 1);
-    let total = zero();
-    for (const goal of goals) {
-      const wanted = offset === 0 ? goal.need.minus(goal.savedThisMonth) : goal.need;
-      const amount = Decimal.max(0, Decimal.min(wanted, goal.remaining));
-      goal.remaining = goal.remaining.minus(amount);
-      total = total.plus(amount);
+  // ── Goal savings: save per payday, on each payday ─────────────────
+  // Only goals counted in the reserve on that payday, up to the goal date and
+  // never more than what is left to save.
+  for (const goal of input.goals) {
+    const perPayday = savePerPayday(goal, today, input.pay);
+    if (perPayday.lte(0)) continue;
+    let remaining = remainingFor(goal);
+    if (paydaysLeftForGoal(goal, today, input.pay) === 0) {
+      // The goal date has passed: what is left is due now.
+      if (countsInReserve(goal, today)) add(today, 'goals', remaining);
+      continue;
     }
-    const payday = paydays.find((d) => monthKey(d) === monthKey(first));
-    add(payday ?? (offset === 0 ? today : first), 'goals', total);
+    for (const date of paydays) {
+      if (remaining.lte(0)) break;
+      if (goal.targetDate && date > toDay(goal.targetDate)) break;
+      if (!countsInReserve(goal, date)) continue;
+      const amount = Decimal.min(perPayday, remaining);
+      remaining = remaining.minus(amount);
+      add(date, 'goals', amount);
+    }
   }
 
   // ── The purchase being considered ────────────────────────────────
@@ -511,9 +472,14 @@ export function computeProjection(input: ProjectionInput) {
     assumptions: {
       hasPay,
       paycheck: money(paycheck),
-      everydaySpendingMonthly: money(input.everyday.monthly),
-      everydayBasis: input.everyday.basis,
+      everydaySpendingDaily: money(input.everyday.daily),
+      // A monthly figure is the daily average × the days in this month.
+      everydaySpendingMonthly: money(input.everyday.daily.times(daysInMonthOf(today))),
+      everydayBasis: input.everyday.recordedDays === 0
+        ? 'none'
+        : input.everyday.recordedDays < 14 ? 'recent' : 'history',
       everydayHistoryDays: input.everyday.days,
+      everydayRecordedDays: input.everyday.recordedDays,
     },
   };
 }

@@ -3,8 +3,6 @@ import {
   addMonthsClamped,
   billDatesBetween,
   computeProjection,
-  estimateEverydaySpending,
-  goalMonthlyNeed,
   paydaysBetween,
   type ProjectionInput,
   type RecurringBill,
@@ -28,10 +26,11 @@ const input = (over: Partial<ProjectionInput> = {}): ProjectionInput => ({
   today: day('2026-11-10'),
   months: 12,
   startingBalance: d(10000),
-  salaryAmount: d(30000),
+  // Pay per payout, as entered: ₱15,000 every 15th and 30th.
+  payPerPayout: d(15000),
   pay: { paydayFrequency: 'semi-monthly', paydaySchedule: '15th & 30th' },
   paidToday: false,
-  everyday: { monthly: d(0), basis: 'none', days: 0 },
+  everyday: { daily: d(0), days: 0, recordedDays: 0 },
   plannedIncome: [],
   plannedExpenses: [],
   recurring: [],
@@ -115,49 +114,6 @@ describe('paydaysBetween', () => {
   });
 });
 
-describe('goalMonthlyNeed', () => {
-  it('spreads what is left over the days to the target date', () => {
-    const need = goalMonthlyNeed(
-      { target: d(6000), saved: d(0), savedThisMonth: d(0), targetDate: day('2027-01-09') },
-      day('2026-11-10'),
-    );
-    expect(need.toFixed(2)).toBe('3000.00');
-  });
-
-  it('uses a year when there is no target date', () => {
-    const need = goalMonthlyNeed({ target: d(3650), saved: d(0), savedThisMonth: d(0) }, day('2026-11-10'));
-    expect(need.toFixed(2)).toBe('300.00');
-  });
-});
-
-describe('estimateEverydaySpending', () => {
-  const today = day('2026-11-29');
-  const spent = (date: string, amount: number) => ({ date: day(date), amount: d(amount) });
-
-  it('says nothing without records', () => {
-    expect(estimateEverydaySpending([], null, today).basis).toBe('none');
-  });
-
-  it('averages up to the last 90 days', () => {
-    // 9,000 over the 90 days before today is 100 a day.
-    const estimate = estimateEverydaySpending(
-      [spent('2026-09-10', 4000), spent('2026-11-01', 5000), spent('2026-11-29', 999)],
-      day('2026-01-01'),
-      today,
-    );
-    expect(estimate.basis).toBe('history');
-    expect(estimate.days).toBe(90);
-    expect(estimate.monthly.toFixed(2)).toBe('3043.75');
-  });
-
-  it('does not turn one early purchase into a purchase every day', () => {
-    const estimate = estimateEverydaySpending([spent('2026-11-29', 500)], today, today);
-    expect(estimate.basis).toBe('recent');
-    // 500 over at least two weeks, not over one day.
-    expect(estimate.monthly.toNumber()).toBeLessThan(1100);
-  });
-});
-
 describe('computeProjection', () => {
   it('shows the rest of this month and then 12 full months', () => {
     const result = computeProjection(input());
@@ -172,7 +128,7 @@ describe('computeProjection', () => {
 
   it('carries each month into the next', () => {
     const result = computeProjection(
-      input({ recurring: [bill()], everyday: { monthly: d(6000), basis: 'history', days: 90 } }),
+      input({ recurring: [bill()], everyday: { daily: d(200), days: 30, recordedDays: 30 } }),
     );
     for (let i = 1; i < result.months.length; i += 1) {
       expect(result.months[i].openingBalance).toBe(result.months[i - 1].closingBalance);
@@ -258,10 +214,22 @@ describe('computeProjection', () => {
   it('sets goal savings aside until the goal is reached', () => {
     const result = computeProjection(
       input({
-        goals: [{ target: d(3000), saved: d(0), savedThisMonth: d(0), targetDate: day('2027-01-09') }],
+        // 3,000 over 4 paydays (Nov 15, Nov 30, Dec 15, Dec 30) is 750 each.
+        goals: [{ target: d(3000), saved: d(0), savedThisMonth: d(0), targetDate: day('2027-01-09'), status: 'active' }],
       }),
     );
     expect(result.months.slice(0, 4).map((m) => m.goalSavings)).toEqual(['1500.00', '1500.00', '0.00', '0.00']);
+  });
+
+  it('leaves paused goals out and counts a skipped goal from its next payday', () => {
+    const goal = { target: d(3000), saved: d(0), savedThisMonth: d(0), targetDate: day('2027-01-09') };
+    const paused = computeProjection(input({ goals: [{ ...goal, status: 'paused' }] }));
+    expect(paused.months.slice(0, 3).map((m) => m.goalSavings)).toEqual(['0.00', '0.00', '0.00']);
+    const skipped = computeProjection(
+      input({ goals: [{ ...goal, status: 'skip_this_payday', skipUntil: day('2026-11-30') }] }),
+    );
+    // Nov 15 is skipped; Nov 30, Dec 15 and Dec 30 get 750 each.
+    expect(skipped.months.slice(0, 3).map((m) => m.goalSavings)).toEqual(['750.00', '1500.00', '0.00']);
   });
 
   it('does not count a planned salary on top of the paycheck', () => {
@@ -280,9 +248,10 @@ describe('computeProjection', () => {
   it('works out what is left this month after expenses and obligations', () => {
     const result = computeProjection(
       input({
-        everyday: { monthly: d(0), basis: 'none', days: 0 },
+        everyday: { daily: d(0), days: 0, recordedDays: 0 },
         recurring: [bill(), bill({ id: 'car', name: 'Car loan', amount: d(3000), isLoan: true })],
-        goals: [{ target: d(3650), saved: d(100), savedThisMonth: d(100) }],
+        // 3,550 left over 4 paydays is 887.50, asked as 888 each; two are this month.
+        goals: [{ target: d(3650), saved: d(100), savedThisMonth: d(100), targetDate: day('2027-01-09'), status: 'active' }],
         thisMonth: { incomeReceived: d(500), payReceived: d(0), everydaySpent: d(2000), billsPaid: d(700), loansPaid: d(0) },
       }),
     );
@@ -290,9 +259,9 @@ describe('computeProjection', () => {
     expect(result.thisMonth.income).toBe('30500.00');
     expect(result.thisMonth.expenses.total).toBe('2000.00');
     expect(result.thisMonth.obligations).toMatchObject({ bills: '5700.00', loans: '3000.00' });
-    // The goal asked for about 292 this month, of which 100 is already saved.
-    expect(result.thisMonth.obligations.goalSavings).toBe('291.78');
-    const expected = 30500 - 2000 - 5700 - 3000 - 291.78;
+    // 100 already saved plus 888 on each of the two paydays left.
+    expect(result.thisMonth.obligations.goalSavings).toBe('1876.00');
+    const expected = 30500 - 2000 - 5700 - 3000 - 1876;
     expect(Number(result.thisMonth.moneyLeft)).toBeCloseTo(expected, 2);
   });
 
@@ -324,10 +293,37 @@ describe('computeProjection', () => {
   });
 
   it('still works for someone without regular pay', () => {
-    const result = computeProjection(input({ salaryAmount: d(0), recurring: [bill()] }));
+    const result = computeProjection(input({ payPerPayout: d(0), recurring: [bill()] }));
     expect(result.assumptions.hasPay).toBe(false);
     expect(result.nextPayday).toBeNull();
     expect(result.months[1].income).toBe('0.00');
     expect(result.firstShortfallOn).toBe('2027-01-20');
+  });
+});
+
+describe('pay per payout', () => {
+  it('adds the amount entered on every payday, so a month with three gets three', () => {
+    // Plan test 7: ₱15,000 every 2 weeks from Nov 27, 2026. April 2027 has 3.
+    const result = computeProjection(
+      input({
+        today: day('2026-12-05'),
+        payPerPayout: d(15000),
+        pay: { paydayFrequency: 'bi-weekly', paydaySchedule: 'from 2026-11-27' },
+      }),
+    );
+    expect(result.months[0].paydays).toEqual(['2026-12-11', '2026-12-25']);
+    const april = result.months.find((m) => m.month === '2027-04')!;
+    expect(april.paydays).toEqual(['2027-04-02', '2027-04-16', '2027-04-30']);
+    expect(april.income).toBe('45000.00');
+  });
+
+  it('spreads the 14 to 30 day average over the days after today', () => {
+    const result = computeProjection(
+      input({ today: day('2026-12-05'), everyday: { daily: d(500), days: 30, recordedDays: 60 } }),
+    );
+    // Dec 6 to Dec 31 is 26 days.
+    expect(result.months[0].everydaySpending).toBe('13000.00');
+    expect(result.assumptions.everydaySpendingDaily).toBe('500.00');
+    expect(result.assumptions.everydaySpendingMonthly).toBe('15500.00');
   });
 });

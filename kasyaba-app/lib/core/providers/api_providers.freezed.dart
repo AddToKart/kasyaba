@@ -1625,11 +1625,14 @@ mixin _$SavingsGoal {
   double get targetAmount => throw _privateConstructorUsedError;
   double get currentAmount => throw _privateConstructorUsedError;
   String? get targetDate => throw _privateConstructorUsedError;
-  bool? get canAffordByTargetDate => throw _privateConstructorUsedError;
-  String? get earliestAffordableDate => throw _privateConstructorUsedError;
-  double? get monthlySavingsRequired => throw _privateConstructorUsedError;
-  int? get daysRemaining => throw _privateConstructorUsedError;
   String? get category => throw _privateConstructorUsedError;
+  GoalStatus get status => throw _privateConstructorUsedError;
+
+  /// For a skipped goal: the payday it counts again from.
+  String? get skipUntil => throw _privateConstructorUsedError;
+
+  /// Saved since the last payday, which this payday's reserve is reduced by.
+  double get savedSinceLastPayday => throw _privateConstructorUsedError;
 
   /// Create a copy of SavingsGoal
   /// with the given fields replaced by the non-null parameter values.
@@ -1651,11 +1654,10 @@ abstract class $SavingsGoalCopyWith<$Res> {
     double targetAmount,
     double currentAmount,
     String? targetDate,
-    bool? canAffordByTargetDate,
-    String? earliestAffordableDate,
-    double? monthlySavingsRequired,
-    int? daysRemaining,
     String? category,
+    GoalStatus status,
+    String? skipUntil,
+    double savedSinceLastPayday,
   });
 }
 
@@ -1679,11 +1681,10 @@ class _$SavingsGoalCopyWithImpl<$Res, $Val extends SavingsGoal>
     Object? targetAmount = null,
     Object? currentAmount = null,
     Object? targetDate = freezed,
-    Object? canAffordByTargetDate = freezed,
-    Object? earliestAffordableDate = freezed,
-    Object? monthlySavingsRequired = freezed,
-    Object? daysRemaining = freezed,
     Object? category = freezed,
+    Object? status = null,
+    Object? skipUntil = freezed,
+    Object? savedSinceLastPayday = null,
   }) {
     return _then(
       _value.copyWith(
@@ -1707,26 +1708,22 @@ class _$SavingsGoalCopyWithImpl<$Res, $Val extends SavingsGoal>
                 ? _value.targetDate
                 : targetDate // ignore: cast_nullable_to_non_nullable
                       as String?,
-            canAffordByTargetDate: freezed == canAffordByTargetDate
-                ? _value.canAffordByTargetDate
-                : canAffordByTargetDate // ignore: cast_nullable_to_non_nullable
-                      as bool?,
-            earliestAffordableDate: freezed == earliestAffordableDate
-                ? _value.earliestAffordableDate
-                : earliestAffordableDate // ignore: cast_nullable_to_non_nullable
-                      as String?,
-            monthlySavingsRequired: freezed == monthlySavingsRequired
-                ? _value.monthlySavingsRequired
-                : monthlySavingsRequired // ignore: cast_nullable_to_non_nullable
-                      as double?,
-            daysRemaining: freezed == daysRemaining
-                ? _value.daysRemaining
-                : daysRemaining // ignore: cast_nullable_to_non_nullable
-                      as int?,
             category: freezed == category
                 ? _value.category
                 : category // ignore: cast_nullable_to_non_nullable
                       as String?,
+            status: null == status
+                ? _value.status
+                : status // ignore: cast_nullable_to_non_nullable
+                      as GoalStatus,
+            skipUntil: freezed == skipUntil
+                ? _value.skipUntil
+                : skipUntil // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            savedSinceLastPayday: null == savedSinceLastPayday
+                ? _value.savedSinceLastPayday
+                : savedSinceLastPayday // ignore: cast_nullable_to_non_nullable
+                      as double,
           )
           as $Val,
     );
@@ -1748,11 +1745,10 @@ abstract class _$$SavingsGoalImplCopyWith<$Res>
     double targetAmount,
     double currentAmount,
     String? targetDate,
-    bool? canAffordByTargetDate,
-    String? earliestAffordableDate,
-    double? monthlySavingsRequired,
-    int? daysRemaining,
     String? category,
+    GoalStatus status,
+    String? skipUntil,
+    double savedSinceLastPayday,
   });
 }
 
@@ -1775,11 +1771,10 @@ class __$$SavingsGoalImplCopyWithImpl<$Res>
     Object? targetAmount = null,
     Object? currentAmount = null,
     Object? targetDate = freezed,
-    Object? canAffordByTargetDate = freezed,
-    Object? earliestAffordableDate = freezed,
-    Object? monthlySavingsRequired = freezed,
-    Object? daysRemaining = freezed,
     Object? category = freezed,
+    Object? status = null,
+    Object? skipUntil = freezed,
+    Object? savedSinceLastPayday = null,
   }) {
     return _then(
       _$SavingsGoalImpl(
@@ -1803,26 +1798,22 @@ class __$$SavingsGoalImplCopyWithImpl<$Res>
             ? _value.targetDate
             : targetDate // ignore: cast_nullable_to_non_nullable
                   as String?,
-        canAffordByTargetDate: freezed == canAffordByTargetDate
-            ? _value.canAffordByTargetDate
-            : canAffordByTargetDate // ignore: cast_nullable_to_non_nullable
-                  as bool?,
-        earliestAffordableDate: freezed == earliestAffordableDate
-            ? _value.earliestAffordableDate
-            : earliestAffordableDate // ignore: cast_nullable_to_non_nullable
-                  as String?,
-        monthlySavingsRequired: freezed == monthlySavingsRequired
-            ? _value.monthlySavingsRequired
-            : monthlySavingsRequired // ignore: cast_nullable_to_non_nullable
-                  as double?,
-        daysRemaining: freezed == daysRemaining
-            ? _value.daysRemaining
-            : daysRemaining // ignore: cast_nullable_to_non_nullable
-                  as int?,
         category: freezed == category
             ? _value.category
             : category // ignore: cast_nullable_to_non_nullable
                   as String?,
+        status: null == status
+            ? _value.status
+            : status // ignore: cast_nullable_to_non_nullable
+                  as GoalStatus,
+        skipUntil: freezed == skipUntil
+            ? _value.skipUntil
+            : skipUntil // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        savedSinceLastPayday: null == savedSinceLastPayday
+            ? _value.savedSinceLastPayday
+            : savedSinceLastPayday // ignore: cast_nullable_to_non_nullable
+                  as double,
       ),
     );
   }
@@ -1837,11 +1828,10 @@ class _$SavingsGoalImpl extends _SavingsGoal {
     required this.targetAmount,
     required this.currentAmount,
     this.targetDate,
-    this.canAffordByTargetDate,
-    this.earliestAffordableDate,
-    this.monthlySavingsRequired,
-    this.daysRemaining,
     this.category,
+    this.status = GoalStatus.active,
+    this.skipUntil,
+    this.savedSinceLastPayday = 0,
   }) : super._();
 
   @override
@@ -1855,19 +1845,23 @@ class _$SavingsGoalImpl extends _SavingsGoal {
   @override
   final String? targetDate;
   @override
-  final bool? canAffordByTargetDate;
-  @override
-  final String? earliestAffordableDate;
-  @override
-  final double? monthlySavingsRequired;
-  @override
-  final int? daysRemaining;
-  @override
   final String? category;
+  @override
+  @JsonKey()
+  final GoalStatus status;
+
+  /// For a skipped goal: the payday it counts again from.
+  @override
+  final String? skipUntil;
+
+  /// Saved since the last payday, which this payday's reserve is reduced by.
+  @override
+  @JsonKey()
+  final double savedSinceLastPayday;
 
   @override
   String toString() {
-    return 'SavingsGoal(id: $id, name: $name, targetAmount: $targetAmount, currentAmount: $currentAmount, targetDate: $targetDate, canAffordByTargetDate: $canAffordByTargetDate, earliestAffordableDate: $earliestAffordableDate, monthlySavingsRequired: $monthlySavingsRequired, daysRemaining: $daysRemaining, category: $category)';
+    return 'SavingsGoal(id: $id, name: $name, targetAmount: $targetAmount, currentAmount: $currentAmount, targetDate: $targetDate, category: $category, status: $status, skipUntil: $skipUntil, savedSinceLastPayday: $savedSinceLastPayday)';
   }
 
   @override
@@ -1883,16 +1877,13 @@ class _$SavingsGoalImpl extends _SavingsGoal {
                 other.currentAmount == currentAmount) &&
             (identical(other.targetDate, targetDate) ||
                 other.targetDate == targetDate) &&
-            (identical(other.canAffordByTargetDate, canAffordByTargetDate) ||
-                other.canAffordByTargetDate == canAffordByTargetDate) &&
-            (identical(other.earliestAffordableDate, earliestAffordableDate) ||
-                other.earliestAffordableDate == earliestAffordableDate) &&
-            (identical(other.monthlySavingsRequired, monthlySavingsRequired) ||
-                other.monthlySavingsRequired == monthlySavingsRequired) &&
-            (identical(other.daysRemaining, daysRemaining) ||
-                other.daysRemaining == daysRemaining) &&
             (identical(other.category, category) ||
-                other.category == category));
+                other.category == category) &&
+            (identical(other.status, status) || other.status == status) &&
+            (identical(other.skipUntil, skipUntil) ||
+                other.skipUntil == skipUntil) &&
+            (identical(other.savedSinceLastPayday, savedSinceLastPayday) ||
+                other.savedSinceLastPayday == savedSinceLastPayday));
   }
 
   @override
@@ -1903,11 +1894,10 @@ class _$SavingsGoalImpl extends _SavingsGoal {
     targetAmount,
     currentAmount,
     targetDate,
-    canAffordByTargetDate,
-    earliestAffordableDate,
-    monthlySavingsRequired,
-    daysRemaining,
     category,
+    status,
+    skipUntil,
+    savedSinceLastPayday,
   );
 
   /// Create a copy of SavingsGoal
@@ -1926,11 +1916,10 @@ abstract class _SavingsGoal extends SavingsGoal {
     required final double targetAmount,
     required final double currentAmount,
     final String? targetDate,
-    final bool? canAffordByTargetDate,
-    final String? earliestAffordableDate,
-    final double? monthlySavingsRequired,
-    final int? daysRemaining,
     final String? category,
+    final GoalStatus status,
+    final String? skipUntil,
+    final double savedSinceLastPayday,
   }) = _$SavingsGoalImpl;
   const _SavingsGoal._() : super._();
 
@@ -1945,15 +1934,17 @@ abstract class _SavingsGoal extends SavingsGoal {
   @override
   String? get targetDate;
   @override
-  bool? get canAffordByTargetDate;
-  @override
-  String? get earliestAffordableDate;
-  @override
-  double? get monthlySavingsRequired;
-  @override
-  int? get daysRemaining;
-  @override
   String? get category;
+  @override
+  GoalStatus get status;
+
+  /// For a skipped goal: the payday it counts again from.
+  @override
+  String? get skipUntil;
+
+  /// Saved since the last payday, which this payday's reserve is reduced by.
+  @override
+  double get savedSinceLastPayday;
 
   /// Create a copy of SavingsGoal
   /// with the given fields replaced by the non-null parameter values.
@@ -2286,11 +2277,17 @@ mixin _$UserProfile {
   String get id => throw _privateConstructorUsedError;
   String get email => throw _privateConstructorUsedError;
   String? get displayName => throw _privateConstructorUsedError;
+
+  /// Pay per payout, exactly as entered.
   double? get salaryAmount => throw _privateConstructorUsedError;
   String? get paydayFrequency => throw _privateConstructorUsedError;
   String? get paydaySchedule => throw _privateConstructorUsedError;
   double? get minimumBalanceThreshold => throw _privateConstructorUsedError;
   String? get incomeType => throw _privateConstructorUsedError;
+
+  /// Daily (arawan) pay: the rate and workdays per week behind the payout.
+  double? get dailyRate => throw _privateConstructorUsedError;
+  int? get workdaysPerWeek => throw _privateConstructorUsedError;
 
   /// Create a copy of UserProfile
   /// with the given fields replaced by the non-null parameter values.
@@ -2315,6 +2312,8 @@ abstract class $UserProfileCopyWith<$Res> {
     String? paydaySchedule,
     double? minimumBalanceThreshold,
     String? incomeType,
+    double? dailyRate,
+    int? workdaysPerWeek,
   });
 }
 
@@ -2341,6 +2340,8 @@ class _$UserProfileCopyWithImpl<$Res, $Val extends UserProfile>
     Object? paydaySchedule = freezed,
     Object? minimumBalanceThreshold = freezed,
     Object? incomeType = freezed,
+    Object? dailyRate = freezed,
+    Object? workdaysPerWeek = freezed,
   }) {
     return _then(
       _value.copyWith(
@@ -2376,6 +2377,14 @@ class _$UserProfileCopyWithImpl<$Res, $Val extends UserProfile>
                 ? _value.incomeType
                 : incomeType // ignore: cast_nullable_to_non_nullable
                       as String?,
+            dailyRate: freezed == dailyRate
+                ? _value.dailyRate
+                : dailyRate // ignore: cast_nullable_to_non_nullable
+                      as double?,
+            workdaysPerWeek: freezed == workdaysPerWeek
+                ? _value.workdaysPerWeek
+                : workdaysPerWeek // ignore: cast_nullable_to_non_nullable
+                      as int?,
           )
           as $Val,
     );
@@ -2400,6 +2409,8 @@ abstract class _$$UserProfileImplCopyWith<$Res>
     String? paydaySchedule,
     double? minimumBalanceThreshold,
     String? incomeType,
+    double? dailyRate,
+    int? workdaysPerWeek,
   });
 }
 
@@ -2425,6 +2436,8 @@ class __$$UserProfileImplCopyWithImpl<$Res>
     Object? paydaySchedule = freezed,
     Object? minimumBalanceThreshold = freezed,
     Object? incomeType = freezed,
+    Object? dailyRate = freezed,
+    Object? workdaysPerWeek = freezed,
   }) {
     return _then(
       _$UserProfileImpl(
@@ -2460,6 +2473,14 @@ class __$$UserProfileImplCopyWithImpl<$Res>
             ? _value.incomeType
             : incomeType // ignore: cast_nullable_to_non_nullable
                   as String?,
+        dailyRate: freezed == dailyRate
+            ? _value.dailyRate
+            : dailyRate // ignore: cast_nullable_to_non_nullable
+                  as double?,
+        workdaysPerWeek: freezed == workdaysPerWeek
+            ? _value.workdaysPerWeek
+            : workdaysPerWeek // ignore: cast_nullable_to_non_nullable
+                  as int?,
       ),
     );
   }
@@ -2477,6 +2498,8 @@ class _$UserProfileImpl implements _UserProfile {
     this.paydaySchedule,
     this.minimumBalanceThreshold,
     this.incomeType,
+    this.dailyRate,
+    this.workdaysPerWeek,
   });
 
   @override
@@ -2485,6 +2508,8 @@ class _$UserProfileImpl implements _UserProfile {
   final String email;
   @override
   final String? displayName;
+
+  /// Pay per payout, exactly as entered.
   @override
   final double? salaryAmount;
   @override
@@ -2496,9 +2521,15 @@ class _$UserProfileImpl implements _UserProfile {
   @override
   final String? incomeType;
 
+  /// Daily (arawan) pay: the rate and workdays per week behind the payout.
+  @override
+  final double? dailyRate;
+  @override
+  final int? workdaysPerWeek;
+
   @override
   String toString() {
-    return 'UserProfile(id: $id, email: $email, displayName: $displayName, salaryAmount: $salaryAmount, paydayFrequency: $paydayFrequency, paydaySchedule: $paydaySchedule, minimumBalanceThreshold: $minimumBalanceThreshold, incomeType: $incomeType)';
+    return 'UserProfile(id: $id, email: $email, displayName: $displayName, salaryAmount: $salaryAmount, paydayFrequency: $paydayFrequency, paydaySchedule: $paydaySchedule, minimumBalanceThreshold: $minimumBalanceThreshold, incomeType: $incomeType, dailyRate: $dailyRate, workdaysPerWeek: $workdaysPerWeek)';
   }
 
   @override
@@ -2522,7 +2553,11 @@ class _$UserProfileImpl implements _UserProfile {
                 ) ||
                 other.minimumBalanceThreshold == minimumBalanceThreshold) &&
             (identical(other.incomeType, incomeType) ||
-                other.incomeType == incomeType));
+                other.incomeType == incomeType) &&
+            (identical(other.dailyRate, dailyRate) ||
+                other.dailyRate == dailyRate) &&
+            (identical(other.workdaysPerWeek, workdaysPerWeek) ||
+                other.workdaysPerWeek == workdaysPerWeek));
   }
 
   @override
@@ -2536,6 +2571,8 @@ class _$UserProfileImpl implements _UserProfile {
     paydaySchedule,
     minimumBalanceThreshold,
     incomeType,
+    dailyRate,
+    workdaysPerWeek,
   );
 
   /// Create a copy of UserProfile
@@ -2557,6 +2594,8 @@ abstract class _UserProfile implements UserProfile {
     final String? paydaySchedule,
     final double? minimumBalanceThreshold,
     final String? incomeType,
+    final double? dailyRate,
+    final int? workdaysPerWeek,
   }) = _$UserProfileImpl;
 
   @override
@@ -2565,6 +2604,8 @@ abstract class _UserProfile implements UserProfile {
   String get email;
   @override
   String? get displayName;
+
+  /// Pay per payout, exactly as entered.
   @override
   double? get salaryAmount;
   @override
@@ -2575,6 +2616,12 @@ abstract class _UserProfile implements UserProfile {
   double? get minimumBalanceThreshold;
   @override
   String? get incomeType;
+
+  /// Daily (arawan) pay: the rate and workdays per week behind the payout.
+  @override
+  double? get dailyRate;
+  @override
+  int? get workdaysPerWeek;
 
   /// Create a copy of UserProfile
   /// with the given fields replaced by the non-null parameter values.

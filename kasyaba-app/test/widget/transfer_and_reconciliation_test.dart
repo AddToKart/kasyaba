@@ -153,9 +153,9 @@ void main() {
       expect(find.text('Reconcile Balance'), findsOneWidget);
       expect(find.text('BDO Checking'), findsWidgets);
 
-      // Recorded app balance: ₱9,172.00
+      // Recorded app balance: ₱9,172
       expect(find.text('RECORDED APP BALANCE'), findsOneWidget);
-      expect(find.text('₱9,172.00'), findsWidgets);
+      expect(find.text('₱9,172'), findsWidgets);
 
       // Real-World Balance prompt
       expect(find.text('ACTUAL REAL-WORLD BALANCE'), findsOneWidget);
@@ -168,27 +168,27 @@ void main() {
         findsOneWidget,
       );
 
-      // Find input field for actual balance and enter 8850 (deficit / negative discrepancy of -₱322.00)
+      // Find input field for actual balance and enter 8850 (deficit / negative discrepancy of -₱322)
       final inputField = find.byType(TextField).first;
-      await tester.enterText(inputField, '8850.00');
+      await tester.enterText(inputField, '8850');
       await tester.pumpAndSettle();
 
-      // Should show -₱322.00 discrepancy
-      expect(find.text('Discrepancy: -₱322.00'), findsOneWidget);
+      // Should show -₱322 discrepancy
+      expect(find.text('Discrepancy: -₱322'), findsOneWidget);
       expect(find.text('Sync & Log Adjustment'), findsOneWidget);
 
       // Enter matching balance 9172.00 (perfect sync)
-      await tester.enterText(inputField, '9172.00');
+      await tester.enterText(inputField, '9172');
       await tester.pumpAndSettle();
 
-      expect(find.text('In Perfect Sync (₱0.00 discrepancy)'), findsOneWidget);
+      expect(find.text('In Perfect Sync (₱0 discrepancy)'), findsOneWidget);
       expect(find.text('Balances Already Match'), findsOneWidget);
 
-      // Enter surplus balance 10000.00 (+₱828.00 surplus)
-      await tester.enterText(inputField, '10000.00');
+      // Enter surplus balance 10000.00 (+₱828 surplus)
+      await tester.enterText(inputField, '10000');
       await tester.pumpAndSettle();
 
-      expect(find.text('Discrepancy: +₱828.00'), findsOneWidget);
+      expect(find.text('Discrepancy: +₱828'), findsOneWidget);
       expect(find.text('Sync & Log Adjustment'), findsOneWidget);
     });
   });

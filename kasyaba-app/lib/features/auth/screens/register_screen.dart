@@ -8,6 +8,7 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/providers/onboarding_provider.dart';
 import '../../settings/screens/privacy_about_screen.dart';
+import '../../../core/utils/password_rules.dart';
 import '../widgets/auth_widgets.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -26,7 +27,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
         validators: [Validators.required, Validators.email],
       ),
       'password': FormControl<String>(
-        validators: [Validators.required, Validators.minLength(8), Validators.pattern(r'\d')],
+        validators: [Validators.required, Validators.delegate(_characterRules)],
       ),
       'confirmPassword': FormControl<String>(validators: [Validators.required]),
       'agreeToTerms': FormControl<bool>(
@@ -36,6 +37,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     },
     validators: [Validators.mustMatch('password', 'confirmPassword')],
   );
+
+  /// Uppercase, lowercase, a number, a special character and 8+ characters.
+  static Map<String, dynamic>? _characterRules(AbstractControl<dynamic> c) {
+    final password = (c.value as String?) ?? '';
+    if (password.isEmpty) return null;
+    return passwordCharacterRules.every((rule) => rule.test(password))
+        ? null
+        : {'passwordRules': true};
+  }
 
   // The box to agree unlocks once both documents have been read.
   bool _termsRead = false;
@@ -94,7 +104,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   Future<void> _handleRegister() async {
     if (ref.read(authProvider).isLoading) return;
     formGroup.markAllAsTouched();
-    if (!formGroup.valid) {
+    final passwordOk = passwordPassesAll(
+      (formGroup.control('password').value as String?) ?? '',
+      name: formGroup.control('name').value as String?,
+      email: formGroup.control('email').value as String?,
+    );
+    if (!formGroup.valid || !passwordOk) {
       AppHaptics.heavyImpact();
       return;
     }
@@ -254,10 +269,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                     validationMessages: {
                                       ValidationMessage.required: (_) =>
                                           'Password is required',
-                                      ValidationMessage.minLength: (_) =>
-                                          'At least 8 characters required',
-                                      ValidationMessage.pattern: (_) =>
-                                          'Add at least one number',
+                                      'passwordRules': (_) =>
+                                          'Meet every rule below',
                                     },
                                   ),
                                   ReactiveFormConsumer(
@@ -266,7 +279,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                           (form.control('password').value
                                               as String?) ??
                                           '';
-                                      return PasswordStrengthBar(password: password);
+                                      return PasswordStrengthBar(
+                                        password: password,
+                                        name: form.control('name').value
+                                            as String?,
+                                        email: form.control('email').value
+                                            as String?,
+                                      );
                                     },
                                   ),
                                   const SizedBox(height: 14),
@@ -322,11 +341,30 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                   const SizedBox(height: 18),
 
                                   // Continue Button (Node 11:774-775, height: 56, r: 28)
-                                  AuthPrimaryPillButton(
-                                    isLoading: authState.isLoading,
-                                    onPressed: _handleRegister,
-                                    label: 'Continue',
-                                    height: 56,
+                                  // Disabled until the password is Good or
+                                  // Strong.
+                                  ReactiveFormConsumer(
+                                    builder: (context, form, child) {
+                                      final password =
+                                          (form.control('password').value
+                                              as String?) ??
+                                          '';
+                                      final strongEnough = passwordPassesAll(
+                                        password,
+                                        name: form.control('name').value
+                                            as String?,
+                                        email: form.control('email').value
+                                            as String?,
+                                      );
+                                      return AuthPrimaryPillButton(
+                                        isLoading: authState.isLoading,
+                                        onPressed: strongEnough
+                                            ? _handleRegister
+                                            : null,
+                                        label: 'Continue',
+                                        height: 56,
+                                      );
+                                    },
                                   ),
                                 ],
                               ),

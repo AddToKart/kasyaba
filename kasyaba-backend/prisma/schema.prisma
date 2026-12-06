@@ -20,6 +20,10 @@ enum GoalStatus {
   completed
   paused
   cancelled
+  // Not set aside until the next payday, then active again.
+  skip_this_payday
+  // "Save when I can": no deadline and no amount per payday.
+  flexible
 }
 
 enum BillRecurrence {
@@ -72,7 +76,11 @@ model User {
   timezone               String   @default("Asia/Manila")
   currencyCode           String   @default("PHP")
   minimumBalanceThreshold Decimal  @default(0) @db.Decimal(14, 2)
+  // Pay per payout, exactly as entered (not a monthly figure).
   salaryAmount            Decimal? @db.Decimal(14, 2)
+  // Daily (arawan) pay: the rate and workdays per week it was worked out from.
+  dailyRate              Decimal? @db.Decimal(14, 2)
+  workdaysPerWeek        Int?
   paydayFrequency        String?  @default("semi-monthly")
   paydaySchedule         String?  @default("15th & 30th")
   // 'salary', 'allowance' or 'other'; empty until the person has said.
@@ -252,6 +260,8 @@ model SavingsGoal {
   targetDate   DateTime?
   category     String?
   status       GoalStatus @default(active)
+  // For skip_this_payday: the payday it counts again from.
+  skipUntil    DateTime?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 

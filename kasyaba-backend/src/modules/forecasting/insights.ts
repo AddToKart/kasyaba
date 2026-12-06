@@ -2,7 +2,9 @@ import Decimal from 'decimal.js';
 import { prisma } from '../../config/database';
 import { toDecimalOrZero } from '../../lib/decimal';
 import { getZonedParts, startOfZonedMonth } from '../../lib/zoned-dates';
-import { computeSnapshot, evaluateFinancialRecoveryAnalysis } from './service';
+import { computeSnapshot } from './service';
+import { payInMonth } from '../../lib/paydays';
+import { ledgerDay } from '../../lib/ledger-time';
 import { ledgerNow } from '../../lib/ledger-time';
 
 /**
@@ -27,6 +29,7 @@ export interface InsightInput {
   /** Posted income over the same period. */
   incomes: { amount: Decimal | string | number; date: Date }[];
   billTemplates: { defaultAmount: Decimal | string | number; recurrence: string }[];
+  /** This month's pay: pay per payout × the paydays in the month. */
   monthlySalary: Decimal | string | number | null;
 }
 
@@ -216,20 +219,19 @@ export function computeSpendingInsights(input: InsightInput): Insight[] {
   return insights;
 }
 
-/** Month-end forecast, spending patterns and recovery steps for one user. */
+/** Month-end forecast and spending patterns for one user. */
 export async function getForecastInsights(userId: string) {
   const now = ledgerNow();
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { timezone: true, salaryAmount: true },
+    select: { timezone: true, salaryAmount: true, paydayFrequency: true, paydaySchedule: true },
   });
   const timeZone = user?.timezone ?? 'UTC';
   const parts = getZonedParts(now, timeZone);
   const since = startOfZonedMonth(new Date(Date.UTC(parts.year, parts.month - 4, 1, 12)), timeZone);
 
-  const [snapshot, recovery, expenses, incomes, billTemplates, billPayments] = await Promise.all([
+  const [snapshot, expenses, incomes, billTemplates, billPayments] = await Promise.all([
     computeSnapshot(userId),
-    evaluateFinancialRecoveryAnalysis(userId),
     prisma.expenseEntry.findMany({
       where: { userId, status: 'posted', spentAt: { gte: since, lte: now } },
       select: { id: true, amount: true, spentAt: true, category: { select: { name: true } } },
@@ -260,11 +262,13 @@ export async function getForecastInsights(userId: string) {
     })),
     incomes: incomes.map((i) => ({ amount: i.amount, date: i.receivedAt })),
     billTemplates,
-    monthlySalary: user?.salaryAmount ?? null,
+    monthlySalary: user?.salaryAmount == null
+      ? null
+      : payInMonth(toDecimalOrZero(user.salaryAmount), ledgerDay(now, timeZone), {
+          paydayFrequency: user.paydayFrequency,
+          paydaySchedule: user.paydaySchedule,
+        }),
   });
-
-  const needsRecovery =
-    snapshot.healthGrade === 'Fair' || snapshot.healthGrade === 'Needs Attention';
 
   return {
     forecast: {
@@ -272,18 +276,9 @@ export async function getForecastInsights(userId: string) {
       predictedMonthEndBalance: snapshot.predictedMonthEndBalance,
       projectedMonthEndIncome: snapshot.projectedMonthEndIncome,
       projectedMonthEndExpenses: snapshot.projectedMonthEndExpenses,
-      confidence: snapshot.confidence,
       healthScore: snapshot.healthScore,
       healthGrade: snapshot.healthGrade,
     },
     insights,
-    recovery: needsRecovery
-      ? {
-          summaryMessage: recovery.summaryMessage,
-          rootCauses: recovery.rootCauses,
-          actionSteps: recovery.actionSteps,
-          estimatedRecoveryDate: recovery.estimatedRecoveryDate,
-        }
-      : null,
   };
 }

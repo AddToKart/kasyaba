@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../auth/widgets/auth_widgets.dart';
 import '../widgets/money_setup_card.dart';
@@ -7,6 +9,7 @@ import '../../transactions/widgets/category_picker_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
@@ -18,13 +21,18 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/theme_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/deterministic_math.dart';
+import '../../../core/utils/onboarding_answers.dart';
+import '../../../core/utils/password_rules.dart';
 import '../../../core/utils/ph_salary_calculator.dart';
+import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/motion_components.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
+import '../../../core/utils/validated_input.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -52,14 +60,71 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _allowancesController.clear();
     final isOnline = ref.read(isOnlineProvider);
 
-    _salaryController.text = profile.salaryAmount?.toStringAsFixed(2) ?? '';
+    _salaryController.text = profile.salaryAmount == null
+        ? ''
+        : '${CurrencyFormatter.toPesos(profile.salaryAmount!)}';
     final formKey = GlobalKey<FormState>();
     var isSubmitting = false;
     var isCalculatorMode = false;
     PhSalaryBreakdown? liveBreakdown;
 
-    String paydayFreq = profile.paydayFrequency ?? 'semi-monthly';
-    String paydaySched = profile.paydaySchedule ?? '15th & 30th';
+    // The saved schedule, read back into the same answers as setup asks.
+    final savedFrequency =
+        PayFrequency.parse(profile.paydayFrequency) ?? PayFrequency.twiceAMonth;
+    final savedSchedule = profile.paydaySchedule ?? '15th & 30th';
+    var paySchedule = PaySchedule.of(savedFrequency);
+    var twiceKind = savedFrequency.isTwiceAMonth
+        ? savedFrequency
+        : PayFrequency.twiceAMonth;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final anchor = DateTime.tryParse(
+      RegExp(r'^from (\d{4}-\d{2}-\d{2})$')
+              .firstMatch(savedSchedule.trim())
+              ?.group(1) ??
+          '',
+    );
+    final savedDays = [
+      for (final m in RegExp(r'\d{1,2}').allMatches(savedSchedule))
+        if (anchor == null) int.parse(m.group(0)!),
+      if (anchor == null && savedSchedule.toLowerCase().contains('end')) 30,
+    ];
+    var firstDay = savedDays.isNotEmpty ? savedDays.first : 15;
+    var secondDay = savedDays.length > 1 ? savedDays[1] : 30;
+    var weekday = anchor?.weekday ?? DateTime.saturday;
+    var lastPaid =
+        lastPayday(
+          today,
+          frequency: profile.paydayFrequency,
+          schedule: savedSchedule,
+        ) ??
+        anchor ??
+        today;
+    var workdays = profile.workdaysPerWeek ?? 6;
+    final dailyRateController = TextEditingController(
+      text: profile.dailyRate == null
+          ? ''
+          : '${CurrencyFormatter.toPesos(profile.dailyRate!)}',
+    );
+
+    PayFrequency frequencyNow() => switch (paySchedule) {
+      PaySchedule.daily => PayFrequency.daily,
+      PaySchedule.weekly => PayFrequency.weekly,
+      PaySchedule.twiceAMonth => twiceKind,
+      PaySchedule.monthly => PayFrequency.monthly,
+    };
+
+    String scheduleNow() {
+      final frequency = frequencyNow();
+      return buildPaydaySchedule(
+        frequency: frequency,
+        firstDay: firstDay,
+        secondDay: secondDay,
+        nextDate: frequency == PayFrequency.every2Weeks
+            ? lastPaid
+            : nextWeekday(today, weekday),
+      );
+    }
     var isAllowance =
         (profile.incomeType ?? ref.read(incomeTypeProvider).valueOrNull) ==
         'allowance';
@@ -101,8 +166,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const SizedBox(height: 4),
                   Text(
                     isAllowance
-                        ? 'Set your allowance and when it arrives so KasyaBa? can compute your daily safe-to-spend and forecast your money.'
-                        : 'Set your salary and payout schedule so KasyaBa? can accurately compute your daily safe-to-spend and forecast your money.',
+                        ? 'Set your allowance and when it arrives so KasyaBa? can work out your safe-to-spend and forecast your money.'
+                        : 'Set your pay and payout schedule so KasyaBa? can work out your safe-to-spend and forecast your money.',
                     style: GoogleFonts.dmSans(
                       fontSize: 14,
                       color: context.kColors.textSecondary,
@@ -156,11 +221,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
                     child: Text(
-                      isAllowance
-                          ? 'Enter the total allowance you usually receive in a month.'
-                          : !isCalculatorMode
-                          ? 'Enter the actual take-home pay deposited into your account each month.'
-                          : 'Enter your basic salary before deductions. KasyaBa? will automatically compute PH SSS, PhilHealth, Pag-IBIG, and tax deductions.',
+                      isAllowance || !isCalculatorMode
+                          ? 'The amount that lands in your account each payday.'
+                          : 'Enter your monthly basic salary before deductions. KasyaBa? estimates SSS, PhilHealth, Pag-IBIG and tax, then splits it over your paydays.',
                       key: ValueKey('$isAllowance-$isCalculatorMode'),
                       style: GoogleFonts.dmSans(
                         fontSize: 13,
@@ -177,13 +240,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       duration: const Duration(milliseconds: 220),
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
-                      child: !isCalculatorMode
+                      child: paySchedule == PaySchedule.daily
+                          ? KeyedSubtree(
+                              key: const ValueKey('daily_mode'),
+                              child: _sheetInputField(
+                                label: isAllowance
+                                    ? 'Daily allowance'
+                                    : 'Daily rate',
+                                controller: dailyRateController,
+                                hint: '0.00',
+                                onChanged: (_) => setModalState(() {}),
+                              ),
+                            )
+                          : !isCalculatorMode
                           ? KeyedSubtree(
                               key: const ValueKey('direct_mode'),
                               child: _sheetInputField(
                                 label: isAllowance
-                                    ? 'Monthly Allowance'
-                                    : 'Monthly Net Take-Home Salary',
+                                    ? 'Allowance per payout'
+                                    : 'Take-home pay per payout',
                                 controller: _salaryController,
                                 hint: '0.00',
                               ),
@@ -226,7 +301,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'ESTIMATED NET PAYSLIP (PH 2026)',
+                                            'ESTIMATED NET PAY (PH)',
                                             style: GoogleFonts.dmSans(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w700,
@@ -292,6 +367,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                               liveBreakdown!
                                                   .nonTaxableAllowances,
                                             ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            'Per payout: ${CurrencyFormatter.format((liveBreakdown!.netMonthlyPay / math.max(1, paydaysInMonth(today, frequency: frequencyNow().value, schedule: scheduleNow()).length)).roundToDouble())} (net pay ÷ paydays this month)',
+                                            style: GoogleFonts.dmSans(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: context.kColors.textPrimary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            'Estimate only. Your payslip may differ.',
+                                            style: GoogleFonts.dmSans(
+                                              fontSize: 12,
+                                              color:
+                                                  context.kColors.textSecondary,
+                                            ),
+                                          ),
                                         ],
                                       ),
                                     ),
@@ -303,77 +396,181 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: 14),
                   _sheetDropdown(
-                    label: isAllowance ? 'How Often' : 'Payout Frequency',
-                    value: paydayFreq,
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'semi-monthly',
-                        child: Text('Semi-monthly (Twice a month)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'monthly',
-                        child: Text('Monthly (Once a month)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'weekly',
-                        child: Text('Weekly (Every 7 days)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'bi-weekly',
-                        child: Text('Bi-weekly (Every 14 days)'),
-                      ),
+                    label: 'Payout Frequency',
+                    value: paySchedule.name,
+                    items: [
+                      for (final option in PaySchedule.values)
+                        DropdownMenuItem(
+                          value: option.name,
+                          child: Text(option.label),
+                        ),
                     ],
                     onChanged: (value) {
-                      if (value != null) {
-                        setModalState(() => paydayFreq = value);
-                      }
+                      if (value == null) return;
+                      setModalState(() {
+                        paySchedule = PaySchedule.values.byName(value);
+                        // Payslip deductions are for a monthly salary.
+                        if (paySchedule == PaySchedule.daily) {
+                          isCalculatorMode = false;
+                        }
+                      });
                     },
                   ),
                   const SizedBox(height: 14),
-                  _sheetDropdown(
-                    label: isAllowance ? 'Allowance Days' : 'Payout Schedule',
-                    value: paydaySched,
-                    items: [
-                      if (!const [
-                        '15th & 30th',
-                        '10th & 25th',
-                        'End of Month',
-                        'Custom / Other',
-                      ].contains(paydaySched))
-                        DropdownMenuItem(
-                          value: paydaySched,
-                          child: Text(
-                            // A saved date reads as "Every Tuesday".
-                            paydaySched.startsWith('from ')
-                                ? describePaydaySchedule(
-                                    paydayFreq,
-                                    paydaySched,
-                                  )
-                                : paydaySched,
+                  if (paySchedule == PaySchedule.twiceAMonth) ...[
+                    _sheetDropdown(
+                      label: 'Twice a month',
+                      value: twiceKind.value,
+                      items: [
+                        for (final kind in const [
+                          PayFrequency.twiceAMonth,
+                          PayFrequency.every2Weeks,
+                        ])
+                          DropdownMenuItem(
+                            value: kind.value,
+                            child: Text(kind.label),
                           ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setModalState(
+                          () => twiceKind = PayFrequency.parse(value)!,
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  ...switch (frequencyNow()) {
+                    PayFrequency.daily || PayFrequency.weekly => [
+                      if (paySchedule == PaySchedule.daily) ...[
+                        _sheetDropdown(
+                          label: isAllowance
+                              ? 'School days per week'
+                              : 'Workdays per week',
+                          value: '$workdays',
+                          items: [
+                            for (var d = 1; d <= 7; d++)
+                              DropdownMenuItem(value: '$d', child: Text('$d')),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) {
+                              setModalState(() => workdays = int.parse(value));
+                            }
+                          },
                         ),
-                      const DropdownMenuItem(
-                        value: '15th & 30th',
-                        child: Text('15th & 30th (Standard PH)'),
-                      ),
-                      const DropdownMenuItem(
-                        value: '10th & 25th',
-                        child: Text('10th & 25th'),
-                      ),
-                      const DropdownMenuItem(
-                        value: 'End of Month',
-                        child: Text('End of Month (Last working day)'),
-                      ),
-                      const DropdownMenuItem(
-                        value: 'Custom / Other',
-                        child: Text('Custom / Other'),
+                        const SizedBox(height: 14),
+                      ],
+                      _sheetDropdown(
+                        label: 'Payout day',
+                        value: '$weekday',
+                        items: [
+                          for (var d = 1; d <= 7; d++)
+                            DropdownMenuItem(
+                              value: '$d',
+                              child: Text('Every ${weekdayNames[d - 1]}'),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setModalState(() => weekday = int.parse(value));
+                          }
+                        },
                       ),
                     ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        setModalState(() => paydaySched = value);
-                      }
-                    },
+                    PayFrequency.every2Weeks => [
+                      _sheetDropdown(
+                        label: 'Last payday',
+                        value: 'last',
+                        items: [
+                          DropdownMenuItem(
+                            value: 'last',
+                            child: Text(DateFormat('EEE, MMM d').format(lastPaid)),
+                          ),
+                          const DropdownMenuItem(
+                            value: 'pick',
+                            child: Text('Choose another date'),
+                          ),
+                        ],
+                        onChanged: (value) async {
+                          if (value != 'pick') return;
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            helpText: 'Last payday',
+                            initialDate: lastPaid,
+                            firstDate: today.subtract(const Duration(days: 60)),
+                            lastDate: today,
+                            builder: (pickerContext, child) => Theme(
+                              data: kasyabaDatePickerTheme(pickerContext),
+                              child: child ?? const SizedBox.shrink(),
+                            ),
+                          );
+                          if (picked != null) {
+                            setModalState(() => lastPaid = picked);
+                          }
+                        },
+                      ),
+                    ],
+                    PayFrequency.twiceAMonth || PayFrequency.monthly => [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _sheetDropdown(
+                              label: frequencyNow() == PayFrequency.monthly
+                                  ? 'Payday'
+                                  : 'First payday',
+                              value: '$firstDay',
+                              items: [
+                                for (var d = 1; d <= 31; d++)
+                                  DropdownMenuItem(
+                                    value: '$d',
+                                    child: Text(ordinalDay(d)),
+                                  ),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setModalState(
+                                    () => firstDay = int.parse(value),
+                                  );
+                                }
+                              },
+                            ),
+                          ),
+                          if (frequencyNow() == PayFrequency.twiceAMonth) ...[
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _sheetDropdown(
+                                label: 'Second payday',
+                                value: '$secondDay',
+                                items: [
+                                  for (var d = 1; d <= 31; d++)
+                                    DropdownMenuItem(
+                                      value: '$d',
+                                      child: Text(ordinalDay(d)),
+                                    ),
+                                ],
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    setModalState(
+                                      () => secondDay = int.parse(value),
+                                    );
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  },
+                  const SizedBox(height: 10),
+                  Text(
+                    paySchedule == PaySchedule.daily
+                        ? 'Pay per payout: ${CurrencyFormatter.format(dailyPayPerPayout(double.tryParse(dailyRateController.text.trim()) ?? 0, workdays))}, counted once a week.'
+                        : 'A day past the end of a month becomes its last day.',
+                    style: GoogleFonts.dmSans(
+                      fontSize: 12.5,
+                      color: context.kColors.textSecondary,
+                    ),
                   ),
                     const SizedBox(height: 20),
                     if (!isOnline) ...[
@@ -390,7 +587,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ? null
                           : () async {
                               final double? finalSalary;
-                              if (isCalculatorMode) {
+                              final frequency = frequencyNow();
+                              final schedule = scheduleNow();
+                              if (frequency == PayFrequency.twiceAMonth &&
+                                  firstDay == secondDay) {
+                                KasyabaToast.showError(
+                                  sheetContext,
+                                  'Choose two different paydays.',
+                                );
+                                return;
+                              }
+                              final dailyRate = double.tryParse(
+                                dailyRateController.text.trim(),
+                              );
+                              if (frequency == PayFrequency.daily) {
+                                if (dailyRate == null || dailyRate <= 0) {
+                                  KasyabaToast.showError(
+                                    sheetContext,
+                                    'Enter your daily rate.',
+                                  );
+                                  return;
+                                }
+                                finalSalary =
+                                    dailyPayPerPayout(dailyRate, workdays);
+                              } else if (isCalculatorMode) {
                                 final gross = double.tryParse(
                                   _grossSalaryController.text.trim(),
                                 );
@@ -402,7 +622,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   return;
                                 }
                                 recomputeBreakdown();
-                                finalSalary = liveBreakdown!.netMonthlyPay;
+                                // Net monthly pay ÷ the paydays in the month.
+                                final paydays = paydaysInMonth(
+                                  today,
+                                  frequency: frequency.value,
+                                  schedule: schedule,
+                                ).length;
+                                finalSalary =
+                                    (liveBreakdown!.netMonthlyPay /
+                                            math.max(1, paydays))
+                                        .roundToDouble();
                               } else {
                                 finalSalary = double.tryParse(
                                   _salaryController.text.trim(),
@@ -411,8 +640,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   KasyabaToast.showError(
                                     sheetContext,
                                     isAllowance
-                                        ? 'Enter your monthly allowance.'
-                                        : 'Enter your monthly net salary.',
+                                        ? 'Enter your allowance per payout.'
+                                        : 'Enter your take-home pay per payout.',
                                   );
                                   return;
                                 }
@@ -426,9 +655,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       incomeType: isAllowance
                                           ? 'allowance'
                                           : 'salary',
-                                      salaryAmount: finalSalary,
-                                      paydayFrequency: paydayFreq,
-                                      paydaySchedule: paydaySched,
+                                      salaryAmount:
+                                          (finalSalary * 100).round() / 100,
+                                      paydayFrequency: frequency.value,
+                                      paydaySchedule: schedule,
+                                      dailyRate:
+                                          frequency == PayFrequency.daily
+                                          ? dailyRate
+                                          : null,
+                                      workdaysPerWeek:
+                                          frequency == PayFrequency.daily
+                                          ? workdays
+                                          : null,
+                                      clearDailyPay:
+                                          frequency != PayFrequency.daily,
                                     );
                                 final userId = ref.read(authProvider).userId;
                                 if (userId != null) {
@@ -860,7 +1100,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ValueListenableBuilder<TextEditingValue>(
                   valueListenable: newPasswordController,
                   builder: (_, value, _) =>
-                      PasswordStrengthBar(password: value.text),
+                      PasswordStrengthBar(
+                        password: value.text,
+                        name: ref.read(userProfileProvider).valueOrNull?.displayName,
+                        email: ref.read(userProfileProvider).valueOrNull?.email,
+                      ),
                 ),
                 const SizedBox(height: 14),
                 _sheetPasswordInputField(
@@ -888,17 +1132,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             );
                             return;
                           }
-                          if (!passwordIsLongEnough(newPass)) {
+                          final profile = ref
+                              .read(userProfileProvider)
+                              .valueOrNull;
+                          if (!passwordPassesAll(
+                            newPass,
+                            name: profile?.displayName,
+                            email: profile?.email,
+                          )) {
                             setModalState(
                               () => sheetError =
-                                  'New password must be at least 8 characters.',
-                            );
-                            return;
-                          }
-                          if (!passwordHasNumber(newPass)) {
-                            setModalState(
-                              () => sheetError =
-                                  'New password needs at least one number.',
+                                  'The new password must meet every rule shown.',
                             );
                             return;
                           }
@@ -1002,9 +1246,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Expanded(
                 child: TextFormField(
                   controller: controller,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [currencyAmountInputFormatter],
                   onChanged: onChanged,
                   style: GoogleFonts.dmSans(
                     fontSize: 16,
@@ -1492,7 +1735,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  /// "3 accounts · ₱23,149.80", once both figures have loaded.
+  /// "3 accounts · ₱23,150", once both figures have loaded.
   String _walletSubtitle() {
     final accounts = ref.watch(accountsProvider).valueOrNull;
     final balances = ref.watch(accountBalancesProvider).valueOrNull;

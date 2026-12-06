@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/auth_provider.dart';
+import 'api_providers.dart';
 import '../storage/secure_storage_service.dart';
 
 const String _pendingUserKey = 'onboarding_pending_user';
@@ -88,6 +89,10 @@ class OnboardingNotifier extends StateNotifier<bool> {
     await _write(_billsKey(userId), jsonEncode(bills));
   }
 
+  /// Forgets the bills picked during setup, for someone who no longer pays
+  /// them, so safe-to-spend no longer waits for their amounts.
+  Future<void> forgetBills(String userId) => _write(_billsKey(userId), '[]');
+
   /// Keeps the phone's copy in step when the type is changed in Profile.
   Future<void> saveIncomeType(String userId, String incomeType) =>
       _write(_incomeTypeKey(userId), incomeType);
@@ -139,4 +144,20 @@ final onboardingBillsProvider = FutureProvider<List<String>>((ref) async {
   } catch (_) {
     return const [];
   }
+});
+
+/// Bills ticked during setup that still have no amount: none of the saved
+/// bills has their name. While any are left, safe-to-spend shows no number,
+/// because a bill without an amount would count as ₱0.
+final missingBillAmountsProvider = Provider<List<String>>((ref) {
+  final picked = ref.watch(onboardingBillsProvider).valueOrNull ?? const [];
+  if (picked.isEmpty) return const [];
+  final bills = ref.watch(billsProvider).valueOrNull;
+  // Not known yet: say nothing rather than block the number.
+  if (bills == null) return const [];
+  final added = {for (final bill in bills) bill.name.trim().toLowerCase()};
+  return [
+    for (final name in picked)
+      if (!added.contains(name.trim().toLowerCase())) name,
+  ];
 });

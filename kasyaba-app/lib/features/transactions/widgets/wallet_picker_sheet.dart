@@ -24,7 +24,7 @@ Account? parseNewWalletChoice(String id) {
 }
 
 const List<(String type, String name)> _starterWallets = [
-  ('cash', 'Cash Wallet'),
+  ('cash', 'Cash on hand'),
   ('bank', 'Bank'),
   ('ewallet', 'E-wallet'),
 ];
@@ -138,11 +138,11 @@ class _DestinationSheetState extends State<_DestinationSheet> {
 
   List<_WalletGroup> _groups() => [
     // Cash stays available so that a bank withdrawal can still be recorded.
-    _WalletGroup('Cash', 'cash', [
+    _WalletGroup('Cash on hand', 'cash', [
       ..._owned('cash'),
       if (!widget.accounts.any((a) => a.type == 'cash') &&
           widget.from?.type != 'cash')
-        newWalletChoice('cash', 'Cash Wallet'),
+        newWalletChoice('cash', 'Cash on hand'),
     ]),
     _WalletGroup('Banks', 'bank', [
       ..._owned('bank'),

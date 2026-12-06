@@ -7,13 +7,15 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/kasya_verdict.dart';
 
-/// "How we calculate?": safe cash, daily safe spend and, when a [check] is
-/// given, how the purchase compares with it.
+/// "How we calculate?": safe to spend until payday and, when a [check] is
+/// given, how the purchase compares with it. For an installment, [room] is the
+/// monthly room check its monthly payment must also fit.
 Future<void> showKasyaCalculationDialog(
   BuildContext context, {
-  required DailySafeSpendCalculation calc,
+  required SafeToSpendCalculation calc,
   KasyaCheck? check,
   String? purchaseLabel,
+  MonthlyRoom? room,
 }) {
   return showDialog<void>(
     context: context,
@@ -22,26 +24,31 @@ Future<void> showKasyaCalculationDialog(
       calc: calc,
       check: check,
       purchaseLabel: purchaseLabel,
+      room: room,
     ),
   );
 }
 
 class _KasyaCalculationDialog extends StatelessWidget {
-  final DailySafeSpendCalculation calc;
+  final SafeToSpendCalculation calc;
   final KasyaCheck? check;
   final String? purchaseLabel;
+  final MonthlyRoom? room;
 
   const _KasyaCalculationDialog({
     required this.calc,
     required this.check,
     required this.purchaseLabel,
+    required this.room,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.kColors;
     final check = this.check;
-    final goalNames = calc.goalDetails.map((g) => g.title).join(', ');
+    final goalNames = calc.goalReserves.map((g) => g.title).join(', ');
+    final room = this.room;
+    final payday = DateFormat('MMM d').format(calc.nextPayday);
 
     return Dialog(
       backgroundColor: colors.card,
@@ -79,59 +86,50 @@ class _KasyaCalculationDialog extends StatelessWidget {
               context,
               'Based on your money today, ${DateFormat('MMM d').format(DateTime.now())}.',
             ),
-            _step(context, 1, 'Find your safe cash'),
-            _row(context, 'Cash in wallets', _money(calc.totalLiquidBalance)),
+            _step(context, 1, 'Safe to spend until $payday'),
+            _row(context, 'Cash', _money(calc.cash)),
             _row(
               context,
-              'Unpaid bills before payday',
-              '− ${_money(calc.unpaidBillsDue)}',
+              'Bills due on or before payday',
+              '− ${_money(calc.billsDue)}',
               valueColor: colors.danger,
             ),
-            if (calc.plannedExpensesDue > 0)
-              _row(
-                context,
-                'Planned expenses before payday',
-                '− ${_money(calc.plannedExpensesDue)}',
-                valueColor: colors.danger,
-              ),
             _row(
               context,
-              'Savings for ${calc.activeGoalsCount} ${calc.activeGoalsCount == 1 ? 'goal' : 'goals'}',
-              '− ${_money(calc.scheduledGoalContributions)}',
+              [
+                'Savings for this payday',
+                if (calc.pausedGoals > 0) '${calc.pausedGoals} paused',
+              ].join(' · '),
+              '− ${_money(calc.savings)}',
               valueColor: colors.danger,
               detail: goalNames.isEmpty ? null : goalNames,
             ),
-            Divider(color: colors.divider),
-            _row(context, 'Safe cash', _money(calc.numerator), bold: true),
-            _step(context, 2, 'Spread it until payday'),
             _row(
               context,
-              'Next payday',
-              DateFormat('MMM d, yyyy').format(calc.nextPayday),
-              detail: 'Schedule: ${calc.paydaySchedule}',
-            ),
-            _row(
-              context,
-              'Days until payday',
-              '÷ ${calc.daysUntilPayday} ${calc.daysUntilPayday == 1 ? 'day' : 'days'}',
+              'Planned expenses before payday',
+              '− ${_money(calc.plannedExpenses)}',
+              valueColor: colors.danger,
             ),
             Container(
               margin: const EdgeInsets.only(top: 8),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: colors.successTint,
+                color: calc.isShort ? colors.dangerTint : colors.successTint,
                 borderRadius: BorderRadius.circular(18),
               ),
               child: _row(
                 context,
-                'Daily safe spend',
-                _money(calc.dailySafeSpend),
-                valueColor: colors.success,
+                'Safe to spend',
+                _money(calc.amount),
+                valueColor: calc.isShort ? colors.danger : colors.success,
                 bold: true,
+                detail: calc.isShort
+                    ? 'Short by ${_money(calc.shortBy)}'
+                    : null,
               ),
             ),
             if (check != null) ...[
-              _step(context, 3, 'Test your purchase'),
+              _step(context, 2, 'Test your purchase'),
               _row(
                 context,
                 purchaseLabel ?? 'This purchase',
@@ -139,34 +137,62 @@ class _KasyaCalculationDialog extends StatelessWidget {
               ),
               _row(
                 context,
-                'Share of your safe cash',
-                check.shareUsed == null
-                    ? 'No safe cash'
-                    : '${(check.shareUsed! * 100).round()}%',
+                'Percent used',
+                check.percentUsed == null
+                    ? 'Nothing safe to spend'
+                    : '${check.percentUsed}%',
                 bold: true,
+                detail: 'Price ÷ safe to spend × 100',
               ),
               _note(
                 context,
-                'Kasya: up to 50% · Medyo kasya: 51–100% · Hindi kasya: over 100%',
+                'Kasya: 50% or less · Medyo kasya: over 50% up to 100% · Hindi kasya: over 100%, or nothing safe to spend',
               ),
               const SizedBox(height: 8),
-              _row(context, 'Safe cash after buying', _money(check.safeCashLeft)),
+              _row(context, 'Safe to spend after buying', _money(check.safeCashLeft)),
+            ],
+            if (room != null) ...[
+              _step(context, 3, 'Monthly room check'),
               _row(
                 context,
-                'New daily safe spend',
-                _money(check.safePerDayAfter),
+                'Pay in the lowest-paid month',
+                _money(room.lowestMonthPay),
+                detail:
+                    '${room.lowestPaydays} ${room.lowestPaydays == 1 ? 'payday' : 'paydays'} × ${_money(room.payPerPayout)}',
+              ),
+              _row(
+                context,
+                'Monthly bills',
+                '− ${_money(room.monthlyBills)}',
+                valueColor: colors.danger,
+              ),
+              _row(
+                context,
+                'Monthly goal savings',
+                '− ${_money(room.goalSavings)}',
+                valueColor: colors.danger,
+              ),
+              _row(
+                context,
+                'Everyday spending',
+                '− ${_money(room.everyday)}',
+                valueColor: colors.danger,
+                detail: '${_money(room.avgDaily)} average a day × 31',
+              ),
+              Divider(color: colors.divider),
+              _row(context, 'Monthly room', _money(room.room), bold: true),
+              _note(
+                context,
+                'If the monthly payment is bigger than the monthly room, the answer is Hindi kasya. The final answer is the lower of the two checks.',
               ),
             ],
             const SizedBox(height: 14),
             _note(
               context,
-              'Daily safe spend = (cash in wallets − unpaid bills and planned expenses before payday − goal savings) ÷ days until payday, never below zero.',
+              'Safe to spend = cash − bills due on or before payday − savings for this payday − planned expenses before payday. It is one total until payday, never divided by days.',
             ),
             const SizedBox(height: 6),
-            _note(
-              context,
-              'These figures are calculated on your device. When you are online, our server also checks the next 12 months. If the purchase does not fit them, the answer is Hindi kasya.',
-            ),
+            _note(context, 'These figures are calculated on your device.'),
           ],
         ),
       ),

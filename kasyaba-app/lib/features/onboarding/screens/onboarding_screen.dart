@@ -12,7 +12,6 @@ import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/onboarding_provider.dart';
 import '../../tour/tour.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/calendar_day.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/onboarding_answers.dart';
 import '../../../core/utils/validated_input.dart';
@@ -20,7 +19,11 @@ import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/pill_button.dart';
+import '../../dashboard/widgets/safe_to_spend_card.dart';
 
+/// The bill chips follow the expense groups of the PSA Family Income and
+/// Expenditure Survey (FIES): housing, water and electricity; information and
+/// communication; insurance and financial services.
 const List<String> _salaryBills = [
   'Rent',
   'Electricity',
@@ -30,12 +33,7 @@ const List<String> _salaryBills = [
   'Loan payment',
   'Subscriptions',
   'Insurance',
-  'Something else',
 ];
-
-/// Answers question 4 for people without bills. It cannot be combined with
-/// a real bill.
-const String _noBills = 'No regular bills';
 
 const List<String> _studentBills = [
   'Tuition',
@@ -45,10 +43,26 @@ const List<String> _studentBills = [
   'School supplies',
   'Subscriptions',
   'Org fees',
-  'Something else',
 ];
 
-/// The four setup questions shown after creating an account, then a summary.
+/// Opens a text field for a bill name not in the list.
+const String _others = 'Others';
+
+/// Answers question 4 for people without bills. Selecting it clears the rest.
+const String _none = 'None';
+
+/// One ticked bill on the amounts step.
+class _BillAnswer {
+  final TextEditingController amount = TextEditingController();
+  int? dueDay;
+
+  double get value =>
+      double.tryParse(amount.text.replaceAll(',', '').trim()) ?? 0;
+
+  bool get isComplete => value > 0 && dueDay != null;
+}
+
+/// The setup questions shown after creating an account, then a summary.
 /// Nothing is saved until the user opens the dashboard from the summary.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
@@ -58,29 +72,60 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  static const int _summaryStep = 4;
+  static const int _billAmountsStep = 4;
+  static const int _summaryStep = 5;
 
   int _step = 0;
   IncomeType? _incomeType;
-  /// Null until the user picks one on question 2.
-  PayFrequency? _chosenFrequency;
-  PayFrequency get _frequency => _chosenFrequency ?? PayFrequency.twiceAMonth;
+
+  /// "How do you usually get paid?". Null until the user picks one.
+  PaySchedule? _schedule;
+
+  /// Under "Twice a month": fixed dates or every 2 weeks. Null until picked.
+  PayFrequency? _twiceAMonthKind;
   int _firstDay = 15;
   int _secondDay = 30;
-  DateTime? _nextDate;
+
+  /// Daily and weekly pay: the payout weekday (Monday is 1).
+  int? _payoutWeekday;
+  int _workdays = 6;
+
+  /// Every 2 weeks: the last payday.
+  DateTime? _lastPayday;
   final _amount = TextEditingController();
+  final _dailyRate = TextEditingController();
   final _cash = TextEditingController();
   final _bank = TextEditingController();
   final _ewallet = TextEditingController();
+  final _otherBill = TextEditingController();
   final Set<String> _bills = {};
+  final Map<String, _BillAnswer> _billAnswers = {};
   bool _isSaving = false;
 
   @override
+  void initState() {
+    super.initState();
+    // Asked once, after sign-up and before question 1.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _askIsItForYou();
+    });
+  }
+
+  @override
   void dispose() {
-    _amount.dispose();
-    _cash.dispose();
-    _bank.dispose();
-    _ewallet.dispose();
+    for (final controller in [
+      _amount,
+      _dailyRate,
+      _cash,
+      _bank,
+      _ewallet,
+      _otherBill,
+    ]) {
+      controller.dispose();
+    }
+    for (final answer in _billAnswers.values) {
+      answer.amount.dispose();
+    }
     super.dispose();
   }
 
@@ -91,44 +136,88 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   double get _total => _parse(_cash) + _parse(_bank) + _parse(_ewallet);
 
-  int get _effectiveFirstDay =>
-      _isAllowance && _frequency == PayFrequency.monthly && _nextDate != null
-      ? _nextDate!.day
-      : _firstDay;
+  DateTime get _today {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  /// What is stored: the frequency the server uses.
+  PayFrequency? get _frequency => switch (_schedule) {
+    PaySchedule.daily => PayFrequency.daily,
+    PaySchedule.weekly => PayFrequency.weekly,
+    PaySchedule.twiceAMonth => _twiceAMonthKind,
+    PaySchedule.monthly => PayFrequency.monthly,
+    null => null,
+  };
+
+  /// Pay per payout, exactly as entered. Daily pay is rate × workdays.
+  double get _payPerPayout => _schedule == PaySchedule.daily
+      ? dailyPayPerPayout(_parse(_dailyRate), _workdays)
+      : _parse(_amount);
+
+  /// The date a dated schedule counts from: the next payout for daily and
+  /// weekly pay, the last payday for every 2 weeks.
+  DateTime? get _scheduleDate => switch (_frequency) {
+    PayFrequency.daily || PayFrequency.weekly =>
+      _payoutWeekday == null ? null : nextWeekday(_today, _payoutWeekday!),
+    PayFrequency.every2Weeks => _lastPayday,
+    _ => null,
+  };
 
   String get _savedSchedule => buildPaydaySchedule(
-    frequency: _frequency,
-    firstDay: _effectiveFirstDay,
+    frequency: _frequency ?? PayFrequency.twiceAMonth,
+    firstDay: _firstDay,
     secondDay: _secondDay,
-    nextDate: _nextDate ?? DateTime.now(),
+    nextDate: _scheduleDate ?? _today,
   );
 
-  bool get _needsDate =>
-      _frequency.usesDate ||
-      (_isAllowance && _frequency == PayFrequency.monthly);
+  bool get _payAnswered {
+    final frequency = _frequency;
+    if (frequency == null || _payPerPayout <= 0) return false;
+    return switch (frequency) {
+      PayFrequency.daily || PayFrequency.weekly => _payoutWeekday != null,
+      PayFrequency.every2Weeks => _lastPayday != null,
+      PayFrequency.twiceAMonth => _firstDay != _secondDay,
+      PayFrequency.monthly => true,
+    };
+  }
+
+  /// Ticked bills that name a bill, with the "Others" name in place.
+  List<String> get _namedBills => [
+    for (final bill in _bills)
+      if (bill != _none && bill != _others) bill,
+    if (_bills.contains(_others) && _otherBill.text.trim().isNotEmpty)
+      _otherBill.text.trim(),
+  ];
 
   bool get _canContinue => switch (_step) {
     0 => _incomeType != null,
-    1 =>
-      _chosenFrequency != null &&
-          _parse(_amount) > 0 &&
-          (!_needsDate || _nextDate != null) &&
-          (_frequency != PayFrequency.twiceAMonth || _firstDay != _secondDay),
-    3 => _bills.isNotEmpty,
+    1 => _payAnswered,
+    3 =>
+      _bills.isNotEmpty &&
+          (!_bills.contains(_others) || _otherBill.text.trim().isNotEmpty),
+    _billAmountsStep => _namedBills.every(
+      (bill) => _answerFor(bill).isComplete,
+    ),
     _ => true,
   };
 
-  /// The picked bills, without the choices that do not name a bill.
-  List<String> get _namedBills =>
-      _bills.where((b) => b != 'Something else' && b != _noBills).toList();
+  _BillAnswer _answerFor(String bill) =>
+      _billAnswers.putIfAbsent(bill, _BillAnswer.new);
+
+  /// Bills ticked without a full amount and due day.
+  List<String> get _missingBills => [
+    for (final bill in _namedBills)
+      if (!_answerFor(bill).isComplete) bill,
+  ];
 
   void _toggleBill(String bill) {
     setState(() {
       if (_bills.remove(bill)) return;
-      if (bill == _noBills) {
+      if (bill == _none) {
         _bills.clear();
       } else {
-        _bills.remove(_noBills);
+        _bills.remove(_none);
       }
       _bills.add(bill);
     });
@@ -136,21 +225,135 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   void _next() {
     FocusScope.of(context).unfocus();
-    setState(() => _step += 1);
+    setState(() {
+      // Without named bills there are no amounts to ask for.
+      _step = _step == 3 && _namedBills.isEmpty ? _summaryStep : _step + 1;
+    });
   }
 
-  void _back() => setState(() => _step -= 1);
+  void _back() => setState(() {
+    _step = _step == _summaryStep && _namedBills.isEmpty ? 3 : _step - 1;
+  });
+
+  Future<void> _askIsItForYou() async {
+    final showTour = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        final colors = dialogContext.kColors;
+        return AlertDialog(
+          backgroundColor: colors.card,
+          title: Text(
+            'Is KasyaBa for you?',
+            style: GoogleFonts.bricolageGrotesque(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
+            ),
+          ),
+          content: Text(
+            'KasyaBa is for employees and students who get pay or allowance on '
+            'a set schedule and want to know how much they can safely spend '
+            'before the next one. It is not for business bookkeeping or '
+            'tracking investments.',
+            style: GoogleFonts.dmSans(
+              fontSize: 15,
+              height: 1.45,
+              color: colors.textSecondary,
+            ),
+          ),
+          actionsOverflowDirection: VerticalDirection.down,
+          actionsOverflowButtonSpacing: 8,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Not sure, show me how it works'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Yes, this is for me'),
+            ),
+          ],
+        );
+      },
+    );
+    if (showTour == true && mounted) await _showTour();
+  }
+
+  /// The one-minute tour's cards, then back to question 1.
+  Future<void> _showTour() async {
+    var index = 0;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final colors = dialogContext.kColors;
+          final step = kTourSteps[index];
+          final isLast = index == kTourSteps.length - 1;
+          return AlertDialog(
+            backgroundColor: colors.card,
+            title: Text(
+              step.title,
+              style: GoogleFonts.bricolageGrotesque(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: colors.textPrimary,
+              ),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  step.body,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 15,
+                    height: 1.45,
+                    color: colors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '${index + 1} of ${kTourSteps.length}',
+                  style: GoogleFonts.dmSans(
+                    fontSize: 12,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Skip'),
+              ),
+              FilledButton(
+                onPressed: isLast
+                    ? () => Navigator.of(dialogContext).pop()
+                    : () => setDialogState(() => index += 1),
+                child: Text(isLast ? 'Start setup' : 'Next'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
   Future<void> _finish() async {
     setState(() => _isSaving = true);
     try {
       final mutator = ref.read(transactionMutatorProvider);
-      final monthly = monthlyAmount(_parse(_amount), _frequency);
+      final isDaily = _frequency == PayFrequency.daily;
+      // Pay is saved per payout, exactly as entered.
       await mutator.updateProfile(
         incomeType: _incomeType!.name,
-        salaryAmount: (monthly * 100).round() / 100,
-        paydayFrequency: _frequency.value,
+        salaryAmount: (_payPerPayout * 100).round() / 100,
+        paydayFrequency: _frequency!.value,
         paydaySchedule: _savedSchedule,
+        dailyRate: isDaily ? _parse(_dailyRate) : null,
+        workdaysPerWeek: isDaily ? _workdays : null,
+        clearDailyPay: !isDaily,
       );
 
       // Skip wallets that already exist, so retrying never duplicates one.
@@ -160,14 +363,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           (raw as Map<String, dynamic>)['name']?.toString().toLowerCase(),
       };
       final wallets = [
-        ('Cash Wallet', 'cash', _parse(_cash)),
+        ('Cash on hand', 'cash', _parse(_cash)),
         ('Bank', 'bank', _parse(_bank)),
         ('E-wallet', 'ewallet', _parse(_ewallet)),
       ];
-      // All three are created, even at zero, so Cash, Bank and E-wallet can
-      // always be picked when adding activity.
+      // All three are created, even at zero, so each can always be picked
+      // when adding activity.
       for (final (name, type, balance) in wallets) {
-        if (existing.contains(name.toLowerCase())) continue;
+        if (existing.contains(name.toLowerCase()) ||
+            (type == 'cash' && existing.contains('cash wallet'))) {
+          continue;
+        }
         await mutator.createAccount(
           name: name,
           type: type,
@@ -175,9 +381,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         );
       }
 
+      // Bills with an amount and due day repeat monthly from their next date.
+      for (final bill in _namedBills) {
+        final answer = _answerFor(bill);
+        if (!answer.isComplete) continue;
+        await mutator.addBill(
+          name: bill,
+          amount: (answer.value * 100).round() / 100,
+          startsOn: _nextDueDate(answer.dueDay!),
+        );
+      }
+
       final userId = ref.read(authProvider).userId;
       final onboarding = ref.read(onboardingProvider.notifier);
       if (userId != null) {
+        // Bills without an amount stay listed until they are added in Plan.
         await onboarding.saveAnswers(
           userId: userId,
           incomeType: _incomeType!.name,
@@ -201,6 +419,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ),
       );
     }
+  }
+
+  /// The next [day] of the month from today, moved to the last day of a
+  /// shorter month.
+  DateTime _nextDueDate(int day) {
+    final today = _today;
+    for (var offset = 0; offset <= 1; offset++) {
+      final last = DateTime(today.year, today.month + offset + 1, 0).day;
+      final date = DateTime(
+        today.year,
+        today.month + offset,
+        day > last ? last : day,
+      );
+      if (!date.isBefore(today)) return date;
+    }
+    return DateTime(today.year, today.month + 1, day);
   }
 
   @override
@@ -228,9 +462,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       key: ValueKey(_step),
                       children: switch (_step) {
                         0 => _incomeStep(),
-                        1 => _amountStep(),
+                        1 => _payStep(),
                         2 => _balanceStep(),
                         3 => _billStep(),
+                        _billAmountsStep => _billAmountsStepWidgets(),
                         _ => _summary(),
                       },
                     ),
@@ -248,11 +483,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           : () => setState(() => _step = 0),
                       child: Text('Edit my answers', style: _strong(14)),
                     ),
-                  ] else
+                  ] else ...[
                     PillButton(
                       label: 'Continue',
                       onPressed: _canContinue ? _next : null,
                     ),
+                    if (_step == _billAmountsStep)
+                      TextButton(
+                        onPressed: () => setState(() => _step = _summaryStep),
+                        child: Text('Skip for now', style: _strong(14)),
+                      ),
+                  ],
                   const SizedBox(height: 8),
                   Text(
                     'Safe-to-spend is calculated on your device.',
@@ -270,6 +511,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Widget _header() {
     final colors = context.kColors;
+    // The bill amounts belong to question 4.
+    final progress = _step >= _billAmountsStep ? 3 : _step;
     return Column(
       children: [
         // Kept at one height so the progress bar does not move between steps.
@@ -298,7 +541,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 child: Container(
                   height: 4,
                   decoration: BoxDecoration(
-                    color: i <= _step
+                    color: i <= progress
                         ? colors.textPrimary
                         : colors.textSecondary.withValues(alpha: 0.25),
                     borderRadius: BorderRadius.circular(2),
@@ -315,10 +558,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   List<Widget> _title(String eyebrow, String title, String subtitle) => [
     Text(
       eyebrow,
-      style: _muted(12).copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1,
-      ),
+      style: _muted(12).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1),
     ),
     const SizedBox(height: 8),
     Text(title, style: _display(30)),
@@ -369,8 +609,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             setState(() {
               if (_incomeType == type) return;
               _incomeType = type;
-              _chosenFrequency = null;
-              _nextDate = null;
+              _schedule = null;
+              _twiceAMonthKind = null;
+              _payoutWeekday = null;
+              _lastPayday = null;
               _bills.clear();
             });
           },
@@ -412,66 +654,142 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   // ── Question 2 ─────────────────────────────────────────────────────
 
-  List<Widget> _amountStep() {
-    final frequencies = _isAllowance
-        ? const [
-            PayFrequency.weekly,
-            PayFrequency.every2Weeks,
-            PayFrequency.monthly,
-          ]
-        : PayFrequency.values;
-    // Say exactly which amount to type, since it changes the math.
-    final amountLabel = _chosenFrequency == null
-        ? 'Amount'
-        : _frequency.usesDate
-        ? 'Amount each time'
-        : 'Amount per month';
-
+  List<Widget> _payStep() {
+    final word = _isAllowance ? 'Allowance' : 'Take-home pay';
     return [
       ..._title(
         'QUESTION 2 OF 4',
         _isAllowance
-            ? 'How much is your allowance?'
-            : 'How much do you take home?',
+            ? 'How do you usually get your allowance?'
+            : 'How do you usually get paid?',
         _isAllowance
             ? 'From family, a scholarship, or a part-time job. Use the usual amount.'
-            : 'Use your net pay, after tax and deductions.',
+            : 'Use your take-home pay, after tax and deductions.',
       ),
       _panel([
-        _label('HOW OFTEN'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final frequency in frequencies)
+            for (final schedule in PaySchedule.values)
               _chip(
-                frequency.label,
-                _chosenFrequency == frequency,
-                () => setState(() => _chosenFrequency = frequency),
+                schedule.label,
+                _schedule == schedule,
+                () => setState(() {
+                  _schedule = schedule;
+                  // Daily (arawan) pay is usually paid on Saturday.
+                  if (schedule == PaySchedule.daily) {
+                    _payoutWeekday ??= DateTime.saturday;
+                  }
+                }),
               ),
           ],
         ),
+        if (_schedule == PaySchedule.twiceAMonth) ...[
+          const SizedBox(height: 16),
+          _label('WHEN DOES IT COME?'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final kind in const [
+                PayFrequency.twiceAMonth,
+                PayFrequency.every2Weeks,
+              ])
+                _chip(
+                  kind.label,
+                  _twiceAMonthKind == kind,
+                  () => setState(() => _twiceAMonthKind = kind),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
-        _moneyField('onboarding-amount', amountLabel, _amount),
-        const SizedBox(height: 16),
-        if (_chosenFrequency == null)
-          Text('Choose how often to set your pay days.', style: _muted(13))
-        else if (_needsDate) ...[
-          _label(_isAllowance ? 'NEXT ALLOWANCE' : 'NEXT PAYDAY'),
+        ..._payFields(word),
+      ]),
+      if (_payAnswered) ...[
+        const SizedBox(height: 12),
+        Text(
+          '${describePay(_payPerPayout, _frequency!.value, _savedSchedule)} · '
+          'next on ${DateFormat('MMM d').format(computeNextPayday(_today, frequency: _frequency!.value, schedule: _savedSchedule))}',
+          key: const ValueKey('onboarding-pay-summary'),
+          style: _strong(14),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _payFields(String word) {
+    switch (_frequency) {
+      case null:
+        return [
+          Text(
+            _schedule == PaySchedule.twiceAMonth
+                ? 'Choose fixed dates or every 2 weeks.'
+                : 'Choose how you get paid.',
+            style: _muted(13),
+          ),
+        ];
+      case PayFrequency.daily:
+        return [
+          _moneyField(
+            'onboarding-daily-rate',
+            _isAllowance ? 'Daily allowance' : 'Daily rate',
+            _dailyRate,
+          ),
+          const SizedBox(height: 16),
+          _label(_isAllowance ? 'SCHOOL DAYS PER WEEK' : 'WORKDAYS PER WEEK'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var days = 1; days <= 7; days++)
+                _chip(
+                  '$days',
+                  _workdays == days,
+                  () => setState(() => _workdays = days),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _label('PAID EVERY'),
+          _weekdayPicker(),
+          const SizedBox(height: 10),
+          Text(
+            'Daily pay is counted once a week, so your bills still get set aside.',
+            style: _muted(13),
+          ),
+        ];
+      case PayFrequency.weekly:
+        return [
+          _moneyField('onboarding-amount', '$word per payout', _amount),
+          const SizedBox(height: 16),
+          _label('PAID EVERY'),
+          _weekdayPicker(),
+        ];
+      case PayFrequency.every2Weeks:
+        return [
+          _moneyField('onboarding-amount', '$word per payout', _amount),
+          const SizedBox(height: 16),
+          _label('LAST PAYDAY'),
           OutlinedButton.icon(
-            onPressed: _pickDate,
+            onPressed: _pickLastPayday,
             icon: const Icon(Icons.calendar_today_outlined, size: 18),
             label: Text(
-              _nextDate == null
+              _lastPayday == null
                   ? 'Choose a date'
-                  : DateFormat('EEE, MMM d').format(_nextDate!),
+                  : DateFormat('EEE, MMM d').format(_lastPayday!),
               style: _strong(15),
             ),
           ),
-        ] else ...[
-          _label(
-            _frequency == PayFrequency.monthly ? 'PAYDAY' : 'PAYDAYS',
-          ),
+        ];
+      case PayFrequency.twiceAMonth:
+      case PayFrequency.monthly:
+        final twice = _frequency == PayFrequency.twiceAMonth;
+        return [
+          _moneyField('onboarding-amount', '$word per payout', _amount),
+          const SizedBox(height: 16),
+          _label(twice ? 'PAYDAYS' : 'PAYDAY'),
           Row(
             children: [
               Expanded(
@@ -481,7 +799,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   (day) => setState(() => _firstDay = day),
                 ),
               ),
-              if (_frequency == PayFrequency.twiceAMonth) ...[
+              if (twice) ...[
                 const SizedBox(width: 10),
                 Expanded(
                   child: _dayDropdown(
@@ -493,31 +811,49 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               ],
             ],
           ),
-          if (_frequency == PayFrequency.twiceAMonth &&
-              _firstDay == _secondDay)
+          if (twice && _firstDay == _secondDay)
             Text(
               'Choose two different days.',
               style: _muted(13).copyWith(color: context.kColors.danger),
             ),
-        ],
-      ]),
-    ];
+          const SizedBox(height: 8),
+          Text(
+            'A day past the end of a month becomes its last day.',
+            style: _muted(13),
+          ),
+        ];
+    }
   }
 
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+  Widget _weekdayPicker() {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 8,
+      children: [
+        for (var day = 1; day <= 7; day++)
+          _chip(
+            weekdayNames[day - 1].substring(0, 3),
+            _payoutWeekday == day,
+            () => setState(() => _payoutWeekday = day),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _pickLastPayday() async {
+    final today = _today;
     final picked = await showDatePicker(
       context: context,
-      initialDate: _nextDate ?? tomorrow,
-      firstDate: tomorrow,
-      lastDate: DateTime(now.year, now.month + 2, now.day),
+      helpText: 'Last payday',
+      initialDate: _lastPayday ?? today,
+      firstDate: today.subtract(const Duration(days: 60)),
+      lastDate: today,
       builder: (ctx, child) => Theme(
         data: kasyabaDatePickerTheme(ctx),
         child: child ?? const SizedBox.shrink(),
       ),
     );
-    if (picked != null && mounted) setState(() => _nextDate = picked);
+    if (picked != null && mounted) setState(() => _lastPayday = picked);
   }
 
   Widget _dayDropdown(String key, int value, ValueChanged<int> onChanged) {
@@ -550,7 +886,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       const SizedBox(height: 14),
       _moneyField('onboarding-bank', 'Bank account', _bank),
       const SizedBox(height: 14),
-      _moneyField('onboarding-ewallet', 'E-wallet (GCash, Maya)', _ewallet),
+      _moneyField('onboarding-ewallet', 'E-wallet', _ewallet),
+      const SizedBox(height: 8),
+      Text('e.g. GCash, Maya, BDO, BPI, etc.', style: _muted(13)),
       Divider(height: 28, color: context.kColors.divider),
       _line('Total balance', CurrencyFormatter.format(_total)),
     ]),
@@ -564,31 +902,102 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       ..._title(
         'QUESTION 4 OF 4',
         'Which bills do you pay regularly?',
-        'Tap all that apply.',
+        'Tap all that apply. Next, you add their amounts.',
       ),
       _panel([
         Wrap(
           spacing: 8,
           runSpacing: 10,
           children: [
-            for (final bill in [...options, _noBills])
+            for (final bill in [...options, _others, _none])
               _chip(bill, _bills.contains(bill), () => _toggleBill(bill)),
           ],
         ),
+        if (_bills.contains(_others)) ...[
+          const SizedBox(height: 14),
+          TextField(
+            key: const ValueKey('onboarding-other-bill'),
+            controller: _otherBill,
+            maxLength: 60,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) => setState(() {}),
+            style: _strong(16),
+            decoration: const InputDecoration(
+              labelText: 'Name of the bill',
+              hintText: 'e.g. Gym, Cable TV, etc.',
+              counterText: '',
+            ),
+          ),
+        ],
       ]),
       const SizedBox(height: 12),
+      Text(switch (_bills) {
+        _ when _bills.isEmpty => 'Choose at least one to continue.',
+        _ when _bills.contains(_none) =>
+          'No problem. You can add a bill any time in Plan, under Bills.',
+        _ => '${_bills.length} selected.',
+      }, style: _muted(13)),
+      const SizedBox(height: 8),
       Text(
-        switch (_bills) {
-          _ when _bills.isEmpty => 'Choose at least one to continue.',
-          _ when _bills.contains(_noBills) =>
-            'No problem. You can add a bill any time in Plan, under Bills.',
-          _ =>
-            '${_bills.length} selected. You add amounts and due dates in Plan, under Bills.',
-        },
-        style: _muted(13),
+        'The list follows the expense groups of the PSA Family Income and '
+        'Expenditure Survey (FIES).',
+        style: _muted(12),
       ),
     ];
   }
+
+  List<Widget> _billAmountsStepWidgets() => [
+    ..._title(
+      'QUESTION 4 OF 4',
+      'How much are your bills?',
+      'Add each amount and the day it is due every month.',
+    ),
+    for (final bill in _namedBills) ...[
+      _panel([
+        Text(bill, style: _strong(16)),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 3,
+              child: _moneyField(
+                'bill-amount-$bill',
+                'Amount',
+                _answerFor(bill).amount,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: DropdownButtonFormField<int>(
+                key: ValueKey('bill-day-$bill'),
+                initialValue: _answerFor(bill).dueDay,
+                menuMaxHeight: 320,
+                dropdownColor: context.kColors.card,
+                style: _strong(15),
+                decoration: const InputDecoration(
+                  labelText: 'Due day',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                ),
+                items: [
+                  for (var day = 1; day <= 31; day++)
+                    DropdownMenuItem(value: day, child: Text(ordinalDay(day))),
+                ],
+                onChanged: (day) =>
+                    setState(() => _answerFor(bill).dueDay = day),
+              ),
+            ),
+          ],
+        ),
+      ]),
+      const SizedBox(height: 10),
+    ],
+    Text(
+      'You can skip this, but your safe-to-spend waits until every bill has an amount.',
+      style: _muted(13),
+    ),
+  ];
 
   // ── Summary ────────────────────────────────────────────────────────
 
@@ -598,12 +1007,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final profile = UserProfile(
       id: '',
       email: '',
-      paydayFrequency: _frequency.value,
+      salaryAmount: _payPerPayout,
+      paydayFrequency: _frequency?.value,
       paydaySchedule: _savedSchedule,
     );
-    final calc = calculateDailySafeSpend(
-      totalLiquidBalance: _total,
-      bills: const [],
+    final bills = [
+      for (final bill in _namedBills)
+        if (_answerFor(bill).isComplete)
+          BillItem(
+            id: 'setup-$bill',
+            name: bill,
+            amount: _answerFor(bill).value,
+            dueDate: _nextDueDate(_answerFor(bill).dueDay!),
+          ),
+    ];
+    final calc = calculateSafeToSpend(
+      cash: _total,
+      bills: bills,
       goals: const [],
       profile: profile,
     );
@@ -614,34 +1034,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         firstName.isEmpty ? "You're all set." : "You're all set, $firstName.",
         'Here is what KasyaBa? worked out for you.',
       ),
-      _panel([
-        _label('SAFE TO SPEND TODAY'),
-        FittedBox(
-          alignment: Alignment.centerLeft,
-          fit: BoxFit.scaleDown,
-          child: Text(
-            '${CurrencyFormatter.format(calc.dailySafeSpend)} / day',
-            style: _display(34),
-          ),
-        ),
-        Text(
-          'For the next ${daysPhrase(calc.daysUntilPayday)}, until ${DateFormat('MMM d').format(calc.nextPayday)}',
-          style: _muted(13),
-        ),
-        Divider(height: 28, color: context.kColors.divider),
-        _line('Balance', CurrencyFormatter.format(_total)),
-        _line(
-            _isAllowance ? 'Next allowance' : 'Next payday',
-            '${DateFormat('MMM d').format(calc.nextPayday)} · '
-                '${CurrencyFormatter.format(amountPerPayday(_parse(_amount), _frequency))}',
-          ),
-      ]),
-      if (_bills.isNotEmpty && !_bills.contains(_noBills)) ...[
+      SafeToSpendCard(
+        calc: calc,
+        payPerPayout: _payPerPayout,
+        missingBillAmounts: _missingBills.length,
+      ),
+      if (_missingBills.isNotEmpty) ...[
         const SizedBox(height: 10),
-        Text(
-          'Bills are not counted yet. Add their amounts and due dates in Plan, under Bills.',
-          style: _muted(13),
-        ),
+        Text('After setup, add them in Plan, under Bills.', style: _muted(13)),
       ],
     ];
   }
@@ -687,10 +1087,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     padding: const EdgeInsets.only(bottom: 8),
     child: Text(
       text,
-      style: _muted(12).copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1,
-      ),
+      style: _muted(12).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1),
     ),
   );
 
@@ -722,9 +1119,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       backgroundColor: colors.canvas,
       side: BorderSide(color: colors.cardBorderStrong),
       shape: const StadiumBorder(),
-      labelStyle: _strong(14).copyWith(
-        color: selected ? colors.onPrimaryButton : colors.textPrimary,
-      ),
+      labelStyle: _strong(
+        14,
+      ).copyWith(color: selected ? colors.onPrimaryButton : colors.textPrimary),
     );
   }
 
@@ -737,7 +1134,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       key: ValueKey(key),
       controller: controller,
       inputFormatters: [currencyAmountInputFormatter],
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      keyboardType: TextInputType.number,
       onChanged: (_) => setState(() {}),
       style: _strong(18),
       decoration: InputDecoration(

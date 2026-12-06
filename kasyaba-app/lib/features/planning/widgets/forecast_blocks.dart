@@ -106,9 +106,9 @@ class MoneyRow extends StatelessWidget {
 
   const MoneyRow(this.label, this.amount, this.kind, {super.key});
 
-  /// "+₱1.00" coming in, "−₱1.00" going out, and never "−₱0.00".
+  /// "+₱1" coming in, "−₱1" going out, and never "−₱0".
   static String signed(double amount, MoneyKind kind) {
-    final shown = amount.abs() < 0.005 ? 0.0 : amount;
+    final shown = CurrencyFormatter.toPesos(amount) == 0 ? 0.0 : amount;
     final text = CurrencyFormatter.format(shown.abs());
     if (shown == 0) return text;
     final isNegative = kind == MoneyKind.moneyOut ? shown > 0 : shown < 0;
@@ -121,7 +121,7 @@ class MoneyRow extends StatelessWidget {
     final colors = context.kColors;
     final isResult = kind == MoneyKind.result;
     final size = isResult ? 16.0 : 15.0;
-    final isZero = amount.abs() < 0.005;
+    final isZero = CurrencyFormatter.toPesos(amount) == 0;
     return SizedBox(
       height: isResult ? 50 : 42,
       child: Row(

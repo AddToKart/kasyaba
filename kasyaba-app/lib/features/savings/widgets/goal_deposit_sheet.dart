@@ -14,6 +14,7 @@ import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
+import '../../../core/utils/validated_input.dart';
 
 /// ─────────────────────────────────────────────────────────────
 ///  Goal Deposit Modal (Figma Node 42:6619)
@@ -232,9 +233,8 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
                       constraints: const BoxConstraints(minWidth: 96),
                       child: TextField(
                         controller: _amountController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [currencyAmountInputFormatter],
                         textAlign: TextAlign.center,
                         autofocus: true,
                         onChanged: (_) => setState(() {}),

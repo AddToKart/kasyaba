@@ -11,10 +11,10 @@ import '../../../core/utils/deterministic_math.dart';
 /// What the popup's footer links ask Home to do next.
 enum SafeSpendAction { safetyBuffer, fullFormula }
 
-/// "How your ₱396 is worked out", opened from the safe-to-spend card.
+/// "How your ₱11,700 is worked out", opened from the safe-to-spend card.
 Future<SafeSpendAction?> showSafeSpendDialog(
   BuildContext context,
-  DailySafeSpendCalculation calc,
+  SafeToSpendCalculation calc,
 ) {
   return showDialog<SafeSpendAction>(
     context: context,
@@ -24,15 +24,14 @@ Future<SafeSpendAction?> showSafeSpendDialog(
 }
 
 class _SafeSpendDialog extends StatelessWidget {
-  final DailySafeSpendCalculation calc;
+  final SafeToSpendCalculation calc;
 
   const _SafeSpendDialog({required this.calc});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.kColors;
-    final left = calc.numerator;
-    final days = calc.daysUntilPayday;
+    final left = calc.total;
     final until = DateFormat('MMM d').format(calc.nextPayday);
     final muted = GoogleFonts.dmSans(
       fontSize: 13,
@@ -48,9 +47,9 @@ class _SafeSpendDialog extends StatelessWidget {
     // What is left, then each amount set aside, as shares of the balance.
     final parts = <(double, Color)>[
       (left > 0 ? left : 0, colors.success),
-      (calc.scheduledGoalContributions, colors.icon),
-      (calc.unpaidBillsDue, colors.secondaryBorder),
-      (calc.plannedExpensesDue, colors.warning),
+      (calc.savings, colors.icon),
+      (calc.billsDue, colors.secondaryBorder),
+      (calc.plannedExpenses, colors.warning),
     ].where((part) => part.$1 > 0).toList();
     final total = parts.fold<double>(0, (sum, part) => sum + part.$1);
 
@@ -103,7 +102,7 @@ class _SafeSpendDialog extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
-                        'How your ${CurrencyFormatter.format(calc.dailySafeSpend)} is worked out',
+                        'How your ${CurrencyFormatter.format(calc.amount)} is worked out',
                         style: GoogleFonts.bricolageGrotesque(
                           fontSize: 20,
                           height: 1.25,
@@ -149,41 +148,29 @@ class _SafeSpendDialog extends StatelessWidget {
                 ),
               const SizedBox(height: 10),
               row(
-                'Total balance',
-                CurrencyFormatter.format(calc.totalLiquidBalance),
+                'Cash',
+                CurrencyFormatter.format(calc.cash),
                 bold: true,
               ),
               row(
-                'Set aside for goals',
-                '−${CurrencyFormatter.format(calc.scheduledGoalContributions)}',
-                dot: colors.icon,
-              ),
-              row(
                 'Bills due before payday',
-                '−${CurrencyFormatter.format(calc.unpaidBillsDue)}',
+                '−${CurrencyFormatter.format(calc.billsDue)}',
                 dot: colors.secondaryBorder,
               ),
               row(
+                [
+                  'Savings for this payday',
+                  if (calc.pausedGoals > 0) '${calc.pausedGoals} paused',
+                ].join(' · '),
+                '−${CurrencyFormatter.format(calc.savings)}',
+                dot: colors.icon,
+              ),
+              row(
                 'Planned expenses',
-                '−${CurrencyFormatter.format(calc.plannedExpensesDue)}',
+                '−${CurrencyFormatter.format(calc.plannedExpenses)}',
                 dot: colors.warning,
               ),
               Divider(color: colors.divider),
-              row('Left to spend', CurrencyFormatter.format(left)),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Divided over $days ${days == 1 ? 'day' : 'days'}',
-                        style: muted.copyWith(fontSize: 14),
-                      ),
-                    ),
-                    Text('until $until', style: muted),
-                  ],
-                ),
-              ),
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(16),
@@ -194,7 +181,7 @@ class _SafeSpendDialog extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Text('Safe to spend', style: strong(14.5)),
+                    Text('Safe to spend until $until', style: strong(14.5)),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Align(
@@ -202,7 +189,7 @@ class _SafeSpendDialog extends StatelessWidget {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            '${CurrencyFormatter.format(calc.dailySafeSpend)} / day',
+                            CurrencyFormatter.format(calc.amount),
                             style: GoogleFonts.bricolageGrotesque(
                               fontSize: 21,
                               fontWeight: FontWeight.w700,
@@ -219,7 +206,7 @@ class _SafeSpendDialog extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Bills, goals and planned expenses need ${CurrencyFormatter.format(-left)} more than you have, so nothing is safe to spend yet.',
+                    'Short by ${CurrencyFormatter.format(-left)}. Your bills and savings are more than your cash before payday.',
                     style: muted.copyWith(color: colors.danger),
                   ),
                 ),

@@ -41,7 +41,6 @@ const SavingsGoal _qaSmokeGoal = SavingsGoal(
   targetAmount: 30000,
   currentAmount: 5000,
   targetDate: '2027-06-01',
-  canAffordByTargetDate: true,
 );
 
 void main() {

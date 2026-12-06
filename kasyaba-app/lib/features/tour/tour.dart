@@ -43,7 +43,7 @@ const List<TourStepInfo> kTourSteps = [
     pageTarget: TourTargets.hero,
     title: 'Your safe to spend',
     body:
-        'This is how much you can spend each day until payday. Tap Breakdown to see exactly how we calculate it.',
+        'This is how much you can safely spend until payday, after bills and savings. Tap Breakdown to see exactly how we calculate it.',
   ),
   TourStepInfo(
     route: '/dashboard',

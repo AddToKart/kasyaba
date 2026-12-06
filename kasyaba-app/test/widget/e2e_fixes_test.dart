@@ -2,120 +2,151 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/files/device_files.dart';
-import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/core/utils/calendar_day.dart';
 import 'package:kasyaba/core/utils/deterministic_math.dart';
-import 'package:kasyaba/features/dashboard/widgets/hero_safe_spend_card.dart';
+import 'package:kasyaba/features/dashboard/widgets/safe_to_spend_card.dart';
 import 'package:kasyaba/app/theme/app_theme.dart';
 
-DailySafeSpendCalculation _calc(double numerator, int days) =>
-    DailySafeSpendCalculation(
-      totalLiquidBalance: numerator,
-      unpaidBillsDue: 0,
-      unpaidBillsCount: 0,
-      scheduledGoalContributions: 0,
-      activeGoalsCount: 0,
-      daysUntilPayday: days,
-      nextPayday: DateTime(2026, 11, 28 + days),
-      numerator: numerator,
-      dailySafeSpend: numerator / days,
-      paydaySchedule: '15th & 30th',
-      paydayFrequency: 'semi-monthly',
-    );
-
-TransactionEntry _expense(
-  double amount, {
-  bool isBill = false,
-  bool plannedAhead = false,
-  String status = 'posted',
-  String account = 'cash',
-  DateTime? date,
-}) => TransactionEntry(
-  id: '$amount-$isBill-$plannedAhead-$status',
-  title: 'Entry',
-  amount: amount,
-  isExpense: true,
-  date: date ?? DateTime(2026, 11, 28),
-  categoryName: 'Food',
-  accountId: account,
-  status: status,
-  isBill: isBill,
-  plannedAhead: plannedAhead,
+SafeToSpendCalculation _calc({
+  double cash = 18000,
+  double bills = 4000,
+  double savings = 1800,
+  double planned = 500,
+}) => SafeToSpendCalculation(
+  cash: cash,
+  billsDue: bills,
+  billsCount: 2,
+  savings: savings,
+  goalReserves: const [
+    GoalReserve(
+      title: 'Phone',
+      savePerPayday: 1800,
+      savedSinceLastPayday: 0,
+      paydaysLeft: 5,
+    ),
+  ],
+  plannedExpenses: planned,
+  nextPayday: DateTime(2026, 12, 15),
+  daysUntilPayday: 10,
+  paydaySchedule: '15th & 30th',
+  paydayFrequency: 'semi-monthly',
 );
 
 void main() {
-  final today = DateTime(2026, 11, 28, 15);
-
-  group('left of today\'s limit', () {
-    test('today\'s spending is taken off once', () {
-      // 12,500.50 over 2 days, then 150.25 spent.
-      final allowance = calculateTodayAllowance(_calc(12350.25, 2), [
-        _expense(150.25),
-      ], now: today);
-
-      expect(allowance.limit, closeTo(6250.25, 0.001));
-      expect(allowance.left, closeTo(6100.00, 0.001));
-    });
-
-    test('bills and expenses planned ahead were already set aside', () {
-      final allowance = calculateTodayAllowance(_calc(8835.25, 1), [
-        _expense(2500, isBill: true),
-        _expense(1000, plannedAhead: true),
-      ], now: today);
-
-      expect(allowance.spent, 0);
-      expect(allowance.left, closeTo(8835.25, 0.001));
-    });
-
-    test('other days, planned entries and left-out wallets do not count', () {
-      final allowance = calculateTodayAllowance(
-        _calc(1000, 2),
-        [
-          _expense(100, date: DateTime(2026, 11, 27)),
-          _expense(200, status: 'planned'),
-          _expense(300, account: 'savings'),
-        ],
-        excludedAccountIds: {'savings'},
-        now: today,
-      );
-
-      expect(allowance.spent, 0);
-      expect(allowance.limit, 500);
-    });
-
-    testWidgets('the Home label is never cut off with an ellipsis', (
-      tester,
-    ) async {
+  group('the safe-to-spend card (Home and the setup result)', () {
+    Future<void> pump(WidgetTester tester, Widget card) async {
       // Wide, because the test font is far wider than the app's real one.
-      tester.view.physicalSize = const Size(700, 900);
+      tester.view.physicalSize = const Size(700, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme().dark,
           home: Scaffold(
-            body: Padding(
+            body: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
-              child: HeroSafeSpendCard(
-                totalBalance: 12350.25,
-                safeSpendCalc: _calc(12350.25, 1),
-                today: const TodayAllowance(limit: 6250.25, spent: 150.25),
-                isVisible: true,
-                onToggleVisibility: () {},
-                onExpense: () {},
-                onIncome: () {},
-                onTapBreakdown: () {},
-              ),
+              child: card,
             ),
           ),
         ),
       );
+    }
 
-      final label = tester.widget<Text>(find.text('SAFE TO SPEND TODAY'));
+    testWidgets('normal: one total until payday with its breakdown', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        SafeToSpendCard(
+          calc: _calc(),
+          payPerPayout: 20000,
+          onToggleVisibility: () {},
+          onTapBreakdown: () {},
+          onExpense: () {},
+          onIncome: () {},
+        ),
+      );
+      final label = tester.widget<Text>(find.text('SAFE TO SPEND UNTIL DEC 15'));
       expect(label.overflow, isNull);
+      expect(find.text('₱11,700'), findsOneWidget);
+      expect(find.text('₱18,000'), findsOneWidget);
+      expect(find.text('−₱4,000'), findsOneWidget);
+      expect(find.text('Savings (1 goal)'), findsOneWidget);
+      expect(find.text('−₱1,800'), findsOneWidget);
+      expect(find.text('−₱500'), findsOneWidget);
+      expect(find.text('Next payday: Dec 15 · ₱20,000'), findsOneWidget);
+      // No daily amount anywhere.
+      expect(find.textContaining('/ day'), findsNothing);
+      expect(find.textContaining('For the next'), findsNothing);
+      expect(find.textContaining('Good to spend for the day'), findsNothing);
       expect(tester.takeException(), isNull);
-      expect(find.text('₱6,100.00 left'), findsOneWidget);
-      expect(find.text('For the next 1 day, until Nov 29 payday'), findsOneWidget);
+    });
+
+    testWidgets('short: ₱0 and how much more the bills and savings are', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        SafeToSpendCard(calc: _calc(cash: 3000, bills: 4000, savings: 0, planned: 0)),
+      );
+      expect(find.text('₱0'), findsOneWidget);
+      expect(
+        find.text(
+          'Your bills and savings are ₱1,000 more than your cash before payday.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Risky'), findsNothing);
+    });
+
+    testWidgets('missing bill amounts: no number and a button to add them', (
+      tester,
+    ) async {
+      var opened = false;
+      await pump(
+        tester,
+        SafeToSpendCard(
+          calc: _calc(cash: 100000, bills: 0, savings: 0, planned: 0),
+          missingBillAmounts: 8,
+          onAddBillAmounts: () => opened = true,
+        ),
+      );
+      expect(
+        find.text('Add the amounts of your 8 bills to see your safe-to-spend.'),
+        findsOneWidget,
+      );
+      expect(find.text('₱100,000'), findsNothing);
+      await tester.tap(find.text('Add bill amounts'));
+      expect(opened, isTrue);
+    });
+
+    testWidgets('a paused goal is counted in the savings row', (tester) async {
+      await pump(
+        tester,
+        SafeToSpendCard(
+          calc: SafeToSpendCalculation(
+            cash: 18000,
+            billsDue: 4000,
+            billsCount: 2,
+            savings: 1800,
+            goalReserves: const [
+              GoalReserve(
+                title: 'Phone',
+                savePerPayday: 1800,
+                savedSinceLastPayday: 0,
+                paydaysLeft: 5,
+              ),
+            ],
+            pausedGoals: 1,
+            plannedExpenses: 500,
+            nextPayday: DateTime(2026, 12, 15),
+            daysUntilPayday: 10,
+            paydaySchedule: '15th & 30th',
+            paydayFrequency: 'semi-monthly',
+          ),
+        ),
+      );
+      expect(find.text('Savings (1 goal) · 1 paused'), findsOneWidget);
     });
   });
 

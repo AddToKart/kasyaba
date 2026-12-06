@@ -3,38 +3,33 @@ import 'package:intl/intl.dart';
 import 'currency_formatter.dart';
 import 'deterministic_math.dart';
 
-/// How today looks next to the safe-to-spend figure.
-enum SafeSpendStatus { onTrack, tight, over }
+/// How the money until payday looks.
+enum SafeSpendStatus { onTrack, tight, short }
 
-/// Over: more is due before payday than there is money, or today's spending
-/// passed today's limit. Tight: 80% of today's limit is used, or a fifth of the
-/// balance or less is safe to spend.
-SafeSpendStatus safeSpendStatus(
-  DailySafeSpendCalculation calc,
-  TodayAllowance today,
-) {
-  if (calc.numerator < -0.005 || today.left < -0.005) {
-    return SafeSpendStatus.over;
-  }
-  final isMostlyUsed = today.limit > 0 && today.spent >= today.limit * 0.8;
-  final isLittleSafe = calc.numerator <= calc.totalLiquidBalance * 0.2;
-  return isMostlyUsed || isLittleSafe
+/// Short: bills, savings and planned expenses are bigger than the cash before
+/// payday. Tight: a fifth of the cash or less is safe to spend.
+SafeSpendStatus safeSpendStatus(SafeToSpendCalculation calc) {
+  if (calc.isShort) return SafeSpendStatus.short;
+  return calc.total <= calc.cash * 0.2
       ? SafeSpendStatus.tight
       : SafeSpendStatus.onTrack;
 }
 
-/// Money held back from the balance until payday: bills, goal savings and
-/// planned expenses.
-double reservedUntilPayday(DailySafeSpendCalculation calc) =>
-    calc.unpaidBillsDue +
-    calc.scheduledGoalContributions +
-    calc.plannedExpensesDue;
+/// The warning shown when money is short, in plain words.
+String shortMessage(SafeToSpendCalculation calc) =>
+    'Your bills and savings are ${CurrencyFormatter.format(calc.shortBy)} '
+    'more than your cash before payday.';
 
-String _reservedKinds(DailySafeSpendCalculation calc) {
+/// Money held back from the cash until payday: bills, goal savings and
+/// planned expenses.
+double reservedUntilPayday(SafeToSpendCalculation calc) =>
+    calc.billsDue + calc.savings + calc.plannedExpenses;
+
+String _reservedKinds(SafeToSpendCalculation calc) {
   final kinds = [
-    if (calc.unpaidBillsDue > 0) 'bills',
-    if (calc.scheduledGoalContributions > 0) 'goal savings',
-    if (calc.plannedExpensesDue > 0) 'planned expenses',
+    if (calc.billsDue > 0) 'bills',
+    if (calc.savings > 0) 'goal savings',
+    if (calc.plannedExpenses > 0) 'planned expenses',
   ];
   return switch (kinds.length) {
     0 => 'what is due',
@@ -51,24 +46,21 @@ class RecoveryStep {
 }
 
 /// What to do next. Every amount comes from the same calculation as "Safe to
-/// spend today", and [shortfallOn] from the 12-month outlook, so the steps
-/// cannot disagree with what the rest of the app shows.
+/// spend until payday", and [shortfallOn] from the 12-month outlook, so the
+/// steps cannot disagree with what the rest of the app shows.
 List<RecoveryStep> buildRecoverySteps(
-  DailySafeSpendCalculation calc,
-  TodayAllowance today, {
+  SafeToSpendCalculation calc, {
   DateTime? shortfallOn,
 }) {
   final payday = DateFormat('MMM d').format(calc.nextPayday);
-  final perDay = CurrencyFormatter.format(calc.dailySafeSpend);
   final reserved = reservedUntilPayday(calc);
   final steps = <RecoveryStep>[];
 
-  if (calc.numerator < -0.005) {
+  if (calc.isShort) {
     steps.add(
       RecoveryStep(
         'Hold off on new spending',
-        'What is due before $payday is '
-            '${CurrencyFormatter.format(-calc.numerator)} more than your balance.',
+        '${shortMessage(calc)} Your next pay is on $payday.',
       ),
     );
     if (reserved > 0) {
@@ -80,27 +72,28 @@ List<RecoveryStep> buildRecoverySteps(
         ),
       );
     }
-  } else if (calc.dailySafeSpend < 0.005) {
+    if (calc.savings > 0) {
+      steps.add(
+        const RecoveryStep(
+          'Pause a goal for now',
+          'A paused goal is not set aside, which gives you more room until '
+              'payday. Turn it on again in Goals.',
+        ),
+      );
+    }
+  } else if (CurrencyFormatter.toPesos(calc.amount) == 0) {
     steps.add(
       RecoveryStep(
         'Wait for payday if you can',
         'Nothing is left to spend safely until $payday.',
       ),
     );
-  } else if (today.left < -0.005) {
-    steps.add(
-      RecoveryStep(
-        'Keep under $perDay a day',
-        'You went ${CurrencyFormatter.format(-today.left)} over today\'s limit. '
-            'This is your safe amount a day until $payday.',
-      ),
-    );
   } else {
     steps.add(
       RecoveryStep(
-        'Keep under $perDay a day',
-        'That\'s your safe amount until $payday. Whatever you don\'t spend '
-            'adds to tomorrow\'s.',
+        'Keep within ${CurrencyFormatter.format(calc.amount)} until $payday',
+        'That is all you can spend safely until your next pay, after bills, '
+            'savings and planned expenses.',
       ),
     );
   }
@@ -114,7 +107,7 @@ List<RecoveryStep> buildRecoverySteps(
       ),
     );
   }
-  if (calc.numerator >= -0.005 && reserved > 0) {
+  if (!calc.isShort && reserved > 0) {
     steps.add(
       RecoveryStep(
         'Keep ${CurrencyFormatter.format(reserved)} aside',
@@ -125,8 +118,7 @@ List<RecoveryStep> buildRecoverySteps(
   steps.add(
     const RecoveryStep(
       'Check before a big buy',
-      'Use Test a purchase to see if it fits until payday and in the months '
-          'after.',
+      'Use Test a purchase to see if it fits your safe to spend.',
     ),
   );
   return steps;

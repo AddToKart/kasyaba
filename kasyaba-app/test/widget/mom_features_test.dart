@@ -36,8 +36,8 @@ void main() {
   final today = DateTime(2026, 11, 20);
 
   test('safe-to-spend reserves planned expenses due before payday', () {
-    final calc = calculateDailySafeSpend(
-      totalLiquidBalance: 10000,
+    final calc = calculateSafeToSpend(
+      cash: 10000,
       bills: const [],
       goals: const [],
       now: today, // next payday is Nov 30
@@ -53,9 +53,9 @@ void main() {
     );
 
     // The one on payday comes out of that paycheck instead.
-    expect(calc.plannedExpensesDue, 1500);
+    expect(calc.plannedExpenses, 1500);
     // Planned income is never counted before it arrives.
-    expect(calc.numerator, 8500);
+    expect(calc.total, 8500);
   });
 
   test('only planned entries whose date has arrived need confirming', () {

@@ -1,14 +1,18 @@
 import Decimal from 'decimal.js';
 import { prisma } from '../../config/database';
 import { toDecimalOrZero } from '../../lib/decimal';
-import { daysInMonth, daysBetween } from '../../lib/dates';
+import { daysBetween } from '../../lib/dates';
 import { endOfZonedMonth, formatZonedDate, getZonedParts, startOfZonedDay, startOfZonedMonth } from '../../lib/zoned-dates';
 import * as alertService from '../alerts/service';
-import { ledgerNow } from '../../lib/ledger-time';
-import { isPayday, paycheckAmount, paydaysLeftInMonth } from '../../lib/paydays';
+import { ledgerDay, ledgerNow } from '../../lib/ledger-time';
+import { isPayday, payInMonth, paydaysBetween, type PaySettings } from '../../lib/paydays';
+import { countsInReserve, paydaysLeftForGoal, remainingFor, savePerPayday, type GoalForSavings } from '../../lib/goal-savings';
+import { averageDailySpending } from '../../lib/everyday-spending';
+import { PAY_SOURCE_PATTERN } from './projection';
 
-type Confidence = 'high' | 'medium' | 'low';
-type HealthGrade = 'Excellent' | 'Good' | 'Fair' | 'Needs Attention';
+const DAY_MS = 86_400_000;
+
+type HealthGrade = 'Excellent' | 'Good' | 'Fair' | 'Needs Attention' | 'Not enough data';
 
 interface ForecastResult {
   actualBalance: string;
@@ -18,10 +22,69 @@ interface ForecastResult {
   projectedMonthEndIncome: string;
   projectedMonthEndExpenses: string;
   predictedMonthEndBalance: string;
-  healthScore: number;
+  /** Null when there was no income in the last 30 days to score against. */
+  healthScore: number | null;
   healthGrade: HealthGrade;
-  confidence: Confidence;
   calculationDetails: Record<string, any>;
+}
+
+// ── Month-end forecast (revision plan, formula 6) ─────────────────────
+
+export interface MonthEndInput {
+  cash: Decimal;
+  /** Pay per payout × paydays after today this month (+ today's if unpaid). */
+  payLeft: Decimal;
+  /** Allowances, side income and other expected money that is not the pay. */
+  plannedIncome: Decimal;
+  unpaidBills: Decimal;
+  plannedExpenses: Decimal;
+  goalSavings: Decimal;
+  avgDaily: Decimal;
+  /** Days after today through the end of the month. */
+  daysLeft: number;
+}
+
+/**
+ * Month-end = Cash + Pay left + Planned income − Unpaid bills − Planned
+ * expenses − Goal savings this month − Avg daily spending × Days left.
+ */
+export function computeMonthEnd(input: MonthEndInput): Decimal {
+  return input.cash
+    .plus(input.payLeft)
+    .plus(input.plannedIncome)
+    .minus(input.unpaidBills)
+    .minus(input.plannedExpenses)
+    .minus(input.goalSavings)
+    .minus(input.avgDaily.times(input.daysLeft));
+}
+
+/**
+ * Goal savings this month = save per payday × the paydays left this month, for
+ * the goals counted on each of those paydays (Active goals, and skipped goals
+ * from their next payday). The amount set aside now is the next payday's
+ * contribution, so it is not added a second time.
+ */
+export function goalSavingsForPaydays(
+  goals: GoalForSavings[],
+  paydays: Date[],
+  today: Date,
+  pay: PaySettings,
+): Decimal {
+  let total = new Decimal(0);
+  for (const goal of goals) {
+    const perPayday = savePerPayday(goal, today, pay);
+    if (perPayday.lte(0)) continue;
+    if (paydaysLeftForGoal(goal, today, pay) === 0) {
+      // The goal date has passed: the whole remaining amount is due now.
+      if (countsInReserve(goal, today)) total = total.plus(remainingFor(goal));
+      continue;
+    }
+    for (const payday of paydays) {
+      if (goal.targetDate && payday.getTime() > goal.targetDate.getTime()) continue;
+      if (countsInReserve(goal, payday)) total = total.plus(perPayday);
+    }
+  }
+  return total;
 }
 
 export async function computeSnapshot(
@@ -39,23 +102,31 @@ export async function computeSnapshot(
     },
   });
   const timeZone: string = providedTimeZone ?? user?.timezone ?? 'UTC';
-  const salaryAmount = toDecimalOrZero(user?.salaryAmount);
+  const payPerPayout = toDecimalOrZero(user?.salaryAmount);
+  const pay: PaySettings = {
+    paydayFrequency: user?.paydayFrequency,
+    paydaySchedule: user?.paydaySchedule,
+  };
   const monthStart = startOfZonedMonth(now, timeZone);
   const monthEnd = endOfZonedMonth(now, timeZone);
   const nowParts = getZonedParts(now, timeZone);
-  const elapsedDays = nowParts.day;
-  const totalDays = new Date(Date.UTC(nowParts.year, nowParts.month, 0)).getUTCDate();
-  const threeMonthsAgo = startOfZonedMonth(new Date(Date.UTC(nowParts.year, nowParts.month - 4, 1)), timeZone);
+  const today = ledgerDay(now, timeZone);
+  const lastDay = new Date(Date.UTC(nowParts.year, nowParts.month, 0));
+  const daysLeft = lastDay.getUTCDate() - nowParts.day;
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * DAY_MS);
+  const threeMonthsAgo = new Date(Date.UTC(nowParts.year, nowParts.month - 4, nowParts.day));
 
-  // --- 1. Fetch all independent user data concurrently in Batch 1 ---
   const [
-    [incomeAgg, expenseAgg, scheduledIncomeAgg, scheduledExpenseAgg],
+    [incomeAgg, expenseAgg, savingsContribAgg],
     accounts,
     billExpenses,
-    incomeHistory,
     unpaidBills,
-    savingsContribAgg,
-    [paidBills, totalBills],
+    plannedIncome,
+    plannedExpenseAgg,
+    goals,
+    [income30, spent30, saved30],
+    [paidBills, overdueBills],
+    incomeToday,
   ] = await Promise.all([
     Promise.all([
       prisma.incomeEntry.aggregate({
@@ -66,12 +137,8 @@ export async function computeSnapshot(
         where: { userId, status: 'posted', spentAt: { gte: monthStart, lte: now } },
         _sum: { amount: true },
       }),
-      prisma.incomeEntry.aggregate({
-        where: { userId, status: 'planned', receivedAt: { gte: monthStart, lte: monthEnd } },
-        _sum: { amount: true },
-      }),
-      prisma.expenseEntry.aggregate({
-        where: { userId, status: 'planned', spentAt: { gte: monthStart, lte: monthEnd } },
+      prisma.savingsContribution.aggregate({
+        where: { userId, contributedAt: { gte: monthStart, lte: now } },
         _sum: { amount: true },
       }),
     ]),
@@ -83,64 +150,61 @@ export async function computeSnapshot(
       where: { userId, expenseEntryId: { not: null } },
       select: { expenseEntryId: true },
     }),
-    prisma.incomeEntry.findMany({
-      where: {
-        userId,
-        status: 'posted',
-        receivedAt: { gte: threeMonthsAgo, lt: monthStart },
-      },
-      orderBy: { receivedAt: 'desc' },
-    }),
     prisma.billInstance.findMany({
-      where: {
-        userId,
-        status: { in: ['upcoming', 'overdue'] },
-        dueDate: { lte: monthEnd },
-      },
+      where: { userId, status: { in: ['upcoming', 'overdue'] }, dueDate: { lte: monthEnd } },
     }),
-    prisma.savingsContribution.aggregate({
-      where: { userId, contributedAt: { gte: monthStart, lte: now } },
+    prisma.incomeEntry.findMany({
+      where: { userId, status: 'planned', receivedAt: { lte: monthEnd } },
+      select: { amount: true, source: true },
+    }),
+    prisma.expenseEntry.aggregate({
+      where: { userId, status: 'planned', spentAt: { lte: monthEnd } },
       _sum: { amount: true },
     }),
+    prisma.savingsGoal.findMany({
+      where: { userId, status: { in: ['active', 'skip_this_payday'] } },
+      include: { contributions: { select: { amount: true, contributedAt: true } } },
+    }),
+    // The health score looks at the last 30 days.
     Promise.all([
-      prisma.billInstance.count({
-        where: {
-          userId,
-          status: 'paid',
-          dueDate: { gte: threeMonthsAgo, lte: now },
-        },
+      prisma.incomeEntry.aggregate({
+        where: { userId, status: 'posted', receivedAt: { gt: thirtyDaysAgo, lte: now } },
+        _sum: { amount: true },
       }),
-      prisma.billInstance.count({
-        where: {
-          userId,
-          status: { in: ['paid', 'overdue', 'cancelled'] },
-          dueDate: { gte: threeMonthsAgo, lte: now },
-        },
+      prisma.expenseEntry.aggregate({
+        where: { userId, status: 'posted', spentAt: { gt: thirtyDaysAgo, lte: now } },
+        _sum: { amount: true },
+      }),
+      prisma.savingsContribution.aggregate({
+        where: { userId, contributedAt: { gt: thirtyDaysAgo, lte: now } },
+        _sum: { amount: true },
       }),
     ]),
+    // Bills: the last 3 months. Cancelled bills are not counted.
+    Promise.all([
+      prisma.billInstance.count({
+        where: { userId, status: 'paid', dueDate: { gte: threeMonthsAgo, lte: now } },
+      }),
+      prisma.billInstance.count({
+        where: { userId, status: 'overdue', dueDate: { gte: threeMonthsAgo, lte: now } },
+      }),
+    ]),
+    prisma.incomeEntry.aggregate({
+      where: { userId, status: 'posted', receivedAt: { gte: today, lt: new Date(today.getTime() + DAY_MS) } },
+      _sum: { amount: true },
+    }),
   ]);
 
   const incomeMTD = toDecimalOrZero(incomeAgg._sum.amount);
   const expensesMTD = toDecimalOrZero(expenseAgg._sum.amount);
-  const scheduledIncome = toDecimalOrZero(scheduledIncomeAgg._sum.amount);
-  const scheduledExpenses = toDecimalOrZero(scheduledExpenseAgg._sum.amount);
+  const savingsMTD = toDecimalOrZero(savingsContribAgg._sum.amount);
   const accountIds = accounts.map((a) => a.id);
   const billExpenseIds = billExpenses.map((b) => b.expenseEntryId!).filter(Boolean);
 
-  // --- 2. Batch 2: Account groupBys (skipped if no accounts) & expense history ---
-  const expenseHistoryWhere: any = {
-    userId,
-    status: 'posted',
-    spentAt: { gte: threeMonthsAgo, lt: monthStart },
-  };
-  if (billExpenseIds.length > 0) {
-    expenseHistoryWhere.id = { notIn: billExpenseIds };
-  }
-
   const [
     [incByAccount, expByAccount, savingsByAccount, outgoingByAccount, incomingByAccount],
-    expenseHistory,
-    billsPaidMTDAgg,
+    recentEveryday,
+    firstRecord,
   ] = await Promise.all([
     accountIds.length === 0
       ? Promise.resolve([[], [], [], [], []])
@@ -171,25 +235,18 @@ export async function computeSnapshot(
             _sum: { amount: true },
           }),
         ]),
+    // Everyday spending: posted, not a bill payment, in the last 30 days.
     prisma.expenseEntry.findMany({
-      where: expenseHistoryWhere,
-      orderBy: { spentAt: 'desc' },
+      where: {
+        userId,
+        status: 'posted',
+        spentAt: { gte: new Date(today.getTime() - 30 * DAY_MS), lte: now },
+        ...(billExpenseIds.length > 0 ? { id: { notIn: billExpenseIds } } : {}),
+      },
+      select: { amount: true, spentAt: true },
     }),
-    billExpenseIds.length === 0
-      ? Promise.resolve({ _sum: { amount: null } })
-      : prisma.expenseEntry.aggregate({
-          where: {
-            userId,
-            id: { in: billExpenseIds },
-            status: 'posted',
-            spentAt: { gte: monthStart, lte: now },
-          },
-          _sum: { amount: true },
-        }),
+    firstRecordOn(userId, now),
   ]);
-
-  const billsPaidMTD = toDecimalOrZero(billsPaidMTDAgg._sum.amount);
-  const variableExpensesMTD = Decimal.max(0, expensesMTD.minus(billsPaidMTD));
 
   const incMap = new Map(incByAccount.map((r) => [r.accountId, toDecimalOrZero(r._sum.amount)]));
   const expMap = new Map(expByAccount.map((r) => [r.accountId, toDecimalOrZero(r._sum.amount)]));
@@ -206,154 +263,117 @@ export async function computeSnapshot(
       .plus(incomingMap.get(acc.id) ?? 0);
   }, new Decimal(0));
 
-  // --- 3. Income projection (F7: Onboarding stability) ---
-  const monthlyIncome: { [key: string]: Decimal } = {};
-  for (const entry of incomeHistory) {
-    const p = getZonedParts(entry.receivedAt, timeZone);
-    const key = `${p.year}-${p.month}`;
-    monthlyIncome[key] = (monthlyIncome[key] || new Decimal(0)).plus(toDecimalOrZero(entry.amount));
+  // Pay left this month: the paydays after today, plus today's paycheck when
+  // today is payday and it has not been recorded yet.
+  const hasPay = payPerPayout.gt(0);
+  const paydaysLeft = paydaysBetween(today, lastDay, pay);
+  if (hasPay && isPayday(today, pay) && toDecimalOrZero(incomeToday._sum.amount).lte(0)) {
+    paydaysLeft.unshift(today);
   }
+  const payLeft = hasPay ? payPerPayout.times(paydaysLeft.length) : new Decimal(0);
 
-  const monthlyValues = Object.values(monthlyIncome);
-  const projectedIncome = computeProjectedIncome(monthlyValues, incomeMTD, salaryAmount);
+  // With pay set up, a planned "salary" is the paycheck already counted.
+  const plannedIncomeTotal = plannedIncome
+    .filter((e) => !(hasPay && PAY_SOURCE_PATTERN.test(e.source)))
+    .reduce((sum, e) => sum.plus(toDecimalOrZero(e.amount)), new Decimal(0));
+  const unpaidBillsTotal = unpaidBills.reduce(
+    (sum, b) => sum.plus(toDecimalOrZero(b.amount)),
+    new Decimal(0),
+  );
+  const plannedExpensesTotal = toDecimalOrZero(plannedExpenseAgg._sum.amount);
 
-  // --- 4. Expense projection ---
-  const monthlyExpenses: { [key: string]: Decimal } = {};
-  for (const entry of expenseHistory) {
-    const p = getZonedParts(entry.spentAt, timeZone);
-    const key = `${p.year}-${p.month}`;
-    monthlyExpenses[key] = (monthlyExpenses[key] || new Decimal(0)).plus(toDecimalOrZero(entry.amount));
-  }
-
-  const expMonthlyValues = Object.values(monthlyExpenses);
-  let projectedVariableExpenses: Decimal;
-
-  if (expMonthlyValues.length >= 3) {
-    projectedVariableExpenses = expMonthlyValues[0]?.times(0.5)
-      .plus(expMonthlyValues[1]?.times(0.3) || new Decimal(0))
-      .plus(expMonthlyValues[2]?.times(0.2) || new Decimal(0));
-  } else if (expMonthlyValues.length >= 1 || elapsedDays >= 30) {
-    const dailyAvg = variableExpensesMTD.div(elapsedDays || 1);
-    projectedVariableExpenses = dailyAvg.times(totalDays);
-  } else {
-    projectedVariableExpenses = variableExpensesMTD.div(elapsedDays || 1).times(totalDays);
-  }
-
-  const dataConfidence: Confidence = computeDataConfidence(
-    expMonthlyValues.length,
-    monthlyValues.length,
-    elapsedDays,
-    salaryAmount.gt(0),
+  const goalSavings = goalSavingsForPaydays(
+    goals.map((g) => ({
+      target: toDecimalOrZero(g.targetAmount),
+      saved: g.contributions
+        .filter((c) => c.contributedAt <= now)
+        .reduce((sum, c) => sum.plus(toDecimalOrZero(c.amount)), new Decimal(0)),
+      targetDate: g.targetDate,
+      status: g.status,
+      skipUntil: g.skipUntil,
+    })),
+    paydaysLeft,
+    today,
+    pay,
   );
 
-  // --- 5. Known upcoming bills and total bills for month ---
-  const billsTotal = unpaidBills.reduce(
-    (s, b) => s.plus(toDecimalOrZero(b.amount)),
-    new Decimal(0)
-  );
-  const totalMonthBills = billsPaidMTD.plus(billsTotal);
-
-  // --- 6. Projected month end ---
-  // Known future-dated entries are part of the month-end plan, but not today's
-  // actual balance or month-to-date totals. Use the larger of the statistical
-  // projection and the explicitly scheduled amount to avoid double-counting a
-  // scheduled entry that the projection already covers.
-  const knownMonthEndIncome = incomeMTD.plus(scheduledIncome);
-  const projectedMonthEndIncomeVal = projectedIncome.gt(knownMonthEndIncome)
-    ? projectedIncome
-    : knownMonthEndIncome;
-
-  const knownMonthEndVariable = variableExpensesMTD.plus(scheduledExpenses);
-  const projectedVariableExpensesVal = projectedVariableExpenses.gt(knownMonthEndVariable)
-    ? projectedVariableExpenses
-    : knownMonthEndVariable;
-  const projectedMonthEndExpensesVal = Decimal.max(
-    projectedVariableExpensesVal.plus(totalMonthBills),
-    expensesMTD.plus(scheduledExpenses),
+  const average = averageDailySpending(
+    recentEveryday.map((e) => ({ date: e.spentAt, amount: toDecimalOrZero(e.amount) })),
+    firstRecord,
+    today,
   );
 
-  // The balance already holds whatever arrived before now, recorded or not
-  // (a new account starts from an opening balance). With pay set up, only the
-  // paydays still ahead are added. The usual monthly income above stays the
-  // baseline for the health score.
-  let incomeStillExpected = projectedMonthEndIncomeVal.minus(incomeMTD);
-  if (salaryAmount.gt(0)) {
-    const pay = {
-      paydayFrequency: user?.paydayFrequency,
-      paydaySchedule: user?.paydaySchedule,
-    };
-    const today = new Date(Date.UTC(nowParts.year, nowParts.month - 1, nowParts.day));
-    let paychecks = paydaysLeftInMonth(today, pay);
-    if (isPayday(today, pay)) {
-      const receivedToday = await prisma.incomeEntry.aggregate({
-        where: {
-          userId,
-          status: 'posted',
-          receivedAt: { gte: today, lt: new Date(today.getTime() + 86_400_000) },
-        },
-        _sum: { amount: true },
-      });
-      if (toDecimalOrZero(receivedToday._sum.amount).lte(0)) paychecks += 1;
-    }
-    incomeStillExpected = Decimal.max(
-      paycheckAmount(salaryAmount, pay.paydayFrequency).times(paychecks),
-      scheduledIncome,
-    );
-  }
-  const expectedMonthIncome = incomeMTD.plus(incomeStillExpected);
+  const predictedMonthEndBalance = computeMonthEnd({
+    cash: actualBalance,
+    payLeft,
+    plannedIncome: plannedIncomeTotal,
+    unpaidBills: unpaidBillsTotal,
+    plannedExpenses: plannedExpensesTotal,
+    goalSavings,
+    avgDaily: average.daily,
+    daysLeft,
+  });
+  const everydayLeft = average.daily.times(daysLeft);
+  const projectedMonthEndIncome = incomeMTD.plus(payLeft).plus(plannedIncomeTotal);
+  const projectedMonthEndExpenses = expensesMTD
+    .plus(unpaidBillsTotal)
+    .plus(plannedExpensesTotal)
+    .plus(everydayLeft);
 
-  const predictedMonthEndBalance = actualBalance
-    .plus(incomeStillExpected)
-    .minus(projectedMonthEndExpensesVal.minus(expensesMTD));
-
-  // --- 7. Savings ---
-  const savingsMTD = toDecimalOrZero(savingsContribAgg._sum.amount);
-
-  // --- 8. Bill payment rate (last 3 months) ---
-  const billPaymentRate = totalBills > 0 ? paidBills / totalBills : -1;
-
-  // --- 9. Health Score ---
-  const healthResult = computeHealthScore({
-    incomeMTD,
-    expensesMTD,
-    savingsMTD,
-    projectedMonthEndExpenses: projectedMonthEndExpensesVal,
-    projectedMonthEndIncome: projectedMonthEndIncomeVal,
-    actualBalance,
-    predictedMonthEndBalance,
-    userId,
-    now,
-    billPaymentRate,
+  const health = computeHealthScore({
+    income: toDecimalOrZero(income30._sum.amount),
+    saved: toDecimalOrZero(saved30._sum.amount),
+    spent: toDecimalOrZero(spent30._sum.amount),
+    billsPaid: paidBills,
+    billsOverdue: overdueBills,
   });
 
-  // --- 10. Build result ---
-  const result: ForecastResult = {
+  return {
     actualBalance: actualBalance.toFixed(2),
     incomeMonthToDate: incomeMTD.toFixed(2),
     expensesMonthToDate: expensesMTD.toFixed(2),
     savingsMonthToDate: savingsMTD.toFixed(2),
-    projectedMonthEndIncome: expectedMonthIncome.toFixed(2),
-    projectedMonthEndExpenses: projectedMonthEndExpensesVal.toFixed(2),
+    projectedMonthEndIncome: projectedMonthEndIncome.toFixed(2),
+    projectedMonthEndExpenses: projectedMonthEndExpenses.toFixed(2),
     predictedMonthEndBalance: predictedMonthEndBalance.toFixed(2),
-    healthScore: healthResult.score,
-    healthGrade: healthResult.grade,
-    confidence: dataConfidence,
+    healthScore: health.score,
+    healthGrade: health.grade,
     calculationDetails: {
-      version: '1.0.0',
-      confidence: dataConfidence,
-      elapsedDays,
-      totalDays,
-      monthlyIncomeHistory: monthlyValues.map((v) => v.toFixed(2)),
-      monthlyExpenseHistory: expMonthlyValues.map((v) => v.toFixed(2)),
-      scheduledIncomeThisMonth: scheduledIncome.toFixed(2),
-      scheduledExpensesThisMonth: scheduledExpenses.toFixed(2),
+      version: '2.0.0',
+      cash: actualBalance.toFixed(2),
+      payPerPayout: payPerPayout.toFixed(2),
+      paydaysLeft: paydaysLeft.length,
+      payLeft: payLeft.toFixed(2),
+      plannedIncome: plannedIncomeTotal.toFixed(2),
+      unpaidBills: unpaidBillsTotal.toFixed(2),
       unpaidBillsCount: unpaidBills.length,
-      unpaidBillsTotal: billsTotal.toFixed(2),
-      savingsRate: incomeMTD.gt(0) ? savingsMTD.div(incomeMTD).times(100).toFixed(2) : '0.00',
+      plannedExpenses: plannedExpensesTotal.toFixed(2),
+      goalSavings: goalSavings.toFixed(2),
+      avgDailySpending: average.daily.toDecimalPlaces(2).toFixed(2),
+      averageDays: average.days,
+      daysLeft,
+      health: health.parts,
     },
   };
+}
 
-  return result;
+/** The first posted income or expense, which starts the average's N. */
+export async function firstRecordOn(userId: string, now: Date): Promise<Date | null> {
+  const [income, expense] = await Promise.all([
+    prisma.incomeEntry.findFirst({
+      where: { userId, status: 'posted', receivedAt: { lte: now } },
+      orderBy: { receivedAt: 'asc' },
+      select: { receivedAt: true },
+    }),
+    prisma.expenseEntry.findFirst({
+      where: { userId, status: 'posted', spentAt: { lte: now } },
+      orderBy: { spentAt: 'asc' },
+      select: { spentAt: true },
+    }),
+  ]);
+  const dates = [income?.receivedAt, expense?.spentAt].filter((d): d is Date => d != null);
+  if (dates.length === 0) return null;
+  return new Date(Math.min(...dates.map((d) => d.getTime())));
 }
 
 export async function createDailySnapshot(
@@ -387,7 +407,7 @@ export async function createDailySnapshot(
       predictedMonthEndBalance: result.predictedMonthEndBalance,
       healthScore: result.healthScore,
       healthGrade: result.healthGrade,
-      calculationVersion: '1.0.0',
+      calculationVersion: '2.0.0',
       calculationDetails: result.calculationDetails,
     },
     create: {
@@ -402,7 +422,7 @@ export async function createDailySnapshot(
       predictedMonthEndBalance: result.predictedMonthEndBalance,
       healthScore: result.healthScore,
       healthGrade: result.healthGrade,
-      calculationVersion: '1.0.0',
+      calculationVersion: '2.0.0',
       calculationDetails: result.calculationDetails,
     },
   });
@@ -679,9 +699,13 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
   const expensesMTD = toDecimalOrZero(currentSnapshot.expensesMonthToDate);
   const incomeMTD = toDecimalOrZero(currentSnapshot.incomeMonthToDate);
 
-  // Compared with the usual monthly pay when that is higher than what has been
-  // recorded so far; with neither there is nothing to compare spending with.
-  const monthlyPay = toDecimalOrZero(user.salaryAmount);
+  // Compared with this month's pay (pay per payout × its paydays) when that is
+  // higher than what has been recorded so far; with neither there is nothing
+  // to compare spending with.
+  const monthlyPay = payInMonth(toDecimalOrZero(user.salaryAmount), ledgerDay(now, timeZone), {
+    paydayFrequency: user.paydayFrequency,
+    paydaySchedule: user.paydaySchedule,
+  });
   const usualIncome = Decimal.max(incomeMTD, monthlyPay);
   const incomeLabel = monthlyPay.gt(incomeMTD) ? 'monthly pay' : 'recorded income';
   if (usualIncome.gt(0) && expensesMTD.gt(usualIncome.times(0.8))) {
@@ -750,284 +774,46 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
   }
 }
 
-export interface RecoveryPlanOutput {
-  healthScore: number;
-  healthGrade: string;
-  summaryMessage: string;
-  rootCauses: {
-    title: string;
-    description: string;
-    severity: 'critical' | 'warning' | 'info';
-  }[];
-  recommendedDailySpendLimit: number;
-  daysRemainingInMonth: number;
-  safeLiquidCash: number;
-  estimatedRecoveryDate: string | null;
-  actionSteps: {
-    stepNumber: number;
-    title: string;
-    description: string;
-    icon: string;
-  }[];
-}
-
-export async function evaluateFinancialRecoveryAnalysis(userId: string): Promise<RecoveryPlanOutput> {
-  const now = new Date();
-  const snapshot = await computeSnapshot(userId);
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { minimumBalanceThreshold: true, salaryAmount: true, timezone: true },
-  });
-  const timeZone = user?.timezone ?? 'UTC';
-
-  const activeBills = await prisma.billInstance.findMany({
-    where: {
-      userId,
-      status: { in: ['upcoming', 'overdue'] },
-      dueDate: { lte: new Date(now.getTime() + 30 * 86400000) },
-    },
-  });
-
-  const totalBills = activeBills.reduce(
-    (sum, b) => sum.plus(toDecimalOrZero(b.amount)),
-    new Decimal(0),
-  );
-  const minThreshold = toDecimalOrZero(user?.minimumBalanceThreshold);
-  const actualBalance = toDecimalOrZero(snapshot.actualBalance);
-  const expensesMTD = toDecimalOrZero(snapshot.expensesMonthToDate);
-  const incomeMTD = toDecimalOrZero(snapshot.incomeMonthToDate);
-  const projectedMonthEnd = toDecimalOrZero(snapshot.predictedMonthEndBalance);
-
-  const parts = getZonedParts(now, timeZone);
-  const daysInMonthTotal = new Date(parts.year, parts.month, 0).getDate();
-  const daysRemaining = Math.max(1, daysInMonthTotal - parts.day);
-
-  const safeLiquidCash = actualBalance.minus(totalBills).minus(minThreshold);
-  const rawDailyLimit = safeLiquidCash.gt(0)
-    ? safeLiquidCash.div(daysRemaining)
-    : new Decimal(0);
-  const recommendedDailySpendLimit = Decimal.max(0, rawDailyLimit.floor()).toNumber();
-
-  const rootCauses: { title: string; description: string; severity: 'critical' | 'warning' | 'info' }[] = [];
-
-  if (expensesMTD.gt(incomeMTD) && incomeMTD.gt(0)) {
-    rootCauses.push({
-      title: 'Expense Spike Exceeds Income',
-      description: `Your MTD expenses (₱${expensesMTD.toFixed(2)}) have exceeded your MTD income (₱${incomeMTD.toFixed(2)}).`,
-      severity: 'critical',
-    });
-  } else if (expensesMTD.gt(0) && incomeMTD.lte(0)) {
-    rootCauses.push({
-      title: 'Expenses Recorded Without Salary/Income',
-      description: `Recorded ₱${expensesMTD.toFixed(2)} in expenses without a salary or income baseline configured.`,
-      severity: 'warning',
-    });
-  }
-
-  if (projectedMonthEnd.lt(minThreshold)) {
-    rootCauses.push({
-      title: 'Projected Month-End Below Safety Buffer',
-      description: `Projected month-end balance (₱${projectedMonthEnd.toFixed(2)}) falls below your ₱${minThreshold.toFixed(2)} safety buffer.`,
-      severity: projectedMonthEnd.lt(0) ? 'critical' : 'warning',
-    });
-  }
-
-  if (totalBills.gt(0) && actualBalance.lt(totalBills)) {
-    rootCauses.push({
-      title: 'Upcoming Bills Exceed Current Liquid Balance',
-      description: `Upcoming 30-day bills total ₱${totalBills.toFixed(2)}, which exceeds liquid balance (₱${actualBalance.toFixed(2)}).`,
-      severity: 'critical',
-    });
-  }
-
-  if (rootCauses.length === 0) {
-    rootCauses.push({
-      title: 'Normal Operations',
-      description: 'Your cash flow velocity and balance safety buffer are currently in healthy shape.',
-      severity: 'info',
-    });
-  }
-
-  let estimatedRecoveryDate: string | null = null;
-  const observedMonthlyCashflow = toDecimalOrZero(snapshot.incomeMonthToDate).minus(
-    toDecimalOrZero(snapshot.expensesMonthToDate),
-  );
-  const dailySurplus = observedMonthlyCashflow.gt(0)
-    ? observedMonthlyCashflow.div(30)
-    : new Decimal(0);
-
-  if (safeLiquidCash.lt(0) && dailySurplus.gt(0)) {
-    const deficit = safeLiquidCash.abs();
-    const daysNeeded = Math.ceil(deficit.div(dailySurplus).toNumber());
-    const recoverDate = new Date(now.getTime() + daysNeeded * 86400000);
-    estimatedRecoveryDate = recoverDate.toISOString().split('T')[0];
-  }
-
-  const actionSteps = [
-    {
-      stepNumber: 1,
-      title: `Cap Daily Variable Spend at ₱${recommendedDailySpendLimit.toFixed(0)}/day`,
-      description: `For the remaining ${daysRemaining} days of this month, limit discretionary spending to ₱${recommendedDailySpendLimit.toFixed(0)} per day to protect your bill buffer.`,
-      icon: 'savings',
-    },
-    {
-      stepNumber: 2,
-      title: `Secure ₱${totalBills.toFixed(0)} Bill Reserve`,
-      description: `Keep at least ₱${totalBills.toFixed(0)} untouchable in your main account to cover 30-day upcoming bill payments without penalties.`,
-      icon: 'receipt',
-    },
-    {
-      stepNumber: 3,
-      title: 'Pause Non-Essential Purchases',
-      description: 'Avoid large gadget, dining, or luxury expenses until your health score rebounds above 70 (Good).',
-      icon: 'pause_circle',
-    },
-  ];
-
-  let summaryMessage = 'Your overall finances look healthy and on track.';
-  if (snapshot.healthGrade === 'Needs Attention') {
-    summaryMessage = `Attention required: Recent expenses have created a cash flow deficit. Follow the recovery plan below to reach balance stability.`;
-  } else if (snapshot.healthGrade === 'Fair') {
-    summaryMessage = `Caution: Your cash flow buffer is tight. Pacing your daily spending will maintain healthy balance resilience.`;
-  }
-
-  return {
-    healthScore: snapshot.healthScore,
-    healthGrade: snapshot.healthGrade,
-    summaryMessage,
-    rootCauses,
-    recommendedDailySpendLimit,
-    daysRemainingInMonth: daysRemaining,
-    safeLiquidCash: safeLiquidCash.toNumber(),
-    estimatedRecoveryDate,
-    actionSteps,
-  };
-}
+// ── Financial health score (revision plan, formula 9) ─────────────────
 
 export interface HealthInput {
-  incomeMTD: Decimal;
-  expensesMTD: Decimal;
-  savingsMTD: Decimal;
-  projectedMonthEndExpenses: Decimal;
-  projectedMonthEndIncome?: Decimal;
-  actualBalance: Decimal;
-  predictedMonthEndBalance: Decimal;
-  userId?: string;
-  now?: Date;
-  billPaymentRate: number; // -1 means no billing history
+  /** Income, saved and spent: the last 30 days. */
+  income: Decimal;
+  saved: Decimal;
+  /** All expenses. */
+  spent: Decimal;
+  /** Bills over the last 3 months; cancelled ones are not counted. */
+  billsPaid: number;
+  billsOverdue: number;
 }
 
 export interface HealthOutput {
-  score: number;
+  /** Null when there was no income to score against. */
+  score: number | null;
   grade: HealthGrade;
+  parts: { savings: number; bills: number; spending: number } | null;
 }
 
+/**
+ * Three parts whose points add straight to 100. The raw ratios are compared,
+ * not rounded percentages, so 9.5% gets 10 points and 90.5% gets 15.
+ */
 export function computeHealthScore(input: HealthInput): HealthOutput {
-  const { incomeMTD, savingsMTD } = input;
+  if (input.income.lte(0)) return { score: null, grade: 'Not enough data', parts: null };
 
-  // --- Savings score (30%) ---
-  const savingsRate = incomeMTD.gt(0) ? Number(savingsMTD.div(incomeMTD)) : 0;
-  const savingsScore = (() => {
-    if (savingsRate >= 0.20) return 100;
-    if (savingsRate >= 0.10) return 70 + (savingsRate - 0.10) / 0.10 * 29;
-    if (savingsRate > 0) return 30 + (savingsRate / 0.10) * 39;
-    return 0;
-  })();
+  const s = input.saved.div(input.income);
+  const savings = s.gte(0.2) ? 40 : s.gte(0.1) ? 25 : s.gt(0) ? 10 : 0;
 
-  // --- Budget score (30%) ---
-  // Compares full-month projected expenses against full-month projected income
-  // (falling back to incomeMTD if projected income is absent or non-positive).
-  const budgetTotal = input.projectedMonthEndExpenses.toNumber();
-  const effectiveIncome = (input.projectedMonthEndIncome && input.projectedMonthEndIncome.gt(0))
-    ? input.projectedMonthEndIncome.toNumber()
-    : incomeMTD.toNumber();
-  const budgetRatio = effectiveIncome > 0 ? budgetTotal / effectiveIncome : 1;
+  const due = input.billsPaid + input.billsOverdue;
+  const b = due === 0 ? null : input.billsPaid / due;
+  const bills = b == null ? 30 : b >= 0.95 ? 30 : b >= 0.8 ? 20 : b >= 0.5 ? 10 : 0;
 
-  const budgetScore = (() => {
-    if (budgetRatio <= 0.90) return 100;
-    if (budgetRatio <= 1.00) return 70 + (1 - budgetRatio) / 0.10 * 29;
-    if (budgetRatio <= 1.15) return 30 + (1.15 - budgetRatio) / 0.15 * 39;
-    return Math.max(0, 30 - (budgetRatio - 1.15) / 0.15 * 30);
-  })();
-  // --- Bill reliability score (20%) ---
-  const rate = input.billPaymentRate;
-  let billScore: number;
-  if (rate === -1) {
-    billScore = 85; // No bill history
-  } else if (rate >= 0.95) {
-    billScore = 100;
-  } else if (rate >= 0.80) {
-    billScore = 70 + (rate - 0.80) / 0.15 * 29;
-  } else if (rate >= 0.50) {
-    billScore = 30 + (rate - 0.50) / 0.30 * 39;
-  } else {
-    billScore = Math.max(0, rate / 0.50 * 30);
-  }
-  // --- Balance resilience score (20%) ---
-  const resilienceIncome = effectiveIncome;
-  const projectedBalance = input.predictedMonthEndBalance.toNumber();
-  const resilienceScore = projectedBalance > 0
-    ? Math.min(100, 50 + (projectedBalance / (resilienceIncome || 1)) * 100)
-    : Math.max(0, 50 + (projectedBalance / (resilienceIncome || 1)) * 50);
+  const x = input.spent.div(input.income);
+  const spending = x.lte(0.9) ? 30 : x.lte(1) ? 15 : 0;
 
-  // --- Composite ---
-  const totalScore = Math.round(
-    savingsScore * 0.30 + budgetScore * 0.30 + billScore * 0.20 + resilienceScore * 0.20
-  );
-
-  let grade: HealthGrade;
-  if (totalScore >= 85) grade = 'Excellent';
-  else if (totalScore >= 70) grade = 'Good';
-  else if (totalScore >= 50) grade = 'Fair';
-  else grade = 'Needs Attention';
-
-  return { score: totalScore, grade };
-}
-
-export function computeProjectedIncome(
-  monthlyValues: Decimal[],
-  incomeMTD: Decimal,
-  salaryAmount: Decimal,
-): Decimal {
-  if (monthlyValues.length >= 3) {
-    return monthlyValues[0]!
-      .times(0.5)
-      .plus(monthlyValues[1]?.times(0.3) || new Decimal(0))
-      .plus(monthlyValues[2]?.times(0.2) || new Decimal(0));
-  } else if (monthlyValues.length > 0) {
-    const avgHistoricalIncome = monthlyValues
-      .reduce((s, v) => s.plus(v), new Decimal(0))
-      .div(monthlyValues.length);
-    if (salaryAmount.gt(0)) {
-      return Decimal.max(salaryAmount, avgHistoricalIncome, incomeMTD);
-    }
-    return Decimal.max(avgHistoricalIncome, incomeMTD);
-  } else {
-    // Month 1 onboarding (no prior historical months)
-    if (salaryAmount.gt(0)) {
-      return Decimal.max(salaryAmount, incomeMTD);
-    }
-    return incomeMTD;
-  }
-}
-
-export function computeDataConfidence(
-  expenseMonthsCount: number,
-  incomeMonthsCount: number,
-  elapsedDays: number,
-  hasSalary: boolean,
-): Confidence {
-  const hasFullExpenseHistory = expenseMonthsCount >= 3;
-  const hasFullIncomeHistory = incomeMonthsCount >= 3;
-  const hasPartialHistory =
-    (expenseMonthsCount >= 1 || elapsedDays >= 30) &&
-    (incomeMonthsCount >= 1 || hasSalary);
-
-  if (hasFullExpenseHistory && hasFullIncomeHistory) {
-    return 'high';
-  } else if (hasPartialHistory || (hasFullExpenseHistory && hasSalary)) {
-    return 'medium';
-  } else {
-    return 'low';
-  }
+  const score = savings + bills + spending;
+  const grade: HealthGrade = score >= 85
+    ? 'Excellent'
+    : score >= 70 ? 'Good' : score >= 50 ? 'Fair' : 'Needs Attention';
+  return { score, grade, parts: { savings, bills, spending } };
 }

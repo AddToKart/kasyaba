@@ -66,11 +66,53 @@ void main() {
     );
   });
 
-  test('converts each answer to the monthly amount that is saved', () {
-    expect(monthlyAmount(25000, PayFrequency.twiceAMonth), 25000);
-    expect(monthlyAmount(1200, PayFrequency.weekly), 5200);
-    expect(monthlyAmount(1200, PayFrequency.every2Weeks), 2600);
-    expect(amountPerPayday(25000, PayFrequency.twiceAMonth), 12500);
-    expect(amountPerPayday(1200, PayFrequency.weekly), 1200);
+  test('9: the Profile reads "₱20,000 every 15th and 30th"', () {
+    expect(
+      describePay(20000, 'semi-monthly', '15th & 30th'),
+      '₱20,000 every 15th and 30th',
+    );
+    expect(
+      describePay(100000, 'bi-weekly', 'from 2026-12-06'),
+      '₱100,000 every other Sunday',
+    );
+    expect(describePay(30000, 'monthly', '30th'), '₱30,000 every 30th');
+    expect(
+      describePay(3600, 'daily', 'from 2026-12-12'),
+      '₱3,600 every Saturday',
+    );
+  });
+
+  test(
+    '8: daily pay is the daily rate × workdays, paid on the next Saturday',
+    () {
+      expect(dailyPayPerPayout(600, 6), 3600);
+      // Today is Saturday Dec 5, so the next Saturday is Dec 12.
+      expect(
+        nextWeekday(DateTime(2026, 12, 5), DateTime.saturday),
+        DateTime(2026, 12, 12),
+      );
+      expect(
+        nextWeekday(DateTime(2026, 12, 3), DateTime.saturday),
+        DateTime(2026, 12, 5),
+      );
+    },
+  );
+
+  test('reads the saved frequency back into the four answers', () {
+    expect(
+      PaySchedule.of(PayFrequency.parse('bi-weekly')!),
+      PaySchedule.twiceAMonth,
+    );
+    expect(
+      PaySchedule.of(PayFrequency.parse('semi-monthly')!),
+      PaySchedule.twiceAMonth,
+    );
+    expect(PayFrequency.parse('biweekly'), PayFrequency.every2Weeks);
+    expect(PaySchedule.values.map((s) => s.label), [
+      'Daily (arawan)',
+      'Weekly',
+      'Twice a month (kinsenas)',
+      'Monthly',
+    ]);
   });
 }

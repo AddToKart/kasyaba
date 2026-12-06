@@ -16,10 +16,10 @@ import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/core/providers/projection_provider.dart';
 import 'package:kasyaba/core/utils/bill_schedule.dart';
 import 'package:kasyaba/core/utils/category_icon_helper.dart';
+import 'package:kasyaba/core/utils/deterministic_math.dart';
 import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/kasyaba/data/purchase_presets.dart';
 import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
-import 'package:kasyaba/features/kasyaba/widgets/coming_months_panel.dart';
 import 'package:kasyaba/features/kasyaba/widgets/quick_picks.dart';
 import 'package:kasyaba/features/planning/screens/outlook_screen.dart';
 import 'package:kasyaba/features/planning/screens/planning_screen.dart';
@@ -166,12 +166,12 @@ void main() {
         find.text('BALANCE ON ${monthEnd().toUpperCase()}'),
         findsOneWidget,
       );
-      expect(find.text('₱12,000.00'), findsOneWidget);
+      expect(find.text('₱12,000'), findsOneWidget);
       // It adds up: 10,000 now + 30,000 in - 28,000 out.
       expect(
         find.text(
-          '₱10,000.00 now, plus ₱30,000.00 still expected in, less '
-          '₱28,000.00 still expected out.',
+          '₱10,000 now, plus ₱30,000 still expected in, less '
+          '₱28,000 still expected out.',
         ),
         findsOneWidget,
       );
@@ -193,7 +193,7 @@ void main() {
       expect(
         find.text(
           'Money may run short on ${DateFormat('MMM d').format(first)}. '
-          'The lowest point is -₱6,585.00 on '
+          'The lowest point is -₱6,585 on '
           '${DateFormat('MMM d').format(lowest)}.',
         ),
         findsOneWidget,
@@ -248,19 +248,19 @@ void main() {
         expect(find.text(label), findsOneWidget, reason: label);
       }
       // 30,000 - 12,000 - 500 - 9,000, the same in both cards.
-      expect(find.text('₱8,500.00'), findsNWidgets(2));
-      expect(find.text('+₱30,000.00'), findsNWidgets(2));
-      expect(find.text('−₱9,000.00'), findsNWidgets(2));
-      expect(find.text('−₱12,000.00'), findsOneWidget);
-      expect(find.text('−₱500.00'), findsOneWidget);
-      expect(find.text('−₱12,500.00'), findsOneWidget);
+      expect(find.text('₱8,500'), findsNWidgets(2));
+      expect(find.text('+₱30,000'), findsNWidgets(2));
+      expect(find.text('−₱9,000'), findsNWidgets(2));
+      expect(find.text('−₱12,000'), findsOneWidget);
+      expect(find.text('−₱500'), findsOneWidget);
+      expect(find.text('−₱12,500'), findsOneWidget);
     });
 
     testWidgets('shows where the spending went, biggest first', (tester) async {
       await pump(tester);
 
       expect(find.text('Where your spending went'), findsOneWidget);
-      expect(find.text('₱50.00'), findsOneWidget);
+      expect(find.text('₱50'), findsOneWidget);
       expect(find.text('Food 80%'), findsOneWidget);
       expect(find.text('Transport 20%'), findsOneWidget);
       expect(
@@ -307,11 +307,11 @@ void main() {
 
       expect(find.textContaining('BALANCE BY THE END OF'), findsOneWidget);
       // The end of the last month, not just the end of this one.
-      expect(find.text('₱36,000.00'), findsWidgets);
+      expect(find.text('₱36,000'), findsWidgets);
       expect(find.textContaining('Next payday:'), findsOneWidget);
       expect(find.textContaining('You stay above ₱0.'), findsOneWidget);
       expect(
-        find.textContaining('your average over the last 90 days'),
+        find.textContaining('a day, your average over the last 30 days'),
         findsOneWidget,
       );
       expect(find.text('Where your spending went'), findsNothing);
@@ -386,7 +386,7 @@ void main() {
       expect(find.byTooltip('How we calculate'), findsOneWidget);
       final tops = [
         for (final text in [
-          'SAFE TO SPEND TODAY',
+          'SAFE TO SPEND UNTIL ${DateFormat('MMM d').format(calculateSafeToSpend(cash: 0, bills: const [], goals: const []).nextPayday).toUpperCase()}',
           'Test a purchase',
           'YOUR OUTLOOK',
           'See Outlook',
@@ -400,7 +400,7 @@ void main() {
       expect(tops, [...tops]..sort());
       // The month-end figure the Outlook opens with.
       expect(
-        find.text('Balance on ${monthEnd()}: ₱12,000.00'),
+        find.text('Balance on ${monthEnd()}: ₱12,000'),
         findsOneWidget,
       );
       expect(find.text('Based on 90 days of records'), findsOneWidget);
@@ -449,11 +449,12 @@ void main() {
       await _open(tester, const PlanningScreen());
 
       final title = tester
-          .widget<Text>(find.textContaining('Keep under '))
+          .widget<Text>(find.textContaining('Keep within '))
           .data!;
-      final perDay = title.replaceAll(RegExp('Keep under | a day'), '');
-      // The same figure as the large one on the card above.
-      expect(find.text(perDay), findsOneWidget);
+      final total = title.replaceAll(RegExp(r'Keep within | until .*'), '');
+      // The same figure as the large one on the card above, never a daily one.
+      expect(find.text(total), findsOneWidget);
+      expect(find.textContaining('a day'), findsNothing);
       expect(find.textContaining('cash flow deficit'), findsNothing);
     });
   });
@@ -467,7 +468,8 @@ void main() {
       );
       expect(
         field.keyboardType,
-        const TextInputType.numberWithOptions(decimal: true),
+        // Whole pesos only, so the number pad has no decimal point.
+        TextInputType.number,
       );
       expect(field.readOnly, isFalse);
       // The app's own number pad is gone.
@@ -478,10 +480,57 @@ void main() {
       await _type(tester, '12a');
       expect(_amountText(tester), '');
       await _type(tester, '1250.50');
-      expect(_amountText(tester), '1250.50');
+      expect(_amountText(tester), '');
+      await _type(tester, '1250');
+      expect(_amountText(tester), '1250');
     });
 
-    testWidgets('no warning when every later payment is covered', (
+    testWidgets('paying in full gets one verdict from the percent used', (
+      tester,
+    ) async {
+      // A shortfall in the coming months no longer changes the answer: the
+      // check is price ÷ safe to spend.
+      await _open(
+        tester,
+        const KasyaCheckScreen(),
+        outlook: qaProjectionJson(firstShortfallOn: '2027-03-06'),
+      );
+
+      await _type(tester, '3000');
+      await _tap(tester, find.text('Check it'));
+
+      expect(find.text('Kasya.'), findsOneWidget);
+      expect(find.textContaining('% used'), findsOneWidget);
+      expect(find.textContaining('the months after'), findsNothing);
+      expect(find.textContaining('Safe per day'), findsNothing);
+      expect(find.textContaining('/ day'), findsNothing);
+    });
+
+    testWidgets('an installment must also fit the monthly room', (
+      tester,
+    ) async {
+      // ₱1,950 a day × 31 is more than two ₱30,000 paydays, so there is no
+      // room for ₱1,000 a month, even though the first payment fits.
+      await _open(
+        tester,
+        const KasyaCheckScreen(),
+        outlook: qaProjectionJson(everydayDaily: '1950.00'),
+      );
+
+      await _type(tester, '3000');
+      await _tap(tester, find.text('Installment'));
+      await pickKasyaToday(tester);
+      await _tap(tester, find.text('Check it'));
+
+      expect(find.text('Hindi Kasya.'), findsOneWidget);
+      expect(
+        find.textContaining('a month is more than your monthly room'),
+        findsOneWidget,
+      );
+      expect(find.text('Your monthly room'), findsOneWidget);
+    });
+
+    testWidgets('an installment that fits the room keeps its verdict', (
       tester,
     ) async {
       await _open(tester, const KasyaCheckScreen());
@@ -491,104 +540,11 @@ void main() {
       await pickKasyaToday(tester);
       await _tap(tester, find.text('Check it'));
 
-      expect(find.byType(ComingMonthsPanel), findsOneWidget);
-      expect(find.byKey(const ValueKey('kasya-later-warning')), findsNothing);
       expect(find.text('Kasya.'), findsOneWidget);
+      expect(find.text('Your monthly room'), findsOneWidget);
     });
 
-    testWidgets('paying in full is Hindi Kasya if money runs short later', (
-      tester,
-    ) async {
-      await _open(
-        tester,
-        const KasyaCheckScreen(),
-        projection: (query) async => Projection.fromJson(
-          qaProjectionJson(
-            firstShortfallOn: query.purchaseAmount == null ? '' : '2027-03-06',
-          ),
-        ),
-      );
-
-      await _type(tester, '3000');
-      await _tap(tester, find.text('Check it'));
-
-      expect(find.text('Hindi Kasya.'), findsOneWidget);
-      expect(find.text('Not yet'), findsOneWidget);
-      expect(
-        find.text(
-          'The price fits your safe money until payday, but the months after it do not.',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining(
-          'Counting this purchase, money may run short on Mar 6, 2027.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Even without this purchase'), findsNothing);
-      // The figures until payday are still the true ones.
-      expect(find.textContaining('You keep'), findsOneWidget);
-      expect(find.textContaining('Short by'), findsNothing);
-    });
-
-    testWidgets('does not blame a purchase for months already short', (
-      tester,
-    ) async {
-      await _open(
-        tester,
-        const KasyaCheckScreen(),
-        // Money runs short both with and without the purchase.
-        projection: (query) async => Projection.fromJson(
-          qaProjectionJson(
-            firstShortfallOn: query.purchaseAmount == null
-                ? '2027-02-10'
-                : '2027-02-06',
-          ),
-        ),
-      );
-
-      await _type(tester, '500');
-      await _tap(tester, find.text('Check it'));
-
-      expect(find.text('Hindi Kasya.'), findsOneWidget);
-      expect(
-        find.text(
-          'The price fits your safe money until payday, but your coming months are short even without it.',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining(
-          'Even without this purchase, money may run short on Feb 10, 2027.',
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('says it once when the date is the same either way', (
-      tester,
-    ) async {
-      await _open(
-        tester,
-        const KasyaCheckScreen(),
-        outlook: qaProjectionJson(firstShortfallOn: '2027-02-06'),
-      );
-
-      await _type(tester, '500');
-      await _tap(tester, find.text('Check it'));
-
-      expect(find.text('Hindi Kasya.'), findsOneWidget);
-      expect(
-        find.text(
-          'Money may run short on Feb 6, 2027, even without this purchase. See the next 12 months below.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Counting this purchase'), findsNothing);
-    });
-
-    testWidgets('no answer is shown until the coming months are checked', (
+    testWidgets('no installment answer is shown until the room is known', (
       tester,
     ) async {
       final answer = Completer<Projection>();
@@ -599,14 +555,15 @@ void main() {
       );
 
       await _type(tester, '3000');
+      await _tap(tester, find.text('Installment'));
+      await pickKasyaToday(tester);
       await _tap(tester, find.text('Check it'));
 
       expect(find.text('Checking…'), findsOneWidget);
-      expect(find.textContaining('Kasya.'), findsNothing);
       expect(
         tester
             .widget<PillButton>(
-              find.widgetWithText(PillButton, 'Add as planned expense'),
+              find.widgetWithText(PillButton, 'Add all 3 payments to my plan'),
             )
             .onPressed,
         isNull,
@@ -614,85 +571,22 @@ void main() {
 
       answer.complete(Projection.fromJson(qaProjectionJson()));
       await qaSettle(tester);
-
       expect(find.text('Checking…'), findsNothing);
       expect(find.text('Kasya.'), findsOneWidget);
     });
 
-    testWidgets('says so when the coming months cannot be checked', (
-      tester,
-    ) async {
-      await _open(
-        tester,
-        const KasyaCheckScreen(),
-        projection: (_) async => throw const ProjectionUnavailable(),
-      );
-
-      await _type(tester, '3000');
-      await _tap(tester, find.text('Check it'));
-
-      expect(find.text('Kasya.'), findsOneWidget);
-      expect(
-        find.textContaining('This answer only covers money until payday'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('offline, the answer says it only covers until payday', (
+    testWidgets('offline, an installment says the room check needs a connection', (
       tester,
     ) async {
       await _open(tester, const KasyaCheckScreen(), online: false);
 
       await _type(tester, '3000');
-      await _tap(tester, find.text('Check it'));
-
-      expect(find.text('Kasya.'), findsOneWidget);
-      expect(
-        find.textContaining('Checking the months after it needs a connection'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('saving the plan does not change the answer on screen', (
-      tester,
-    ) async {
-      var calls = 0;
-      await _open(
-        tester,
-        const KasyaCheckScreen(),
-        // Only the first reply finds a problem. Any later one says all is well.
-        projection: (_) async => Projection.fromJson(
-          qaProjectionJson(
-            payments: calls++ > 0
-                ? const []
-                : [
-                    {
-                      'number': 2,
-                      'date': '2027-02-05',
-                      'amount': '1000.00',
-                      'paydayBefore': '2027-01-30',
-                      'balanceAfter': '-250.00',
-                      'isCovered': false,
-                    },
-                  ],
-          ),
-        ),
-      );
-
-      await _type(tester, '3000');
       await _tap(tester, find.text('Installment'));
       await pickKasyaToday(tester);
       await _tap(tester, find.text('Check it'));
-      expect(find.text('Hindi Kasya.'), findsOneWidget);
 
-      await _tap(tester, find.text('Add all 3 payments to my plan'));
-      await tester.pumpAndSettle(const Duration(seconds: 8));
-
-      expect(find.text('Added to your plan'), findsOneWidget);
-      expect(find.text('Hindi Kasya.'), findsOneWidget);
-      expect(find.textContaining('Payment 2 on Feb 5, 2027'), findsOneWidget);
-      // The list below is gone, so nothing points to it.
-      expect(find.textContaining('See the next 12 months below'), findsNothing);
+      expect(find.text('Kasya.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('kasya-room-unknown')), findsOneWidget);
     });
 
     testWidgets('a quick pick fills in an item and price that can be changed', (
@@ -717,69 +611,6 @@ void main() {
       // Both stay editable: here the price is changed on the keypad.
       await _type(tester, '89500');
       expect(_amountText(tester), '89500');
-    });
-
-    testWidgets('an installment is checked against every coming payday', (
-      tester,
-    ) async {
-      final asked = <ProjectionQuery>[];
-      await _open(
-        tester,
-        const KasyaCheckScreen(),
-        asked: asked,
-        payments: [
-          {
-            'number': 1,
-            'date': '2027-01-05',
-            'amount': '1000.00',
-            'paydayBefore': null,
-            'balanceAfter': '4000.00',
-            'isCovered': true,
-          },
-          {
-            'number': 2,
-            'date': '2027-02-05',
-            'amount': '1000.00',
-            'paydayBefore': '2027-01-30',
-            'balanceAfter': '-250.00',
-            'isCovered': false,
-          },
-        ],
-      );
-
-      await _type(tester, '3000');
-      await _tap(tester, find.text('Installment'));
-      await pickKasyaToday(tester);
-      await _tap(tester, find.text('Check it'));
-
-      expect(find.byType(ComingMonthsPanel), findsOneWidget);
-      final plan = asked.singleWhere((q) => q.installmentCount != null);
-      expect(plan.installmentCount, 3);
-      expect(plan.installmentMonthly, 1000);
-      // Something does not fit, so the months without it are asked for too.
-      expect(asked.where((q) => q.installmentCount == null), hasLength(1));
-      expect(find.text('Due before your next pay arrives'), findsOneWidget);
-      expect(find.text('After your Jan 30 pay'), findsOneWidget);
-      expect(find.text('₱4,000.00 left'), findsOneWidget);
-      expect(find.text('₱250.00 short'), findsOneWidget);
-      expect(
-        find.textContaining('Payment 2 on Feb 5, 2027 is not covered'),
-        findsOneWidget,
-      );
-      // The answer at the top follows the list below it.
-      expect(find.text('Hindi Kasya.'), findsOneWidget);
-      expect(
-        find.text(
-          'The first payment fits your safe money until payday, but the months after it do not.',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          'Payment 2 on Feb 5, 2027 would leave you ₱250.00 short. See the next 12 months below.',
-        ),
-        findsOneWidget,
-      );
     });
 
     testWidgets('every quick pick category is in view on a small phone', (
@@ -826,18 +657,16 @@ void main() {
       );
     });
 
-    testWidgets('paying in full asks about the purchase itself', (
-      tester,
-    ) async {
+    testWidgets('paying in full asks the server nothing', (tester) async {
       final asked = <ProjectionQuery>[];
       await _open(tester, const KasyaCheckScreen(), asked: asked);
 
       await _type(tester, '3000');
       await _tap(tester, find.text('Check it'));
 
-      expect(asked.last.purchaseAmount, 3000);
-      expect(asked.last.installmentCount, isNull);
-      expect(find.textContaining('You stay above ₱0'), findsOneWidget);
+      // Checked on the device; only an installment needs the average.
+      expect(asked.where((q) => q.purchaseAmount != null), isEmpty);
+      expect(find.text('Kasya.'), findsOneWidget);
     });
 
     String day(DateTime d) => d.toIso8601String().substring(0, 10);
@@ -867,9 +696,9 @@ void main() {
         }
         await _tap(tester, find.text('Check it'));
 
-        // The forecast is asked about the chosen date. Today is left out,
-        // which is what the server assumes.
-        expect(asked.last.installmentStart, ahead > 0 ? day(first) : null);
+        // Only the average daily spending is asked for, never the purchase.
+        expect(asked.last.installmentStart, isNull);
+        expect(asked.last.installmentCount, isNull);
 
         await _tap(tester, find.text('Add all 3 payments to my plan'));
         await tester.pumpAndSettle(const Duration(seconds: 8));
@@ -910,7 +739,7 @@ void main() {
         await _type(tester, '3000');
         if (ahead > 0) await pickKasyaDate(tester, when);
         await _tap(tester, find.text('Check it'));
-        expect(asked.last.purchaseDate, ahead > 0 ? day(when) : null);
+        expect(asked.where((q) => q.purchaseAmount != null), isEmpty);
 
         await _tap(tester, find.text('Add as planned expense'));
         await tester.pumpAndSettle(const Duration(seconds: 8));

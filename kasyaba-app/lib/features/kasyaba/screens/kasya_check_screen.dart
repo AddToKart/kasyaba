@@ -11,6 +11,7 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/notifications/notification_service.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/preference_providers.dart';
+import '../../../core/providers/onboarding_provider.dart';
 import '../../../core/providers/projection_provider.dart';
 import '../../../core/utils/bill_schedule.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -27,7 +28,6 @@ import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../../savings/screens/create_goal_screen.dart';
 import '../../transactions/widgets/category_picker_sheet.dart';
-import '../widgets/coming_months_panel.dart';
 import '../widgets/kasya_calculation_dialog.dart';
 import '../data/purchase_presets.dart';
 import '../widgets/quick_picks.dart';
@@ -41,18 +41,10 @@ const List<int> _tenureOptions = [3, 6, 12, 24];
 
 enum _Stage { input, checking, result }
 
-/// The 12-month check of a purchase, with what to tell the user about it.
-typedef _LaterCheck = ({
-  LaterMonths state,
-  String? detail,
-
-  /// Money runs short later even without the purchase.
-  bool isShortAnyway,
-});
-
-/// KasyaBa?: type a price, then see whether it fits in today's safe cash.
-/// Everything is calculated on the device from the same inputs as the daily
-/// safe-to-spend figure.
+/// KasyaBa?: type a price, then see whether it fits in safe to spend.
+/// Percent used = price (or the monthly installment) ÷ safe to spend × 100.
+/// Everything is calculated on the device from the same inputs as safe to
+/// spend; an installment also gets the monthly room check.
 class KasyaCheckScreen extends ConsumerStatefulWidget {
   const KasyaCheckScreen({super.key});
 
@@ -76,20 +68,14 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
 
   /// The figures shown when the planned expense was saved. Saving it reserves
   /// that money, which must not count the same purchase twice on this result.
-  DailySafeSpendCalculation? _heldCalc;
+  SafeToSpendCalculation? _heldCalc;
   NextPaydayEstimate? _heldEstimate;
-
-  /// The 12-month answer shown when saving, for the purchase it was about.
-  ({ProjectionQuery query, _LaterCheck check})? _heldLater;
 
   /// The two date questions, answered before checking so the forecast and what
   /// gets saved use the same dates. A single purchase is today until another
   /// day is chosen. A payment plan has no date until the user picks one.
   DateTime? _buyDate;
   DateTime? _firstDueDate;
-
-  /// Goal delays and a safer date, from the server's spending-habit math.
-  Future<PurchaseCheckResult?>? _outlook;
 
   @override
   void initState() {
@@ -152,7 +138,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
   /// still held back from today's money, but a planned purchase that day comes
   /// out of the new pay. Without pay set up, it is always today's money.
   NextPaydayEstimate? _paycheckFor(
-    DailySafeSpendCalculation calc,
+    SafeToSpendCalculation calc,
     NextPaydayEstimate? estimate,
   ) {
     if (_isToday) return null;
@@ -224,30 +210,53 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     return text.isEmpty ? 'This purchase' : text;
   }
 
-  InstallmentComparison _installmentFor(
-    int months,
-    DailySafeSpendCalculation calc,
-  ) => calculateInstallmentComparison(
-    purchaseAmount: _price,
-    tenureMonths: months,
-    monthlyInterestRatePercent: _interestRate,
-    currentBalance: calc.totalLiquidBalance,
-    daysUntilPayday: calc.daysUntilPayday,
-  );
+  InstallmentComparison _installmentFor(int months) =>
+      calculateInstallmentComparison(
+        purchaseAmount: _price,
+        tenureMonths: months,
+        monthlyInterestRatePercent: _interestRate,
+      );
 
   /// [amount] against today's money, or against [paycheck] when it is paid
   /// from that one.
   KasyaCheck _checkOn(
     double amount,
-    DailySafeSpendCalculation calc,
+    SafeToSpendCalculation calc,
     double buffer,
-    NextPaydayEstimate? paycheck,
-  ) => KasyaCheck(
-    costToday: amount,
-    safeCash: paycheck?.safeCash ?? calc.numerator,
-    daysUntilPayday: paycheck?.days ?? calc.daysUntilPayday,
-    safetyBuffer: buffer,
-  );
+    NextPaydayEstimate? paycheck, {
+    bool withoutGoals = false,
+  }) {
+    final goals = withoutGoals
+        ? (paycheck?.goalSavings ?? calc.savings)
+        : 0.0;
+    return KasyaCheck(
+      costToday: amount,
+      safeCash: (paycheck?.safeCash ?? calc.total) + goals,
+      safetyBuffer: buffer,
+    );
+  }
+
+  /// The monthly room check for an installment, or null until the average
+  /// daily spending is known (it comes from the server's records). It needs
+  /// the pay per payout, so without pay set up there is none.
+  MonthlyRoom? _roomFor(
+    SafeToSpendCalculation calc,
+    UserProfile? profile,
+    List<BillItem> bills,
+    Projection? projection, {
+    bool withoutGoals = false,
+  }) {
+    if (projection == null || (profile?.salaryAmount ?? 0) <= 0) return null;
+    return MonthlyRoom(
+      payPerPayout: profile?.salaryAmount ?? 0,
+      lowestPaydays: lowestPaydaysInMonth(calc.paydayFrequency),
+      monthlyBills: monthlyBillsIn(bills, _today),
+      goalSavingsPerPayday: withoutGoals
+          ? 0
+          : calc.goalReserves.fold(0.0, (sum, g) => sum + g.savePerPayday),
+      avgDaily: projection.everydayDaily.roundToDouble(),
+    );
+  }
 
   void _startCheck() {
     AppHaptics.mediumImpact();
@@ -255,8 +264,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     _plannedSaved = false;
     _heldCalc = null;
     _heldEstimate = null;
-    _heldLater = null;
-    _outlook = _loadOutlook();
     if (MediaQuery.disableAnimationsOf(context)) {
       setState(() => _stage = _Stage.result);
       return;
@@ -265,23 +272,8 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     _checking.forward(from: 0);
   }
 
-  Future<PurchaseCheckResult?> _loadOutlook() async {
-    if (!ref.read(isOnlineProvider)) return null;
-    try {
-      return await ref
-          .read(transactionMutatorProvider)
-          .evaluatePurchaseCheck(
-            itemTitle: _itemName,
-            amount: (_price * 100).round() / 100,
-          );
-    } catch (_) {
-      return null;
-    }
-  }
-
   void _backToInput() {
     _heldCalc = null;
-    _heldLater = null;
     _checking.stop();
     setState(() => _stage = _Stage.input);
   }
@@ -319,10 +311,10 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     final hasError = inputs.any((v) => v.hasError && !v.hasValue);
     final isReady = !hasError && inputs.every((v) => v.hasValue);
 
-    DailySafeSpendCalculation? calc;
+    SafeToSpendCalculation? calc;
     if (isReady) {
-      calc = calculateDailySafeSpend(
-        totalLiquidBalance: adjustedLiquidBalance(
+      calc = calculateSafeToSpend(
+        cash: adjustedLiquidBalance(
           dashboardTotalBalance: dashboardAsync.requireValue.totalBalance,
           accountBalances: balancesAsync.requireValue,
           excludedAccountIds: excluded,
@@ -339,6 +331,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
         ? null
         : estimateNextPayday(
             current: calc,
+            goals: goalsAsync.requireValue,
             profile: profileAsync.requireValue,
             bills: billsAsync.requireValue,
             planned: plannedAsync.requireValue,
@@ -351,12 +344,14 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
             orElse: () => accounts.first,
           );
 
+    // A bill without an amount would count as ₱0, so no check is given.
+    final missingBills = ref.watch(missingBillAmountsProvider);
+
     final Widget body;
     if (_stage == _Stage.checking) {
-      // Asked now, so the answer is usually in by the time the result shows.
-      if (calc != null && ref.watch(isOnlineProvider)) {
-        final plan = _installment ? _installmentFor(_tenureMonths, calc) : null;
-        ref.watch(projectionProvider(_comingMonthsQuery(plan, _price)));
+      // Asked now, so the average is usually in by the time the result shows.
+      if (_installment && ref.watch(isOnlineProvider)) {
+        ref.watch(projectionProvider(_averageQuery));
       }
       body = _buildChecking(calc);
     } else if (_stage == _Stage.result && (_heldCalc ?? calc) != null) {
@@ -365,9 +360,19 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
         _heldCalc == null ? estimate : _heldEstimate,
         buffer,
         account,
+        profileAsync.valueOrNull,
+        billsAsync.valueOrNull ?? const [],
       );
     } else {
-      body = _buildInput(calc, estimate, buffer, account, accounts, hasError);
+      body = _buildInput(
+        calc,
+        estimate,
+        buffer,
+        account,
+        accounts,
+        hasError,
+        missingBills.length,
+      );
     }
 
     return PopScope(
@@ -386,13 +391,18 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
 
   // ── Input ──────────────────────────────────────────────────────────
 
+  /// The forecast without a purchase, for the average daily spending.
+  ProjectionQuery get _averageQuery =>
+      projectionQuery(excludedAccountIds: ref.read(excludedAccountsProvider));
+
   Widget _buildInput(
-    DailySafeSpendCalculation? calc,
+    SafeToSpendCalculation? calc,
     NextPaydayEstimate? estimate,
     double buffer,
     Account? account,
     List<Account> accounts,
     bool hasError,
+    int missingBills,
   ) {
     final colors = context.kColors;
     final price = _price;
@@ -452,6 +462,19 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
             'Live account data is unavailable. Reconnect and try again.',
             textAlign: TextAlign.center,
             style: _muted(13).copyWith(color: colors.danger),
+          ),
+        ],
+        if (missingBills > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Add the amounts of your $missingBills ${missingBills == 1 ? 'bill' : 'bills'} first, so the check counts them.',
+            key: const ValueKey('kasya-missing-bills'),
+            textAlign: TextAlign.center,
+            style: _muted(13).copyWith(color: colors.warning),
+          ),
+          TextButton(
+            onPressed: () => context.go('/bills'),
+            child: Text('Add bill amounts', style: _strong(14)),
           ),
         ],
         const SizedBox(height: 10),
@@ -576,7 +599,8 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
         const SizedBox(height: 16),
         PillButton(
           label: 'Check it',
-          onPressed: calc != null && price > 0 && !_needsDate
+          onPressed:
+              calc != null && price > 0 && !_needsDate && missingBills == 0
               ? _startCheck
               : null,
           height: 54,
@@ -608,9 +632,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 key: const ValueKey('kasya-amount'),
                 controller: _amountController,
                 inputFormatters: [currencyAmountInputFormatter],
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
+                keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,
                 onChanged: (_) => setState(() {}),
                 style: style,
@@ -635,16 +657,16 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
 
   // ── Checking ───────────────────────────────────────────────────────
 
-  Widget _buildChecking(DailySafeSpendCalculation? calc) {
+  Widget _buildChecking(SafeToSpendCalculation? calc) {
     final colors = context.kColors;
     final payday = calc == null
         ? 'payday'
         : DateFormat('MMM d').format(calc.nextPayday);
     final steps = [
-      'Your balance and accounts',
+      'Your cash in every wallet',
       'Bills due before $payday',
-      'Your safety buffer',
-      'Goals and set-asides',
+      'Savings for this payday',
+      'Planned expenses',
       'Comparing ways to pay',
     ];
 
@@ -757,9 +779,9 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
             ),
             SizedBox(height: isShort ? 12 : 18),
             Text(
-              ref.read(isOnlineProvider)
-                  ? 'Money until payday is checked on your device. Our server checks the next 12 months and your goal timing, using the item name, price and payment plan.'
-                  : 'Money until payday is checked on your device. Checking the months after it needs a connection.',
+              _installment
+                  ? 'Checked on your device. For a payment plan, your average daily spending comes from your records on our server.'
+                  : 'Checked on your device, from the same numbers as your safe to spend.',
               textAlign: TextAlign.center,
               style: _muted(12),
             ),
@@ -772,20 +794,68 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
   // ── Result ─────────────────────────────────────────────────────────
 
   Widget _buildResult(
-    DailySafeSpendCalculation calc,
+    SafeToSpendCalculation calc,
     NextPaydayEstimate? estimate,
     double buffer,
     Account? account,
+    UserProfile? profile,
+    List<BillItem> bills,
   ) {
     final colors = context.kColors;
     final price = _price;
-    final plan = _installment ? _installmentFor(_tenureMonths, calc) : null;
+    final plan = _installment ? _installmentFor(_tenureMonths) : null;
     final cost = plan?.monthlyInstallment ?? price;
     // The chosen date decides which safe money the price is compared with.
     final later = _paycheckFor(calc, estimate);
-    KasyaCheck checkOn(double amount) => _checkOn(amount, calc, buffer, later);
+    KasyaCheck checkOn(double amount, {bool withoutGoals = false}) => _checkOn(
+      amount,
+      calc,
+      buffer,
+      later,
+      withoutGoals: withoutGoals,
+    );
     final check = checkOn(cost);
     final payday = DateFormat('MMM d').format(calc.nextPayday);
+
+    // Installments also get the monthly room check, so later months are
+    // covered too. Its average daily spending comes from the server.
+    final isOnline = ref.watch(isOnlineProvider);
+    // Also read for a pay-in-full result, so the installment tip can check
+    // the room too.
+    final averageAsync = isOnline
+        ? ref.watch(projectionProvider(_averageQuery))
+        : null;
+    final projection = averageAsync?.valueOrNull;
+    final room = plan == null
+        ? null
+        : _roomFor(calc, profile, bills, projection);
+    final hasPay = (profile?.salaryAmount ?? 0) > 0;
+    final isRoomLoading =
+        plan != null &&
+        hasPay &&
+        averageAsync != null &&
+        !averageAsync.hasValue &&
+        !averageAsync.hasError;
+    final roomUnknown = plan != null && room == null && !isRoomLoading;
+
+    KasyaVerdict finalFor(double amount, {bool withoutGoals = false}) {
+      final first = checkOn(amount, withoutGoals: withoutGoals).verdict;
+      final monthlyRoom = plan == null
+          ? null
+          : _roomFor(
+              calc,
+              profile,
+              bills,
+              projection,
+              withoutGoals: withoutGoals,
+            );
+      return monthlyRoom == null
+          ? first
+          : lowerVerdict(first, roomVerdict(amount, monthlyRoom.room));
+    }
+
+    // Null while the monthly room is still being worked out.
+    final KasyaVerdict? verdict = isRoomLoading ? null : finalFor(cost);
 
     // The shortest installment plan that would turn a stretch into "Kasya".
     int? tipMonths;
@@ -794,9 +864,13 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     if (plan == null &&
         check.verdict != KasyaVerdict.kasya &&
         !_purchaseDate.isAfter(_lastDate(isPlan: true))) {
+      // A plan is only offered when its monthly payment fits the room too.
+      final tipRoom = _roomFor(calc, profile, bills, projection);
       for (final months in _tenureOptions) {
-        final monthly = _installmentFor(months, calc).monthlyInstallment;
-        if (checkOn(monthly).verdict == KasyaVerdict.kasya) {
+        final monthly = _installmentFor(months).monthlyInstallment;
+        final fitsRoom =
+            tipRoom == null || roomVerdict(monthly, tipRoom.room) == KasyaVerdict.kasya;
+        if (checkOn(monthly).verdict == KasyaVerdict.kasya && fitsRoom) {
           tipMonths = months;
           tipMonthly = monthly;
           break;
@@ -804,59 +878,23 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
       }
     }
 
-    // Once saved, the purchase is part of the records, so checking again
-    // would count it twice. The answer from before saving is kept.
-    final isOnline = ref.watch(isOnlineProvider);
-    final isSaved = _plannedSaved || _isSavingPlanned;
-    final showsOutlook = isOnline && !isSaved;
-    final comingQuery = _comingMonthsQuery(plan, price);
-    final held = _heldLater;
-    final _LaterCheck laterCheck;
-    if (held != null && held.query == comingQuery) {
-      laterCheck = held.check;
-    } else if (isSaved) {
-      laterCheck = (
-        state: LaterMonths.unknown,
-        detail: null,
-        isShortAnyway: false,
-      );
-    } else if (!isOnline) {
-      laterCheck = (
-        state: LaterMonths.unknown,
-        detail:
-            'This answer only covers money until payday. Checking the months after it needs a connection.',
-        isShortAnyway: false,
-      );
-    } else {
-      laterCheck = _laterCheck(
-        ref.watch(projectionProvider(comingQuery)),
-        // Asked only when something does not fit, to tell why.
-        () => ref.watch(
-          projectionProvider(
-            projectionQuery(
-              excludedAccountIds: ref.watch(excludedAccountsProvider),
-            ),
-          ),
-        ),
-      );
-    }
-    // Null while the coming months are still being checked.
-    final verdict = overallVerdict(check.verdict, laterCheck.state);
+    // An Active goal makes the difference between verdicts: pausing it would
+    // give more room.
+    final hasGoalSavings = (later?.goalSavings ?? calc.savings) > 0;
+    final goalMakesDifference =
+        verdict != null &&
+        hasGoalSavings &&
+        finalFor(cost, withoutGoals: true).index < verdict.index;
+
     final verdictColor = verdict == null
         ? colors.textSecondary
         : _verdictColor(verdict);
-    final doesNotFitLater = laterCheck.state == LaterMonths.doNotFit;
     final String message;
     if (verdict == null) {
-      message = 'Checking whether the months after payday fit too.';
-    } else if (verdict != check.verdict) {
-      final paid = plan == null ? 'The price' : 'The first payment';
-      final fits = later == null
-          ? 'your safe money until payday'
-          : 'the estimate from your next paycheck';
-      message = laterCheck.isShortAnyway
-          ? '$paid fits $fits, but your coming months are short even without it.'
-          : '$paid fits $fits, but the months after it do not.';
+      message = 'Checking that the monthly payment fits your monthly room.';
+    } else if (verdict != check.verdict && room != null) {
+      message =
+          'The first payment fits your safe to spend, but ${CurrencyFormatter.format(cost)} a month is more than your monthly room of ${CurrencyFormatter.format(room.room)}, so the months after may not fit.';
     } else {
       message = _verdictMessage(check, plan, later);
     }
@@ -940,42 +978,36 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
               ),
               const SizedBox(height: 8),
               Text(message, style: _muted(14)),
-              if (doesNotFitLater && laterCheck.detail != null) ...[
-                const SizedBox(height: 10),
-                Row(
-                  key: const ValueKey('kasya-later-warning'),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      size: 18,
-                      color: colors.danger,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        showsOutlook
-                            ? '${laterCheck.detail} See the next 12 months below.'
-                            : laterCheck.detail!,
-                        style: _strong(13).copyWith(color: colors.danger),
-                      ),
-                    ),
-                  ],
-                ),
-              ] else if (laterCheck.detail != null &&
-                  check.verdict != KasyaVerdict.hindiKasya) ...[
+              if (roomUnknown) ...[
                 const SizedBox(height: 10),
                 Text(
-                  laterCheck.detail!,
-                  key: const ValueKey('kasya-later-note'),
+                  hasPay
+                      ? 'The monthly room check needs a connection, so this answer only covers your safe to spend.'
+                      : 'Add your pay per payout in Profile to check that later payments fit too. This answer only covers your safe to spend.',
+                  key: const ValueKey('kasya-room-unknown'),
                   style: _muted(12.5),
+                ),
+              ],
+              if (goalMakesDifference) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    key: const ValueKey('kasya-pause-goal'),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () => context.go('/goals'),
+                    child: Text(
+                      'Pause a goal to see more room.',
+                      style: _strong(13.5),
+                    ),
+                  ),
                 ),
               ],
               Divider(height: 24, color: colors.divider),
               _line(
                 later == null
-                    ? 'Safe money until $payday'
-                    : 'Estimated safe money from $payday',
+                    ? 'Safe to spend until $payday'
+                    : 'Estimated safe to spend from $payday',
                 check.safeCash > 0 ? check.safeCash : 0,
               ),
               const SizedBox(height: 10),
@@ -995,7 +1027,10 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 runSpacing: 4,
                 children: [
                   Text(
-                    'This costs ${CurrencyFormatter.format(check.costToday)}',
+                    check.percentUsed == null
+                        ? 'This costs ${CurrencyFormatter.format(check.costToday)}'
+                        : 'This costs ${CurrencyFormatter.format(check.costToday)} · ${check.percentUsed}% used',
+                    key: const ValueKey('kasya-percent-used'),
                     style: _muted(12.5),
                   ),
                   Text(
@@ -1045,6 +1080,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 context,
                 calc: calc,
                 check: check,
+                room: room,
                 purchaseLabel: plan == null
                     ? '$_itemName · pay in full'
                     : '$_itemName · 1st of $_tenureMonths',
@@ -1078,12 +1114,10 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 ),
                 if (plan.totalInterest > 0)
                   _line('Total interest', plan.totalInterest),
+                if (room != null)
+                  _line('Your monthly room', room.room),
               ],
-              _line('Safe money left', check.safeCashLeft),
-              _textLine(
-                'Safe per day',
-                '${CurrencyFormatter.format(check.safePerDayBefore)} → ${CurrencyFormatter.format(check.safePerDayAfter)}',
-              ),
+              _line('Safe to spend left', check.safeCashLeft),
             ],
           ),
         ),
@@ -1104,15 +1138,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 ),
               ],
             ),
-          ),
-        ],
-        if (_outlook != null) _buildOutlook(check),
-        if (showsOutlook) ...[
-          const SizedBox(height: 10),
-          ComingMonthsPanel(
-            key: ValueKey((_installment, _tenureMonths, _purchaseDate)),
-            installments: plan == null ? null : _tenureMonths,
-            query: comingQuery,
           ),
         ],
         const SizedBox(height: 16),
@@ -1146,7 +1171,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                   estimate,
                   account,
                   check.costToday,
-                  (query: comingQuery, check: laterCheck),
                 ),
         ),
         const SizedBox(height: 10),
@@ -1170,87 +1194,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     );
   }
 
-  _LaterCheck _laterCheck(
-    AsyncValue<Projection> coming,
-    AsyncValue<Projection> Function() withoutPurchase,
-  ) {
-    const checking = (
-      state: LaterMonths.checking,
-      detail: null,
-      isShortAnyway: false,
-    );
-    final data = coming.valueOrNull;
-    if (data == null) {
-      if (!coming.hasError) return checking;
-      return (
-        state: LaterMonths.unknown,
-        detail: coming.error is ProjectionUnavailable
-            ? 'This answer only covers money until payday. The 12-month check is not available yet.'
-            : 'This answer only covers money until payday. The months after it could not be checked.',
-        isShortAnyway: false,
-      );
-    }
-    final problem = _shortfall(data);
-    if (problem == null) {
-      return (state: LaterMonths.fits, detail: null, isShortAnyway: false);
-    }
-    final base = withoutPurchase();
-    // Waited for, so the explanation does not change while being read.
-    if (!base.hasValue && !base.hasError) return checking;
-    final shortAnyway = base.valueOrNull?.firstShortfallOn;
-    return (
-      state: LaterMonths.doNotFit,
-      detail: _explain(data, problem, shortAnyway),
-      isShortAnyway: shortAnyway != null,
-    );
-  }
-
-  /// [problem], noting when money is short even without the purchase.
-  String _explain(Projection coming, String problem, DateTime? shortAnyway) {
-    if (shortAnyway == null) return problem;
-    final date = DateFormat('MMM d, yyyy').format(shortAnyway);
-    // The same day either way, with no payment of its own to point to.
-    final isSameDay =
-        shortAnyway == coming.firstShortfallOn &&
-        coming.installmentPayments.every((payment) => payment.isCovered);
-    return isSameDay
-        ? 'Money may run short on $date, even without this purchase.'
-        : '$problem Even without this purchase, money may run short on $date.';
-  }
-
-  /// What does not fit in the coming months, or null when everything does.
-  String? _shortfall(Projection coming) {
-    String day(DateTime date) => DateFormat('MMM d, yyyy').format(date);
-    final uncovered = coming.installmentPayments
-        .where((payment) => !payment.isCovered)
-        .firstOrNull;
-    if (uncovered != null) {
-      return 'Payment ${uncovered.number} on ${day(uncovered.date)} would leave you ${CurrencyFormatter.format(-uncovered.balanceAfter)} short.';
-    }
-    final shortOn = coming.firstShortfallOn;
-    if (shortOn == null) return null;
-    return 'Counting this purchase, money may run short on ${day(shortOn)}.';
-  }
-
-  /// The same purchase the verdict is about, spread over the coming months.
-  ProjectionQuery _comingMonthsQuery(InstallmentComparison? plan, double price) {
-    final excluded = ref.read(excludedAccountsProvider);
-    // Left out for today, which is what the server assumes.
-    final date = _isToday ? null : _purchaseDate;
-    return plan == null
-        ? projectionQuery(
-            excludedAccountIds: excluded,
-            purchaseAmount: _centavos(price),
-            purchaseDate: date,
-          )
-        : projectionQuery(
-            excludedAccountIds: excluded,
-            installmentMonthly: _centavos(plan.monthlyInstallment),
-            installmentCount: _tenureMonths,
-            installmentStart: date,
-          );
-  }
-
   static double _centavos(double amount) => (amount * 100).round() / 100;
 
   /// Saves every payment as one monthly bill, from the first due date to the
@@ -1268,95 +1211,14 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
         );
   }
 
-  Widget _buildOutlook(KasyaCheck check) {
-    return FutureBuilder<PurchaseCheckResult?>(
-      future: _outlook,
-      builder: (context, snapshot) {
-        final result = snapshot.data;
-        final List<Widget> lines;
-        if (snapshot.connectionState != ConnectionState.done) {
-          lines = [Text('Checking your goals and timing…', style: _muted(13))];
-        } else if (result == null) {
-          lines = [
-            Text(
-              'Goal delays and a safer date need a connection.',
-              style: _muted(13),
-            ),
-          ];
-        } else if (result.dailySurplus <= 0) {
-          lines = [
-            Text(
-              'Goal delays and a safer date cannot be estimated yet: your records show no regular surplus.',
-              style: _muted(13),
-            ),
-          ];
-        } else {
-          final safeDate = DateTime.tryParse(result.earliestSafeBuyDate ?? '');
-          final delayed = result.goalImpacts
-              .where((goal) => goal.delayDays > 0)
-              .toList();
-          lines = [
-            if (delayed.isEmpty)
-              Text('No active savings goals to delay.', style: _muted(13)),
-            for (final goal in delayed)
-              Text(
-                '${goal.goalName}: about ${goal.delayDays} ${goal.delayDays == 1 ? 'day' : 'days'} later'
-                '${_newDate(goal.delayedTargetDate)}',
-                style: _muted(13),
-              ),
-            // The server's date follows its own rule, so it is shown only
-            // beside today's verdict.
-            if (safeDate != null &&
-                _isToday &&
-                check.verdict != KasyaVerdict.kasya)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'A safer date to buy: about ${DateFormat('MMM d, yyyy').format(safeDate)}, keeping your bills and safety buffer.',
-                  style: _strong(13),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Estimates for paying the full price, from your recent saving rate of ${CurrencyFormatter.format(result.dailySurplus)} a day.',
-                style: _muted(11.5),
-              ),
-            ),
-          ];
-        }
-
-        return Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: _Panel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('If you buy it', style: _strong(14.5)),
-                const SizedBox(height: 6),
-                ...lines,
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  String _newDate(String? raw) {
-    final date = DateTime.tryParse(raw ?? '');
-    return date == null ? '' : ' (about ${DateFormat('MMM d, yyyy').format(date)})';
-  }
-
   /// Saves the purchase on the date chosen before checking. Nothing leaves the
   /// balance now: a single purchase stays planned until it is confirmed, and a
   /// payment plan becomes bills to pay.
   Future<void> _addPlannedExpense(
-    DailySafeSpendCalculation calc,
+    SafeToSpendCalculation calc,
     NextPaydayEstimate? estimate,
     Account account,
     double amount,
-    ({ProjectionQuery query, _LaterCheck check}) answer,
   ) async {
     final date = _purchaseDate;
     final isPlan = _installment;
@@ -1366,7 +1228,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
       _isSavingPlanned = true;
       _heldCalc = calc;
       _heldEstimate = estimate;
-      _heldLater = answer;
     });
     try {
       var status = TransactionSaveStatus.saved;
@@ -1415,7 +1276,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
       setState(() {
         _isSavingPlanned = false;
         _heldCalc = null;
-        _heldLater = null;
       });
       KasyabaToast.showError(
         context,
@@ -1429,7 +1289,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     }
   }
 
-  Future<void> _remindOnPayday(DailySafeSpendCalculation calc) async {
+  Future<void> _remindOnPayday(SafeToSpendCalculation calc) async {
     final day = calc.nextPayday;
     final when = DateTime(day.year, day.month, day.day, 9);
     final label = DateFormat('MMM d').format(day);
@@ -1497,18 +1357,20 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     NextPaydayEstimate? later,
   ) {
     final money = later == null
-        ? 'your safe money until payday'
-        : 'the estimated safe money from that paycheck';
+        ? 'your safe to spend until payday'
+        : 'the estimated safe to spend from that paycheck';
     final firstPayment = plan == null
         ? ''
         : ' Your first payment $_onDate is ${CurrencyFormatter.format(check.costToday)}.';
     return switch (check.verdict) {
       KasyaVerdict.kasya =>
-        'It takes no more than half of $money.$firstPayment',
+        'It uses 50% or less of $money.$firstPayment',
       KasyaVerdict.medyoKasya =>
-        'You can buy it, but it takes more than half of $money.$firstPayment',
+        'You can buy it, but it uses more than half of $money.$firstPayment',
       KasyaVerdict.hindiKasya =>
-        'This is more than $money, so you would run short.$firstPayment',
+        check.percentUsed == null
+            ? 'Nothing is safe to spend until payday.$firstPayment'
+            : 'This is more than $money, so you would run short.$firstPayment',
     };
   }
 

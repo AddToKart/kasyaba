@@ -8,7 +8,7 @@ import '../../../core/utils/deterministic_math.dart';
 /// ─────────────────────────────────────────────────────────────
 void showSafeSpendBreakdownSheet(
   BuildContext context,
-  DailySafeSpendCalculation calc,
+  SafeToSpendCalculation calc,
 ) {
   context.push('/planning/breakdown', extra: calc);
 }

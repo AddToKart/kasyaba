@@ -93,14 +93,11 @@ void main() {
     expect(find.text('Save for it as a goal'), findsOneWidget);
     expect(find.textContaining('Remind me on'), findsOneWidget);
     expect(find.textContaining('45,000'), findsNothing);
-    // The money until payday is worked out on the device. The purchase check
-    // is asked once, for goal delays and timing from the saving habits.
-    expect(
-      harness.adapter.calls('POST', '/forecasting/purchase-check'),
-      hasLength(1),
-    );
-    expect(find.text('If you buy it'), findsOneWidget);
-    expect(find.textContaining('cannot be estimated yet'), findsOneWidget);
+    // Everything is worked out on the device; the server's second verdict
+    // system is gone.
+    expect(harness.adapter.calls('POST', '/forecasting/purchase-check'), isEmpty);
+    expect(find.text('If you buy it'), findsNothing);
+    expect(find.textContaining('81% used'), findsOneWidget);
 
     // The tip switches to the shortest installment that becomes Kasya. A plan
     // has no date yet, so Try asks for one before checking it.
@@ -160,6 +157,6 @@ void main() {
     await qaSettle(tester);
 
     expect(find.text('Hindi Kasya.'), findsOneWidget);
-    expect(find.text('Short by ₱7,654.33'), findsOneWidget);
+    expect(find.text('Short by ₱7,654'), findsOneWidget);
   });
 }

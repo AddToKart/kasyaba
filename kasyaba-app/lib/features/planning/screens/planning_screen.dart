@@ -13,6 +13,7 @@ import '../../../shared/widgets/motion_components.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
+import '../../../core/providers/onboarding_provider.dart';
 import '../../../core/providers/preference_providers.dart';
 import '../../../core/providers/projection_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -50,8 +51,6 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
     final excludedAccountIds = ref.watch(excludedAccountsProvider);
     final planned =
         ref.watch(plannedTransactionsProvider).valueOrNull ?? const [];
-    final transactions =
-        ref.watch(transactionsProvider).valueOrNull ?? const [];
     final isOnline = ref.watch(isOnlineProvider);
     // Also what "See Outlook" opens, so it is ready when tapped.
     final outlook = isOnline
@@ -66,9 +65,10 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
 
     final hasInputError =
         billsAsync.hasError || goalsAsync.hasError || userProfileAsync.hasError;
-    DailySafeSpendCalculation calculate(double totalBalance) =>
-        calculateDailySafeSpend(
-          totalLiquidBalance: totalBalance,
+    final missingBills = ref.watch(missingBillAmountsProvider).length;
+    SafeToSpendCalculation calculate(double totalBalance) =>
+        calculateSafeToSpend(
+          cash: totalBalance,
           bills: billsAsync.valueOrNull ?? const [],
           goals: goalsAsync.valueOrNull ?? const [],
           profile: userProfileAsync.valueOrNull,
@@ -140,11 +140,6 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                     : const SizedBox.shrink(),
                 data: (dashboard) {
                   final calc = calculate(liquid(dashboard.totalBalance));
-                  final today = calculateTodayAllowance(
-                    calc,
-                    transactions,
-                    excludedAccountIds: excludedAccountIds,
-                  );
 
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -165,7 +160,8 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                           index: 0,
                           child: _SafeSpendHeroCard(
                             safeSpendCalc: calc,
-                            status: safeSpendStatus(calc, today),
+                            status: safeSpendStatus(calc),
+                            missingBills: missingBills,
                             recordsNote: _recordsNote(outlook),
                             onTestPurchaseTap: () {
                               AppHaptics.selectionClick();
@@ -193,14 +189,13 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                       const SizedBox(height: 13),
 
                       const TipsSection(),
-                      if (!hasInputError) ...[
+                      if (!hasInputError && missingBills == 0) ...[
                         const SizedBox(height: 13),
                         StepCarousel(
                           label: 'Recovery steps',
                           items: [
                             for (final step in buildRecoverySteps(
                               calc,
-                              today,
                               shortfallOn: outlook?.firstShortfallOn,
                             ))
                               (step.title, step.detail),
@@ -229,7 +224,11 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
   /// How much history the app has to go on. Null until that is known.
   static String? _recordsNote(Projection? outlook) {
     if (outlook == null) return null;
-    final days = daysPhrase(outlook.everydayDays);
+    final days = daysPhrase(
+      outlook.everydayRecordedDays > 0
+          ? outlook.everydayRecordedDays
+          : outlook.everydayDays,
+    );
     return switch (outlook.everydayBasis) {
       'history' => 'Based on $days of records',
       'recent' => 'Based on $days of records · gets better as you log',
@@ -306,16 +305,20 @@ class _ForecastingHeader extends StatelessWidget {
 }
 
 class _SafeSpendHeroCard extends StatelessWidget {
-  final DailySafeSpendCalculation safeSpendCalc;
+  final SafeToSpendCalculation safeSpendCalc;
   final SafeSpendStatus status;
   final String? recordsNote;
   final VoidCallback onTestPurchaseTap;
+
+  /// Bills ticked during setup that still have no amount.
+  final int missingBills;
 
   const _SafeSpendHeroCard({
     required this.safeSpendCalc,
     required this.status,
     required this.recordsNote,
     required this.onTestPurchaseTap,
+    this.missingBills = 0,
   });
 
   @override
@@ -341,7 +344,7 @@ class _SafeSpendHeroCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'SAFE TO SPEND TODAY',
+                      'SAFE TO SPEND UNTIL ${paydayDateStr.toUpperCase()}',
                       style: GoogleFonts.dmSans(
                         color: colors.icon,
                         fontSize: 12,
@@ -350,53 +353,70 @@ class _SafeSpendHeroCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _StatusPill(status: status),
+                  if (missingBills == 0) ...[
+                    const SizedBox(width: 8),
+                    _StatusPill(status: status),
+                  ],
                 ],
               ),
               const SizedBox(height: 8),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        CurrencyFormatter.format(safeSpendCalc.dailySafeSpend),
-                        style: GoogleFonts.bricolageGrotesque(
-                          color: colors.textPrimary,
-                          fontSize: 44,
-                          height: 52 / 44,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
+              if (missingBills > 0) ...[
+                Text(
+                  'Add the amounts of your $missingBills ${missingBills == 1 ? 'bill' : 'bills'} to see your safe-to-spend.',
+                  style: GoogleFonts.dmSans(
+                    color: colors.textPrimary,
+                    fontSize: 16,
+                    height: 1.35,
+                    fontWeight: FontWeight.w600,
                   ),
-                  const SizedBox(width: 8),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 9),
-                    child: Text(
-                      '/ day',
-                      style: GoogleFonts.dmSans(
-                        color: colors.textSecondary,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'For the next ${daysPhrase(safeSpendCalc.daysUntilPayday)}, until $paydayDateStr payday',
-                style: GoogleFonts.dmSans(
-                  color: colors.textSecondary,
-                  fontSize: 14,
-                  height: 18 / 14,
                 ),
-              ),
-              const SizedBox(height: 14),
-              _ReservedBar(calc: safeSpendCalc),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () => context.go('/bills'),
+                    child: Text(
+                      'Add bill amounts',
+                      style: GoogleFonts.dmSans(
+                        color: colors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ] else ...[
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    CurrencyFormatter.format(safeSpendCalc.amount),
+                    style: GoogleFonts.bricolageGrotesque(
+                      color: safeSpendCalc.isShort
+                          ? colors.danger
+                          : colors.textPrimary,
+                      fontSize: 44,
+                      height: 52 / 44,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  safeSpendCalc.isShort
+                      ? shortMessage(safeSpendCalc)
+                      : 'Next payday: $paydayDateStr (in ${daysPhrase(safeSpendCalc.daysUntilPayday)})',
+                  style: GoogleFonts.dmSans(
+                    color: safeSpendCalc.isShort
+                        ? colors.danger
+                        : colors.textSecondary,
+                    fontSize: 14,
+                    height: 18 / 14,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _ReservedBar(calc: safeSpendCalc),
+              ],
               if (recordsNote != null) ...[
                 const SizedBox(height: 10),
                 Text(
@@ -446,7 +466,7 @@ class _StatusPill extends StatelessWidget {
     final (label, color) = switch (status) {
       SafeSpendStatus.onTrack => ('On track', colors.success),
       SafeSpendStatus.tight => ('Tight', colors.warning),
-      SafeSpendStatus.over => ('Over', colors.danger),
+      SafeSpendStatus.short => ('Short', colors.danger),
     };
     return Container(
       constraints: const BoxConstraints(minHeight: 26),
@@ -492,19 +512,18 @@ class _Dot extends StatelessWidget {
 /// How the balance splits into what is safe to spend and what is held back
 /// until payday.
 class _ReservedBar extends StatelessWidget {
-  final DailySafeSpendCalculation calc;
+  final SafeToSpendCalculation calc;
 
   const _ReservedBar({required this.calc});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.kColors;
-    final total = calc.totalLiquidBalance;
-    final safe = math.max(0.0, calc.numerator);
+    final total = calc.cash;
+    final safe = calc.amount;
     final held = reservedUntilPayday(calc);
     // Goals and planned expenses are held back as well as bills.
-    final heldLabel =
-        calc.scheduledGoalContributions > 0 || calc.plannedExpensesDue > 0
+    final heldLabel = calc.savings > 0 || calc.plannedExpenses > 0
         ? 'Set aside'
         : 'Bills';
     final peso = NumberFormat.currency(symbol: '₱', decimalDigits: 0);

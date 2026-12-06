@@ -1,112 +1,57 @@
 import { describe, it, expect } from 'vitest';
 import Decimal from 'decimal.js';
-
-// Import the actual health score computation — tested as a standalone pure function.
-// We re-export it from the service module. The service.ts internally uses it
-// as a private function; we test its logic here via a co-located export.
-//
-// NOTE: The canonical implementation lives in forecasting/service.ts inside computeSnapshot().
-// If the formula changes, update the import below.
 import { computeHealthScore } from './service';
 
-type HealthInput = {
-  incomeMTD: Decimal;
-  expensesMTD: Decimal;
-  savingsMTD: Decimal;
-  projectedMonthEndExpenses: Decimal;
-  actualBalance: Decimal;
-  predictedMonthEndBalance: Decimal;
-  billPaymentRate: number;
-};
+const d = (value: number) => new Decimal(value);
 
-describe('Financial Health Score', () => {
-  const baseInput: HealthInput = {
-    incomeMTD: new Decimal(50000),
-    expensesMTD: new Decimal(30000),
-    savingsMTD: new Decimal(10000),
-    projectedMonthEndExpenses: new Decimal(32000),
-    actualBalance: new Decimal(25000),
-    predictedMonthEndBalance: new Decimal(18000),
-    billPaymentRate: 1, // perfect payment history
-  };
-
-  it('savings rate 20%+ gives max savings score', () => {
-    const result = computeHealthScore({ ...baseInput, savingsMTD: new Decimal(12000) });
-    expect(result.score).toBeGreaterThanOrEqual(70);
-  });
-
-  it('no savings gives floor savings score', () => {
-    const result = computeHealthScore({ ...baseInput, savingsMTD: new Decimal(0) });
-    // savings = 0, so ~0 * 0.30 = 0 for that component, rest weighted normally
-    expect(result.score).toBeLessThan(85);
-  });
-
-  it('budget well under income gives high budget score', () => {
+describe('financial health score (formula 9)', () => {
+  it('19: Juan scores 10 + 20 + 30 = 60, Fair', () => {
     const result = computeHealthScore({
-      ...baseInput,
-      projectedMonthEndExpenses: new Decimal(20000),
+      income: d(40000),
+      saved: d(3600),
+      spent: d(34000),
+      billsPaid: 9,
+      billsOverdue: 1,
     });
-    expect(result.score).toBeGreaterThanOrEqual(80);
+    expect(result.parts).toEqual({ savings: 10, bills: 20, spending: 30 });
+    expect(result).toMatchObject({ score: 60, grade: 'Fair' });
   });
 
-  it('predicted deficit reduces score', () => {
+  it('20: compares raw ratios, so 9.5% saved is 10 points and 90.5% spent is 15', () => {
     const result = computeHealthScore({
-      ...baseInput,
-      predictedMonthEndBalance: new Decimal(-5000),
+      income: d(1000),
+      saved: d(95),
+      spent: d(905),
+      billsPaid: 0,
+      billsOverdue: 0,
     });
-    expect(result.score).toBeLessThan(90);
+    expect(result.parts).toEqual({ savings: 10, bills: 30, spending: 15 });
   });
 
-  it('low bill payment rate reduces score', () => {
-    const result = computeHealthScore({
-      ...baseInput,
-      savingsMTD: new Decimal(0),
-      billPaymentRate: 0.4,
-    });
-    // bill reliability component should be significantly lower
-    expect(result.score).toBeLessThan(70);
+  it('gives full marks and Excellent for strong finances', () => {
+    expect(
+      computeHealthScore({ income: d(50000), saved: d(10000), spent: d(30000), billsPaid: 20, billsOverdue: 0 }),
+    ).toMatchObject({ score: 100, grade: 'Excellent' });
   });
 
-  it('returns Excellent grade for strong finances', () => {
-    const result = computeHealthScore({
-      incomeMTD: new Decimal(100000),
-      expensesMTD: new Decimal(30000),
-      savingsMTD: new Decimal(30000),
-      projectedMonthEndExpenses: new Decimal(35000),
-      actualBalance: new Decimal(80000),
-      predictedMonthEndBalance: new Decimal(75000),
-      billPaymentRate: 1,
-    });
-    expect(result.grade).toBe('Excellent');
-    expect(result.score).toBeGreaterThanOrEqual(85);
+  it('uses the band edges exactly', () => {
+    const at = (saved: number, spent: number, paid: number, overdue: number) =>
+      computeHealthScore({ income: d(100), saved: d(saved), spent: d(spent), billsPaid: paid, billsOverdue: overdue }).parts;
+    expect(at(20, 90, 19, 1)).toEqual({ savings: 40, bills: 30, spending: 30 });
+    expect(at(10, 100, 4, 1)).toEqual({ savings: 25, bills: 20, spending: 15 });
+    expect(at(0, 101, 1, 1)).toEqual({ savings: 0, bills: 10, spending: 0 });
+    expect(at(0, 101, 1, 3)).toEqual({ savings: 0, bills: 0, spending: 0 });
   });
 
-  it('returns Needs Attention for poor finances', () => {
-    const result = computeHealthScore({
-      incomeMTD: new Decimal(10000),
-      expensesMTD: new Decimal(12000),
-      savingsMTD: new Decimal(0),
-      projectedMonthEndExpenses: new Decimal(15000),
-      actualBalance: new Decimal(500),
-      predictedMonthEndBalance: new Decimal(-2000),
-      billPaymentRate: 0.3,
-    });
-    expect(result.grade).toBe('Needs Attention');
-    expect(result.score).toBeLessThan(50);
+  it('grades Needs Attention below 50', () => {
+    expect(
+      computeHealthScore({ income: d(100), saved: d(0), spent: d(120), billsPaid: 1, billsOverdue: 3 }),
+    ).toMatchObject({ score: 0, grade: 'Needs Attention' });
   });
 
-  it('uses projectedMonthEndIncome for budget score when provided (mid-month second paycheck)', () => {
-    const resultWithoutProjected = computeHealthScore({
-      ...baseInput,
-      incomeMTD: new Decimal(25000),
-      projectedMonthEndExpenses: new Decimal(32000),
-    });
-    const resultWithProjected = computeHealthScore({
-      ...baseInput,
-      incomeMTD: new Decimal(25000),
-      projectedMonthEndExpenses: new Decimal(32000),
-      projectedMonthEndIncome: new Decimal(50000),
-    });
-    expect(resultWithProjected.score).toBeGreaterThan(resultWithoutProjected.score);
+  it('shows "Not enough data" with no income', () => {
+    expect(
+      computeHealthScore({ income: d(0), saved: d(0), spent: d(500), billsPaid: 0, billsOverdue: 0 }),
+    ).toEqual({ score: null, grade: 'Not enough data', parts: null });
   });
 });

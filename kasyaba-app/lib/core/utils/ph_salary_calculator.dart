@@ -11,7 +11,7 @@ class PhSalaryBreakdown {
   /// Combined gross earnings (grossBasicSalary + nonTaxableAllowances).
   final double totalGrossEarnings;
 
-  /// SSS Employee contribution (RA 11199 schedule).
+  /// SSS employee contribution (2025 schedule, SSS Circular 2024-006).
   final double sssContribution;
 
   /// PhilHealth Employee contribution (5% split 50/50 = 2.5% employee share).
@@ -35,7 +35,7 @@ class PhSalaryBreakdown {
   /// Net take-home monthly pay (totalGrossEarnings - totalDeductions).
   final double netMonthlyPay;
 
-  /// Semi-monthly take-home payout hitting the wallet on 15th & 30th (netMonthlyPay / 2).
+  /// Take-home pay per payout when paid twice a month (net monthly ÷ 2).
   final double semiMonthlyPayout;
 
   /// Description of the applied TRAIN Law tax bracket.
@@ -58,16 +58,15 @@ class PhSalaryBreakdown {
   });
 }
 
-/// Deterministic Philippine Statutory & TRAIN Law Net Salary Calculator.
+/// Philippine net pay estimate (revision plan, formula 3). Users who know
+/// their take-home pay type it directly; this is only an estimate.
 class PhSalaryCalculator {
-  /// Maximum monthly salary credit for SSS under the current schedule (₱30,000 MSC).
-  static const double maxSssMsc = 30000.0;
+  /// SSS monthly salary credit range from January 2025: ₱5,000 to ₱35,000.
+  static const double maxSssMsc = 35000.0;
+  static const double minSssMsc = 5000.0;
 
-  /// Minimum monthly salary credit for SSS under the current schedule (₱4,000 MSC).
-  static const double minSssMsc = 4000.0;
-
-  /// SSS employee contribution rate (4.5%).
-  static const double sssEmployeeRate = 0.045;
+  /// SSS employee share: 5% of the monthly salary credit.
+  static const double sssEmployeeRate = 0.05;
 
   /// PhilHealth employee premium share rate (5.0% split 50/50 = 2.5%).
   static const double philHealthEmployeeRate = 0.025;
@@ -78,21 +77,23 @@ class PhSalaryCalculator {
   /// PhilHealth salary ceiling (₱100,000.00).
   static const double philHealthCeiling = 100000.0;
 
-  /// Pag-IBIG standard employee contribution cap (₱200.00).
+  /// Pag-IBIG maximum fund salary (₱10,000), so at most ₱200.
+  static const double pagIbigMaxFundSalary = 10000.0;
   static const double pagIbigCap = 200.0;
 
-  /// Computes the exact employee share for SSS (Social Security System).
-  /// Under the RA 11199 schedule (MSC floor ₱4,000, ceiling ₱30,000, 4.5% employee rate).
+  /// The salary rounded half up to the nearest ₱500, as the SSS table's
+  /// ranges do (₱4,750 to ₱5,249.99 is a ₱5,000 credit).
+  static double roundHalfUpTo500(double salary) =>
+      (salary / 500.0 + 0.5).floorToDouble() * 500.0;
+
+  /// SSS = 5% × clamp(salary rounded to ₱500, ₱5,000, ₱35,000).
   static double computeSss(double grossBasic) {
     if (grossBasic <= 0) return 0.0;
-    if (grossBasic < 4250.0) return minSssMsc * sssEmployeeRate; // ₱180.00
-    if (grossBasic >= 29750.0) return maxSssMsc * sssEmployeeRate; // ₱1,350.00
-
-    // MSC increments in ₱500 steps from ₱4,000 to ₱30,000
-    final steps = ((grossBasic - 4250.0) / 500.0).floor() + 1;
-    final msc = minSssMsc + (steps * 500.0);
-    final clampedMsc = math.min(maxSssMsc, math.max(minSssMsc, msc));
-    return clampedMsc * sssEmployeeRate;
+    final msc = math.min(
+      maxSssMsc,
+      math.max(minSssMsc, roundHalfUpTo500(grossBasic)),
+    );
+    return _peso(msc * sssEmployeeRate);
   }
 
   /// Computes the exact employee share for PhilHealth.
@@ -101,46 +102,53 @@ class PhSalaryCalculator {
   static double computePhilHealth(double grossBasic) {
     if (grossBasic <= 0) return 0.0;
     final clamped = math.min(philHealthCeiling, math.max(philHealthFloor, grossBasic));
-    return clamped * philHealthEmployeeRate;
+    return _peso(clamped * philHealthEmployeeRate);
   }
 
-  /// Computes the exact employee share for Pag-IBIG (HDMF).
-  /// 1% if basic <= ₱1,500; 2% if basic > ₱1,500, capped at ₱200 standard cap.
+  /// Pag-IBIG (HDMF, Circular 460): 1% at ₱1,500 and below, else 2%, of the
+  /// salary up to ₱10,000, so at most ₱200.
   static double computePagIbig(double grossBasic) {
     if (grossBasic <= 0) return 0.0;
-    if (grossBasic <= 1500.0) {
-      return grossBasic * 0.01;
-    }
-    return math.min(pagIbigCap, grossBasic * 0.02);
+    final rate = grossBasic <= 1500.0 ? 0.01 : 0.02;
+    return _peso(rate * math.min(grossBasic, pagIbigMaxFundSalary));
   }
 
-  /// Computes the monthly withholding tax under the TRAIN Law (Republic Act No. 10963).
-  /// Returns a record of `(tax, bracketLabel)`.
-  static (double tax, String bracketLabel) computeWithholdingTax(double taxableIncome) {
-    if (taxableIncome <= 20833.33) {
-      return (0.0, '0% (Exempt, ≤ ₱20,833.33)');
-    } else if (taxableIncome <= 33333.33) {
-      final excess = taxableIncome - 20833.33;
-      final tax = excess * 0.15;
-      return (tax, '15% of excess over ₱20,833.33');
-    } else if (taxableIncome <= 66666.67) {
-      final excess = taxableIncome - 33333.33;
-      final tax = 1875.00 + (excess * 0.20);
-      return (tax, '₱1,875 + 20% of excess over ₱33,333.33');
-    } else if (taxableIncome <= 166666.67) {
-      final excess = taxableIncome - 66666.67;
-      final tax = 8541.67 + (excess * 0.25);
-      return (tax, '₱8,541.67 + 25% of excess over ₱66,666.67');
-    } else if (taxableIncome <= 666666.67) {
-      final excess = taxableIncome - 166666.67;
-      final tax = 33541.67 + (excess * 0.30);
-      return (tax, '₱33,541.67 + 30% of excess over ₱166,666.67');
-    } else {
-      final excess = taxableIncome - 666666.67;
-      final tax = 183541.67 + (excess * 0.35);
-      return (tax, '₱183,541.67 + 35% of excess over ₱666,666.67');
+  /// Monthly withholding tax from the BIR table (RR 11-2018, Annex E,
+  /// effective January 1, 2023), with whole-peso thresholds.
+  static (double tax, String bracketLabel) computeWithholdingTax(
+    double taxableIncome,
+  ) {
+    final x = taxableIncome;
+    if (x <= 20833) return (0.0, '0% (up to ₱20,833)');
+    if (x < 33333) {
+      return (_peso((x - 20833) * 0.15), '15% of the amount over ₱20,833');
     }
+    if (x < 66667) {
+      return (
+        _peso(1875 + (x - 33333) * 0.20),
+        '₱1,875 + 20% of the amount over ₱33,333',
+      );
+    }
+    if (x < 166667) {
+      return (
+        _peso(8541.80 + (x - 66667) * 0.25),
+        '₱8,541.80 + 25% of the amount over ₱66,667',
+      );
+    }
+    if (x < 666667) {
+      return (
+        _peso(33541.80 + (x - 166667) * 0.30),
+        '₱33,541.80 + 30% of the amount over ₱166,667',
+      );
+    }
+    return (
+      _peso(183541.80 + (x - 666667) * 0.35),
+      '₱183,541.80 + 35% of the amount over ₱666,667',
+    );
   }
+
+  /// Rounded to a whole peso (half up), like every amount in the app.
+  static double _peso(double value) => (value + 0.0000001).roundToDouble();
 
   /// Computes the complete deterministic Philippine Gross-to-Net breakdown.
   static PhSalaryBreakdown calculate({

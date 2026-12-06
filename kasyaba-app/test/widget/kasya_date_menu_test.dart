@@ -45,14 +45,15 @@ TransactionEntry _planned(DateTime date, double amount) => TransactionEntry(
 
 NextPaydayEstimate? _estimate({
   double balance = 5000,
-  double? salary = 25000,
+  // Pay per payout: ₱12,500 every 15th and 30th.
+  double? salary = 12500,
   List<BillItem> bills = const [],
   List<TransactionEntry> planned = const [],
 }) {
   final profile = _profile(salary);
   return estimateNextPayday(
-    current: calculateDailySafeSpend(
-      totalLiquidBalance: balance,
+    current: calculateSafeToSpend(
+      cash: balance,
       bills: bills,
       goals: const [],
       profile: profile,
@@ -108,11 +109,36 @@ void main() {
     expect(_estimate(salary: 0), isNull);
   });
 
-  test('paychecks follow the pay frequency', () {
-    expect(paycheckAmount(26000, 'weekly'), 6000);
-    expect(paycheckAmount(26000, 'bi-weekly'), 12000);
-    expect(paycheckAmount(26000, 'monthly'), 26000);
-    expect(paycheckAmount(26000, 'semi-monthly'), 13000);
+  test('the paycheck is the pay per payout, as entered', () {
+    expect(_estimate(salary: 6000)!.paycheck, 6000);
+  });
+
+  test('a goal counted on that payday takes its save per payday', () {
+    final profile = _profile(12500);
+    final estimate = estimateNextPayday(
+      current: calculateSafeToSpend(
+        cash: 5000,
+        bills: const [],
+        goals: const [],
+        profile: profile,
+        now: _now,
+      ),
+      goals: const [
+        // ₱3,000 left over Nov 30, Dec 15 and Dec 30: ₱1,000 per payday.
+        SavingsGoal(
+          id: 'g',
+          name: 'Phone',
+          targetAmount: 3000,
+          currentAmount: 0,
+          targetDate: '2026-12-30',
+        ),
+      ],
+      profile: profile,
+      bills: const [],
+      now: _now,
+    )!;
+    expect(estimate.goalSavings, 1000);
+    expect(estimate.safeCash, 11500);
   });
 
   Future<void> open(WidgetTester tester, String amount, double? salary) async {
@@ -134,7 +160,7 @@ void main() {
   }
 
   testWidgets('the date is asked before checking', (tester) async {
-    await open(tester, '500', 60000);
+    await open(tester, '500', 30000);
     final today = daysFromToday(0);
 
     expect(find.text('When will you buy it?'), findsOneWidget);
@@ -169,7 +195,7 @@ void main() {
   testWidgets('a payment plan cannot be checked until a date is chosen', (
     tester,
   ) async {
-    await open(tester, '9000', 60000);
+    await open(tester, '9000', 30000);
     await tap(tester, find.text('Installment'));
 
     expect(checkButton(tester).onPressed, isNull);
@@ -192,7 +218,7 @@ void main() {
   testWidgets('a purchase date does not answer the installment question', (
     tester,
   ) async {
-    await open(tester, '500', 60000);
+    await open(tester, '500', 30000);
 
     await pickKasyaDate(tester, daysFromToday(200));
     await tap(tester, find.text('Installment'));
@@ -215,9 +241,9 @@ void main() {
   testWidgets('a date after payday is checked against that paycheck', (
     tester,
   ) async {
-    // ₱9,000 is Medyo kasya against today's money. A ₱60,000 monthly salary
-    // pays ₱30,000 per half month. Thirty days on is always past a payday.
-    await open(tester, '9000', 60000);
+    // ₱9,000 is Medyo kasya against today's money. The pay is ₱30,000 per
+    // payout. Thirty days on is always past a payday.
+    await open(tester, '9000', 30000);
     final later = daysFromToday(30);
 
     await pickKasyaDate(tester, later);
@@ -226,7 +252,7 @@ void main() {
     expect(find.text('Estimate for your next paycheck'), findsOneWidget);
     expect(find.text('Expected paycheck'), findsOneWidget);
     expect(find.text('Kasya.'), findsOneWidget);
-    expect(find.textContaining('Estimated safe money from'), findsOneWidget);
+    expect(find.textContaining('Estimated safe to spend from'), findsOneWidget);
     expect(
       find.text('Paid on ${DateFormat('MMM d').format(later)}'),
       findsOneWidget,
@@ -241,11 +267,11 @@ void main() {
 
   // The next payday on the test profile's schedule.
   DateTime nextPayday() {
-    final day = calculateDailySafeSpend(
-      totalLiquidBalance: 0,
+    final day = calculateSafeToSpend(
+      cash: 0,
       bills: const [],
       goals: const [],
-      profile: _profile(60000),
+      profile: _profile(30000),
     ).nextPayday;
     return DateTime(day.year, day.month, day.day);
   }
@@ -254,19 +280,19 @@ void main() {
     tester,
   ) async {
     // Safe-to-spend holds a bill due on payday back from today's money.
-    await open(tester, '9000', 60000);
+    await open(tester, '9000', 30000);
     await tap(tester, find.text('Installment'));
     await pickKasyaDate(tester, nextPayday());
     await tap(tester, find.text('Check it'));
 
     expect(find.text('Estimate for your next paycheck'), findsNothing);
-    expect(find.textContaining('Safe money until'), findsOneWidget);
+    expect(find.textContaining('Safe to spend until'), findsOneWidget);
   });
 
   testWidgets('an installment due after payday uses that paycheck', (
     tester,
   ) async {
-    await open(tester, '9000', 60000);
+    await open(tester, '9000', 30000);
     await tap(tester, find.text('Installment'));
     final payday = nextPayday();
     await pickKasyaDate(
@@ -279,7 +305,7 @@ void main() {
   });
 
   testWidgets('a purchase on payday itself uses that paycheck', (tester) async {
-    await open(tester, '9000', 60000);
+    await open(tester, '9000', 30000);
     await pickKasyaDate(tester, nextPayday());
     await tap(tester, find.text('Check it'));
 
@@ -287,7 +313,7 @@ void main() {
   });
 
   testWidgets('today is checked against the money held now', (tester) async {
-    await open(tester, '9000', 60000);
+    await open(tester, '9000', 30000);
 
     await tap(tester, find.text('Check it'));
 
@@ -305,6 +331,6 @@ void main() {
     await tap(tester, find.text('Check it'));
 
     expect(find.text('Estimate for your next paycheck'), findsNothing);
-    expect(find.textContaining('Safe money until'), findsOneWidget);
+    expect(find.textContaining('Safe to spend until'), findsOneWidget);
   });
 }

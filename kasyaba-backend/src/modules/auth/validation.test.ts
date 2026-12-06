@@ -6,13 +6,13 @@ describe('Auth validation schemas', () => {
     it('accepts valid registration data', () => {
       const result = registerSchema.safeParse({
         email: 'Test@Example.com',
-        password: 'password123',
+        password: 'Budget#2026',
         displayName: 'Test User',
       });
       expect(result.success).toBe(true);
       if (result.success) {
         expect(result.data.email).toBe('test@example.com'); // lowercased
-        expect(result.data.password).toBe('password123');
+        expect(result.data.password).toBe('Budget#2026');
         expect(result.data.displayName).toBe('Test User');
       }
     });
@@ -25,10 +25,25 @@ describe('Auth validation schemas', () => {
       expect(result.success).toBe(false);
     });
 
+    it('rejects a password without upper and lowercase letters, a number and a symbol', () => {
+      for (const password of ['budget#2026', 'BUDGET#2026', 'Budget#budget', 'Budget2026']) {
+        expect(registerSchema.safeParse({ email: 'test@example.com', password }).success, password).toBe(false);
+      }
+    });
+
+    it('rejects a password with the user\'s name in it', () => {
+      const result = registerSchema.safeParse({
+        email: 'juan@example.com',
+        password: 'Juan123!',
+        displayName: 'Juan',
+      });
+      expect(result.success).toBe(false);
+    });
+
     it('rejects invalid email', () => {
       const result = registerSchema.safeParse({
         email: 'not-an-email',
-        password: 'password123',
+        password: 'Budget#2026',
       });
       expect(result.success).toBe(false);
     });
@@ -36,7 +51,7 @@ describe('Auth validation schemas', () => {
     it('accepts registration without displayName', () => {
       const result = registerSchema.safeParse({
         email: 'test@example.com',
-        password: 'password123',
+        password: 'Budget#2026',
       });
       expect(result.success).toBe(true);
     });

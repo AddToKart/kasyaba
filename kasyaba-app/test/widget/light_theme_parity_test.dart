@@ -49,7 +49,6 @@ const SavingsGoal _qaParityGoal = SavingsGoal(
   targetAmount: 30000,
   currentAmount: 5000,
   targetDate: '2027-06-01',
-  canAffordByTargetDate: true,
 );
 
 /// One routed screen and the harness configuration it needs.

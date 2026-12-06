@@ -47,26 +47,19 @@ class NextPaydayEstimate {
   );
 }
 
-/// What one payday brings, from the monthly pay saved in the profile.
-double paycheckAmount(double monthlySalary, String? frequency) =>
-    switch ((frequency ?? 'semi-monthly').toLowerCase()) {
-      'monthly' => monthlySalary,
-      'weekly' => monthlySalary * 12 / 52,
-      'bi-weekly' || 'biweekly' => monthlySalary * 12 / 26,
-      _ => monthlySalary / 2,
-    };
-
 /// Null when no pay is set up, because there is nothing to estimate from.
 NextPaydayEstimate? estimateNextPayday({
-  required DailySafeSpendCalculation current,
+  required SafeToSpendCalculation current,
+  List<SavingsGoal> goals = const [],
   required UserProfile? profile,
   required List<BillItem> bills,
   List<TransactionEntry> planned = const [],
   Set<String> excludedAccountIds = const {},
   DateTime? now,
 }) {
-  final salary = profile?.salaryAmount ?? 0;
-  if (salary <= 0) return null;
+  // Pay is saved per payout, exactly as entered.
+  final paycheck = profile?.salaryAmount ?? 0;
+  if (paycheck <= 0) return null;
 
   DateTime day(DateTime value) => DateTime(value.year, value.month, value.day);
   final today = day(now ?? DateTime.now());
@@ -102,25 +95,29 @@ NextPaydayEstimate? estimateNextPayday({
       })
       .fold(0.0, (sum, entry) => sum + entry.amount);
 
-  final days = DateTime.utc(following.year, following.month, following.day)
-      .difference(DateTime.utc(payday.year, payday.month, payday.day))
-      .inDays;
-  final goalTotal = current.goalDetails.fold(0.0, (sum, goal) {
-    final stillNeeded = math.max(
-      0.0,
-      goal.remainingAmount - goal.totalContribution,
-    );
-    return sum + math.min(goal.dailyRate * days, stillNeeded);
-  });
+  // That payday's own contribution for each goal counted on it.
+  final goalTotal = goals
+      .where((goal) => countsInReserve(goal, payday))
+      .fold(
+        0.0,
+        (sum, goal) =>
+            sum +
+            savePerPayday(
+              goal,
+              today: today,
+              frequency: current.paydayFrequency,
+              schedule: current.paydaySchedule,
+            ),
+      );
 
   return NextPaydayEstimate(
     payday: payday,
     followingPayday: following,
-    paycheck: paycheckAmount(salary, current.paydayFrequency),
+    paycheck: paycheck,
     bills: billTotal,
     plannedExpenses: plannedTotal,
     goalSavings: goalTotal,
-    shortfall: math.max(0.0, -current.numerator),
+    shortfall: current.shortBy,
     billsMayBeIncomplete: following.isAfter(
       DateTime(today.year, today.month + 2, today.day),
     ),

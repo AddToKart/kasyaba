@@ -6,6 +6,7 @@ import 'package:kasyaba/features/auth/screens/register_screen.dart';
 import 'package:kasyaba/features/auth/screens/forgot_password_screen.dart';
 import 'package:kasyaba/features/auth/screens/otp_verification_screen.dart';
 import 'package:kasyaba/features/auth/screens/new_password_screen.dart';
+import 'package:kasyaba/core/utils/password_rules.dart';
 import 'package:kasyaba/features/auth/widgets/auth_widgets.dart';
 
 void main() {
@@ -103,8 +104,10 @@ void main() {
     await tester.pump();
 
     // Password strength and match indicators are wired to the form
-    expect(find.text('8+ characters'), findsOneWidget);
-    expect(find.text('A number'), findsOneWidget);
+    // The rule, beside the field's own hint.
+    expect(find.text('At least 8 characters'), findsWidgets);
+    expect(find.text('One number (0–9)'), findsOneWidget);
+    expect(find.text('Must not contain your name'), findsOneWidget);
     expect(find.text('Strong'), findsOneWidget);
     expect(find.text('Passwords match'), findsOneWidget);
 
@@ -171,19 +174,43 @@ void main() {
     );
   });
 
-  test('password strength follows the two requirements', () {
-    expect(passwordStrengthLevel(''), 0);
-    expect(passwordStrengthLevel('abc1'), 1);
-    expect(passwordStrengthLevel('abcdefgh'), 2);
-    // Figma's filled example: ten characters with a number reads "Good".
-    expect(passwordStrengthLevel('abcdefgh12'), 3);
-    expect(passwordStrengthLevel('Password123!'), 4);
+  test('21 to 23: Weak, Good and Strong follow the rules', () {
+    // 21: fails uppercase, number, special character and the name rule.
+    expect(
+      passwordStrength('juanpass', name: 'Juan', email: 'juan@example.com'),
+      PasswordStrength.weak,
+    );
+    final failed = passwordChecklist(
+      'juanpass',
+      name: 'Juan',
+      email: 'juan@example.com',
+    ).where((rule) => !rule.$2).map((rule) => rule.$1).toList();
+    expect(failed, [
+      'One uppercase letter (A–Z)',
+      'One number (0–9)',
+      'One special character (! @ # \$ % etc.)',
+      'Must not contain your name',
+    ]);
+    // All-lowercase no longer reads "Good".
+    expect(passwordStrength('abcdefgh12'), PasswordStrength.weak);
+    // 22 and 23.
+    expect(passwordStrength('Kasya#2026', name: 'Juan'), PasswordStrength.good);
+    expect(
+      passwordStrength('Kasya#Budget26', name: 'Juan'),
+      PasswordStrength.strong,
+    );
+    // The email name and the service name are blocked too.
+    expect(
+      passwordAvoidsName('Delacruz#99', email: 'delacruz@example.com'),
+      isFalse,
+    );
+    expect(passwordAvoidsName('Kasyaba#2026'), isFalse);
   });
 
-  testWidgets('sign-up needs a number and ticks each requirement', (
+  testWidgets('sign-up shows a live checklist and stays disabled until Good', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(360, 1400);
+    tester.view.physicalSize = const Size(360, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -192,22 +219,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1000));
     final fields = find.byType(TextField);
 
-    await tester.enterText(fields.at(2), 'abcdefgh');
+    bool continueEnabled() => tester
+        .widget<ElevatedButton>(
+          find.ancestor(
+            of: find.text('Continue'),
+            matching: find.byType(ElevatedButton),
+          ),
+        )
+        .onPressed != null;
+
+    await tester.enterText(fields.at(0), 'Juan Dela Cruz');
+    await tester.enterText(fields.at(1), 'juan@example.com');
+    await tester.enterText(fields.at(2), 'juanpass');
     await tester.pump();
-    expect(find.text('Fair'), findsOneWidget);
-    // Only the length is ticked so far.
-    expect(find.byIcon(Icons.circle_outlined), findsOneWidget);
+    expect(find.text('Weak'), findsOneWidget);
+    // Four of the six rules are still open.
+    expect(find.byIcon(Icons.circle_outlined), findsNWidgets(4));
+    expect(continueEnabled(), isFalse);
 
-    await tester.ensureVisible(find.text('Continue'));
-    await tester.tap(find.text('Continue'));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Add at least one number'), findsOneWidget);
-
-    await tester.enterText(fields.at(2), 'abcdefgh12');
+    await tester.enterText(fields.at(2), 'Kasya#2026');
     await tester.pump();
     expect(find.text('Good'), findsOneWidget);
     expect(find.byIcon(Icons.circle_outlined), findsNothing);
-    expect(find.text('Add at least one number'), findsNothing);
+    expect(continueEnabled(), isTrue);
+
+    await tester.enterText(fields.at(2), 'Kasya#Budget26');
+    await tester.pump();
+    expect(find.text('Strong'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
