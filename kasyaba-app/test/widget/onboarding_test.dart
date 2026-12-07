@@ -134,7 +134,6 @@ void main() {
 
     await _tap(tester, 'Twice a month (kinsenas)');
     expect(_canContinue(tester), isFalse);
-    await _tap(tester, 'Fixed dates (15 & 30)');
     expect(find.text('Take-home pay per payout'), findsOneWidget);
     await _enter(tester, 'onboarding-amount', '20000');
     expect(
@@ -209,7 +208,7 @@ void main() {
     );
   });
 
-  testWidgets('every 2 weeks saves the amount per payout as entered', (
+  testWidgets('twice a month is two payday dates, with no other choice', (
     tester,
   ) async {
     final harness = await _open(tester);
@@ -217,26 +216,24 @@ void main() {
     await _tap(tester, 'Employee');
     await _continue(tester);
     await _tap(tester, 'Twice a month (kinsenas)');
-    await _tap(tester, 'Every 2 weeks (same weekday)');
-    await _enter(tester, 'onboarding-amount', '100000');
-    await tester.tap(find.text('Choose a date'));
-    await qaSettle(tester);
-    await tester.tap(find.text('OK'));
-    await qaSettle(tester);
-    await _continue(tester);
-    await _continue(tester);
-    await _tap(tester, 'None');
-    await _continue(tester);
 
-    // No hidden 26 ÷ 12 conversion: the next payday brings ₱100,000.
-    expect(find.textContaining('· ₱100,000'), findsOneWidget);
-    expect(find.textContaining('216,666'), findsNothing);
+    expect(find.text('WHEN DOES IT COME?'), findsNothing);
+    expect(find.text('Every 2 weeks (same weekday)'), findsNothing);
+    expect(find.text('Fixed dates (15 & 30)'), findsNothing);
+    expect(find.byKey(const ValueKey('first-payday')), findsOneWidget);
+    expect(find.byKey(const ValueKey('second-payday')), findsOneWidget);
 
+    await _enter(tester, 'onboarding-amount', '15000');
+    await _continue(tester);
+    await _continue(tester);
+    await _tap(tester, 'I am not currently paying bills');
+    await _continue(tester);
     await _finish(tester);
+
     final profile = harness.adapter.calls('PATCH', '/auth/me').single.jsonBody!;
-    expect(profile['salaryAmount'], '100000.00');
-    expect(profile['paydayFrequency'], 'bi-weekly');
-    expect(profile['paydaySchedule'], startsWith('from '));
+    expect(profile['salaryAmount'], '15000.00');
+    expect(profile['paydayFrequency'], 'semi-monthly');
+    expect(profile['paydaySchedule'], '15th & 30th');
   });
 
   testWidgets('daily pay is the rate × workdays, paid on Saturday', (
@@ -248,11 +245,14 @@ void main() {
     await _continue(tester);
     await _tap(tester, 'Daily (arawan)');
     await _enter(tester, 'onboarding-daily-rate', '600');
-    // Six workdays and Saturday are filled in, and can be changed.
+    // Only the daily amount is asked: six days, paid on Saturday.
     expect(find.textContaining('₱3,600 every Saturday'), findsOneWidget);
+    expect(find.text('PAID EVERY'), findsNothing);
+    expect(find.text('WORKDAYS PER WEEK'), findsNothing);
+    expect(find.text('SCHOOL DAYS PER WEEK'), findsNothing);
     await _continue(tester);
     await _continue(tester);
-    await _tap(tester, 'None');
+    await _tap(tester, 'I am not currently paying bills');
     await _continue(tester);
     await _finish(tester);
 
@@ -300,11 +300,12 @@ void main() {
     );
   });
 
-  testWidgets('income is either Employee or Student', (tester) async {
+  testWidgets('income is Employee, Student or Prefer not to say', (tester) async {
     await _open(tester);
 
     expect(find.text('Employee'), findsOneWidget);
     expect(find.text('Student'), findsOneWidget);
+    expect(find.text('Prefer not to say'), findsOneWidget);
     for (final gone in ['Salary', 'Allowance', 'Something else']) {
       expect(find.text(gone), findsNothing, reason: gone);
     }
@@ -326,7 +327,7 @@ void main() {
     await _enter(tester, 'onboarding-amount', '4000');
     await _continue(tester);
     await _continue(tester);
-    await _tap(tester, 'None');
+    await _tap(tester, 'I am not currently paying bills');
     await _continue(tester);
     await _finish(tester);
 
@@ -359,7 +360,7 @@ void main() {
     expect(find.byTooltip('Back'), findsOneWidget);
   });
 
-  testWidgets('"None" clears the other bills and "Others" asks for a name', (
+  testWidgets('"I am not currently paying bills" clears the other bills and "Others" asks for a name', (
     tester,
   ) async {
     await _open(tester);
@@ -381,11 +382,11 @@ void main() {
         .selected;
 
     await _tap(tester, 'Rent');
-    await _tap(tester, 'None');
+    await _tap(tester, 'I am not currently paying bills');
     expect(selected('Rent'), isFalse);
-    expect(selected('None'), isTrue);
+    expect(selected('I am not currently paying bills'), isTrue);
     await _tap(tester, 'Others');
-    expect(selected('None'), isFalse);
+    expect(selected('I am not currently paying bills'), isFalse);
     // "Others" needs a name before it counts.
     expect(_canContinue(tester), isFalse);
     await _enter(tester, 'onboarding-other-bill', 'Gym');
@@ -409,7 +410,7 @@ void main() {
     await _tap(tester, 'Weekly');
     expect(find.text('PAID EVERY'), findsOneWidget);
     await _tap(tester, 'Daily (arawan)');
-    expect(find.text('SCHOOL DAYS PER WEEK'), findsOneWidget);
+    expect(find.text('SCHOOL DAYS PER WEEK'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

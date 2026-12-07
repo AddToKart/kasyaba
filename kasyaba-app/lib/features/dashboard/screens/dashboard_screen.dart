@@ -20,7 +20,8 @@ import '../widgets/dashboard_skeleton.dart';
 import '../widgets/dashboard_tokens.dart';
 import '../widgets/dashboard_header.dart';
 import '../widgets/safe_to_spend_card.dart';
-import '../widgets/quick_stats_row.dart';
+import '../../../shared/widgets/formula_help.dart';
+import '../widgets/money_lasts_card.dart';
 import '../widgets/kasyaba_affordability_card.dart';
 import '../../kasyaba/screens/kasya_check_screen.dart';
 import '../widgets/kasyaba_safe_spend_breakdown_sheet.dart';
@@ -28,7 +29,6 @@ import '../widgets/recent_activity_card.dart';
 import '../widgets/welcome_dialog.dart';
 import '../widgets/safe_spend_dialog.dart';
 import '../../transactions/widgets/planned_due_card.dart';
-import '../../settings/widgets/money_setup_card.dart';
 import '../../tour/tour.dart';
 import '../../../core/providers/onboarding_provider.dart';
 import '../widgets/spending_this_month_card.dart';
@@ -114,17 +114,24 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'Cash Buffer & Health',
-              style: GoogleFonts.bricolageGrotesque(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Money health',
+                    style: GoogleFonts.bricolageGrotesque(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+                Formulas.moneyHealth,
+              ],
             ),
             const SizedBox(height: 6),
             Text(
-              'Deterministic calculation of your liquid runway and spending capacity.',
+              'How long your money lasts, and how well you are doing.',
               style: GoogleFonts.dmSans(
                 fontSize: 13,
                 height: 1.35,
@@ -164,8 +171,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       children: [
                         Text(
                           runwayDays == null
-                              ? 'Unknown Days Buffer'
-                              : '${runwayDays >= 90 ? "90+" : runwayDays} Days Buffer',
+                              ? 'Not enough data yet'
+                              : 'Lasts ${runwayDays >= 90 ? "90+" : runwayDays} days',
                           style: GoogleFonts.bricolageGrotesque(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -190,13 +197,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(height: 16),
 
             buildHealthInfoRow(
-              label: 'Total Liquid Balance',
+              label: 'All your wallets',
               value: CurrencyFormatter.format(liquidBalance),
               icon: Icons.account_balance_wallet_outlined,
             ),
             const SizedBox(height: 10),
             buildHealthInfoRow(
-              label: 'Average Daily Spend',
+              label: 'Average spend per day',
               value: dailyBurn > 0
                   ? '${CurrencyFormatter.format(dailyBurn)} a day'
                   : 'No spending history yet',
@@ -204,10 +211,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             const SizedBox(height: 10),
             buildHealthInfoRow(
-              label: 'Estimated Survival Buffer',
+              label: 'Your money will last',
               value: runwayDays == null
-                  ? 'Unknown without spending history'
-                  : '$runwayDays days without new income',
+                  ? 'Needs a few days of spending'
+                  : '$runwayDays days at this pace',
               icon: Icons.timer_outlined,
             ),
             const SizedBox(height: 16),
@@ -220,7 +227,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 border: Border.all(color: colors.cardBorder),
               ),
               child: Text(
-                'Your cash buffer estimates how long your current liquid accounts can cover typical daily living costs. A buffer over 30 days is healthy, while over 90 days provides strong financial resilience.',
+                'This estimates how many days your safe-to-spend lasts if you keep spending the way you do now. Over 30 days is healthy, and over 90 days is very comfortable.',
                 style: GoogleFonts.dmSans(
                   fontSize: 12,
                   color: colors.textSecondary,
@@ -271,15 +278,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return days.clamp(0, 999);
   }
 
-  Future<void> _openBreakdown(
-    SafeToSpendCalculation calc,
-    double safetyBuffer,
-  ) async {
+  Future<void> _openBreakdown(SafeToSpendCalculation calc) async {
     final action = await showSafeSpendDialog(context, calc);
     if (!mounted) return;
     switch (action) {
-      case SafeSpendAction.safetyBuffer:
-        await showSafetyBufferSheet(context, ref, safetyBuffer);
       case SafeSpendAction.fullFormula:
         showSafeSpendBreakdownSheet(context, calc);
       case null:
@@ -311,7 +313,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final transactionsAsync = ref.watch(transactionsProvider);
     final goalsAsync = ref.watch(goalsProvider);
     final billsAsync = ref.watch(billsProvider);
-    final budgetStatusAsync = ref.watch(budgetStatusProvider);
     final userProfileAsync = ref.watch(userProfileProvider);
     final pendingSyncCount = ref.watch(pendingSyncCountProvider);
     final accountBalancesAsync = ref.watch(accountBalancesProvider);
@@ -443,21 +444,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               onToggleVisibility: () => setState(
                                 () => _isBalanceVisible = !_isBalanceVisible,
                               ),
-                              onExpense: () => context.push(
-                                '/transactions/add',
-                                extra: 'expense',
-                              ),
-                              onIncome: () => context.push(
-                                '/transactions/add',
-                                extra: 'income',
-                              ),
-                              onTapBreakdown: () => _openBreakdown(
-                                safeSpendCalc,
-                                userProfileAsync
-                                        .valueOrNull
-                                        ?.minimumBalanceThreshold ??
-                                    0,
-                              ),
+                              onTapBreakdown: () => _openBreakdown(safeSpendCalc),
                             ),
                           ),
                         ),
@@ -497,7 +484,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    // ── 3 Metric Quick Cards (Saved, Budget used, Buffer) ──
+                    // ── How long the money lasts ──
                     FadeSlideEntrance.staggered(
                       index: 2,
                       child: dashboardAsync.when(
@@ -506,19 +493,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           message: friendlyErrorMessage(e),
                           onRetry: () => ref.invalidate(dashboardProvider),
                         ),
-                        data: (data) => QuickStatsRow(
-                          savings: (data.savings as num).toDouble(),
-                          budgetPercent:
-                              (budgetStatusAsync.valueOrNull?.overallPercent ??
-                              (data.budgetUsedPercent as num).toDouble()),
-                          safetyBuffer:
-                              userProfileAsync
-                                  .valueOrNull
-                                  ?.minimumBalanceThreshold ??
-                              0,
-                          onSavedTap: () => context.go('/goals'),
-                          onBudgetTap: () => context.go('/budgets'),
-                          onBufferTap: () => _showBufferHealthSheet(
+                        data: (data) => MoneyLastsCard(
+                          days: runwayDays,
+                          onTap: () => _showBufferHealthSheet(
                             context,
                             data,
                             runwayDays,

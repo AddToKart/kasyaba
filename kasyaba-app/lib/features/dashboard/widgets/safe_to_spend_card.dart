@@ -8,11 +8,11 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/forecast_guidance.dart';
+import '../../../shared/widgets/formula_help.dart';
 import '../../../shared/widgets/motion_components.dart';
-import '../../tour/tour.dart';
 
-/// "Safe to spend until payday": one total, never a daily amount. Home and the
-/// setup result show this same card.
+/// "Safe to spend until payday": the total, with the daily budget it works out
+/// to. Home and the setup result show this same card.
 ///
 /// It has three states: the total with its breakdown; ₱0 in the warning
 /// colour with how much is short; and, while bills ticked during setup have no
@@ -32,8 +32,6 @@ class SafeToSpendCard extends StatelessWidget {
   final bool isVisible;
   final VoidCallback? onToggleVisibility;
   final VoidCallback? onTapBreakdown;
-  final VoidCallback? onExpense;
-  final VoidCallback? onIncome;
 
   const SafeToSpendCard({
     super.key,
@@ -45,8 +43,6 @@ class SafeToSpendCard extends StatelessWidget {
     this.isVisible = true,
     this.onToggleVisibility,
     this.onTapBreakdown,
-    this.onExpense,
-    this.onIncome,
   });
 
   bool get _isMissingAmounts => missingBillAmounts > 0;
@@ -82,6 +78,7 @@ class SafeToSpendCard extends StatelessWidget {
                 ..._missingAmounts(context)
               else ...[
                 _amount(context),
+                if (!calc.isShort && calc.amount > 0) _dailyBudget(context),
                 if (calc.isShort) ...[
                   const SizedBox(height: 6),
                   Text(
@@ -115,10 +112,6 @@ class SafeToSpendCard extends StatelessWidget {
                   color: colors.textSecondary,
                 ),
               ),
-              if (onExpense != null && onIncome != null) ...[
-                const SizedBox(height: 14),
-                TourAnchor(id: TourTargets.actions, child: _actions(context)),
-              ],
             ],
           ),
         ),
@@ -147,6 +140,7 @@ class SafeToSpendCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (!_isMissingAmounts) Formulas.safeToSpend,
               if (onToggleVisibility != null)
                 SpringTouch(
                   scaleDown: 0.85,
@@ -222,6 +216,40 @@ class SafeToSpendCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  /// Safe to spend spread over the days until payday, payday included.
+  int get _daysToPayday {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final payday = DateTime(
+      calc.nextPayday.year,
+      calc.nextPayday.month,
+      calc.nextPayday.day,
+    );
+    final days = payday.difference(today).inDays;
+    return days < 1 ? 1 : days;
+  }
+
+  Widget _dailyBudget(BuildContext context) {
+    final colors = context.kColors;
+    final perDay = calc.amount / _daysToPayday;
+    return Row(
+      children: [
+        Flexible(
+          child: Text(
+            'Daily budget: ${_money(perDay)} a day',
+            key: const ValueKey('safe-to-spend-daily-budget'),
+            style: GoogleFonts.dmSans(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: colors.textSecondary,
+            ),
+          ),
+        ),
+        Formulas.dailyLimit,
+      ],
     );
   }
 
@@ -320,90 +348,5 @@ class SafeToSpendCard extends StatelessWidget {
           ),
         ),
     ];
-  }
-
-  Widget _actions(BuildContext context) {
-    final colors = context.kColors;
-    return Row(
-      children: [
-        Expanded(
-          child: SpringTouch(
-            scaleDown: 0.94,
-            onTap: onExpense!,
-            child: Container(
-              height: 54,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(27),
-                border: Border.all(color: colors.secondaryBorder, width: 1.0),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ColorFiltered(
-                    colorFilter: ColorFilter.mode(
-                      colors.textPrimary,
-                      BlendMode.srcIn,
-                    ),
-                    child: SvgPicture.asset(
-                      'assets/images/dashboard_minus.svg',
-                      width: 18,
-                      height: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Expense',
-                    style: GoogleFonts.dmSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: SpringTouch(
-            scaleDown: 0.94,
-            onTap: onIncome!,
-            child: Container(
-              height: 54,
-              decoration: BoxDecoration(
-                color: colors.primaryButton,
-                borderRadius: BorderRadius.circular(27),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ColorFiltered(
-                    colorFilter: ColorFilter.mode(
-                      colors.onPrimaryButton,
-                      BlendMode.srcIn,
-                    ),
-                    child: SvgPicture.asset(
-                      'assets/images/dashboard_plus.svg',
-                      width: 18,
-                      height: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Income',
-                    style: GoogleFonts.dmSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: colors.onPrimaryButton,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }

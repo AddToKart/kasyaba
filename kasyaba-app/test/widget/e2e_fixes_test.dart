@@ -62,8 +62,6 @@ void main() {
           payPerPayout: 20000,
           onToggleVisibility: () {},
           onTapBreakdown: () {},
-          onExpense: () {},
-          onIncome: () {},
         ),
       );
       final label = tester.widget<Text>(find.text('SAFE TO SPEND UNTIL DEC 15'));

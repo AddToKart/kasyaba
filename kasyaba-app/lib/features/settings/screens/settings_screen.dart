@@ -73,9 +73,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         PayFrequency.parse(profile.paydayFrequency) ?? PayFrequency.twiceAMonth;
     final savedSchedule = profile.paydaySchedule ?? '15th & 30th';
     var paySchedule = PaySchedule.of(savedFrequency);
-    var twiceKind = savedFrequency.isTwiceAMonth
-        ? savedFrequency
-        : PayFrequency.twiceAMonth;
+    // Twice a month is always two fixed dates.
+    const twiceKind = PayFrequency.twiceAMonth;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final anchor = DateTime.tryParse(
@@ -100,7 +99,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ) ??
         anchor ??
         today;
-    var workdays = profile.workdaysPerWeek ?? 6;
+    const workdays = kDailyWorkdays;
     final dailyRateController = TextEditingController(
       text: profile.dailyRate == null
           ? ''
@@ -122,12 +121,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         secondDay: secondDay,
         nextDate: frequency == PayFrequency.every2Weeks
             ? lastPaid
-            : nextWeekday(today, weekday),
+            : nextWeekday(
+                today,
+                frequency == PayFrequency.daily ? kDailyPayoutWeekday : weekday,
+              ),
       );
     }
-    var isAllowance =
-        (profile.incomeType ?? ref.read(incomeTypeProvider).valueOrNull) ==
-        'allowance';
+    final savedIncomeType =
+        profile.incomeType ?? ref.read(incomeTypeProvider).valueOrNull;
+    var isAllowance = savedIncomeType == 'allowance';
+    var isOther = savedIncomeType == 'other';
 
     void recomputeBreakdown() {
       final gross = double.tryParse(_grossSalaryController.text.trim()) ?? 0.0;
@@ -176,8 +179,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const SizedBox(height: 18),
                   SlidingSegmentedPill(
                     key: const ValueKey('income-type'),
-                    items: const ['Employee', 'Student'],
-                    selectedIndex: isAllowance ? 1 : 0,
+                    items: const ['Employee', 'Student', 'Prefer not to say'],
+                    selectedIndex: isOther
+                        ? 2
+                        : isAllowance
+                        ? 1
+                        : 0,
                     height: 52,
                     borderRadius: 26,
                     pillRadius: 22,
@@ -190,6 +197,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       AppHaptics.selectionClick();
                       setModalState(() {
                         isAllowance = index == 1;
+                        isOther = index == 2;
                         // Payslip deductions only apply to a salary.
                         if (isAllowance) isCalculatorMode = false;
                       });
@@ -417,49 +425,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     },
                   ),
                   const SizedBox(height: 14),
-                  if (paySchedule == PaySchedule.twiceAMonth) ...[
-                    _sheetDropdown(
-                      label: 'Twice a month',
-                      value: twiceKind.value,
-                      items: [
-                        for (final kind in const [
-                          PayFrequency.twiceAMonth,
-                          PayFrequency.every2Weeks,
-                        ])
-                          DropdownMenuItem(
-                            value: kind.value,
-                            child: Text(kind.label),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value == null) return;
-                        setModalState(
-                          () => twiceKind = PayFrequency.parse(value)!,
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                  ],
                   ...switch (frequencyNow()) {
-                    PayFrequency.daily || PayFrequency.weekly => [
-                      if (paySchedule == PaySchedule.daily) ...[
-                        _sheetDropdown(
-                          label: isAllowance
-                              ? 'School days per week'
-                              : 'Workdays per week',
-                          value: '$workdays',
-                          items: [
-                            for (var d = 1; d <= 7; d++)
-                              DropdownMenuItem(value: '$d', child: Text('$d')),
-                          ],
-                          onChanged: (value) {
-                            if (value != null) {
-                              setModalState(() => workdays = int.parse(value));
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 14),
-                      ],
+                    // Daily pay has nothing else to pick.
+                    PayFrequency.daily => const <Widget>[],
+                    PayFrequency.weekly => [
                       _sheetDropdown(
                         label: 'Payout day',
                         value: '$weekday',
@@ -565,7 +534,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const SizedBox(height: 10),
                   Text(
                     paySchedule == PaySchedule.daily
-                        ? 'Pay per payout: ${CurrencyFormatter.format(dailyPayPerPayout(double.tryParse(dailyRateController.text.trim()) ?? 0, workdays))}, counted once a week.'
+                        ? 'Counted as $workdays days a week, paid every Saturday: ${CurrencyFormatter.format(dailyPayPerPayout(double.tryParse(dailyRateController.text.trim()) ?? 0, workdays))} a week.'
                         : 'A day past the end of a month becomes its last day.',
                     style: GoogleFonts.dmSans(
                       fontSize: 12.5,
@@ -654,6 +623,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     .updateProfile(
                                       incomeType: isAllowance
                                           ? 'allowance'
+                                          : isOther
+                                          ? 'other'
                                           : 'salary',
                                       salaryAmount:
                                           (finalSalary * 100).round() / 100,
@@ -676,7 +647,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       .read(onboardingProvider.notifier)
                                       .saveIncomeType(
                                         userId,
-                                        isAllowance ? 'allowance' : 'salary',
+                                        isAllowance
+                                            ? 'allowance'
+                                            : isOther
+                                            ? 'other'
+                                            : 'salary',
                                       );
                                   ref.invalidate(incomeTypeProvider);
                                 }

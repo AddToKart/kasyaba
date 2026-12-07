@@ -9,7 +9,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 
 /// What the popup's footer links ask Home to do next.
-enum SafeSpendAction { safetyBuffer, fullFormula }
+enum SafeSpendAction { fullFormula }
 
 /// "How your ₱11,700 is worked out", opened from the safe-to-spend card.
 Future<SafeSpendAction?> showSafeSpendDialog(
@@ -220,12 +220,6 @@ class _SafeSpendDialog extends StatelessWidget {
                       context,
                     ).pop(SafeSpendAction.fullFormula),
                     child: Text('See the full formula', style: strong(13)),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.of(
-                      context,
-                    ).pop(SafeSpendAction.safetyBuffer),
-                    child: Text('Safety buffer ›', style: strong(13)),
                   ),
                 ],
               ),

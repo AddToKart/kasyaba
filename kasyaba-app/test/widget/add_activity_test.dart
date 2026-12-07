@@ -274,7 +274,8 @@ void main() {
         expect(find.text(name), findsOneWidget, reason: name);
       }
       expect(find.text('Cash on hand'), findsNothing);
-      expect(find.text('Add more'), findsNWidgets(2));
+      expect(find.text('Other banks'), findsOneWidget);
+      expect(find.text('Add more'), findsOneWidget);
     });
 
     testWidgets('keeps cash available when sending from a bank', (
@@ -316,11 +317,11 @@ void main() {
       expect(transfer['notes'], 'Transfer: Cash Wallet → GCash');
     });
 
-    testWidgets('Add more takes a bank that is not listed', (tester) async {
+    testWidgets('Other banks takes a bank that is not listed', (tester) async {
       await _open(tester, type: 'transfer');
 
       await _tap(tester, find.text('To'));
-      await _tap(tester, find.text('Add more').first);
+      await _tap(tester, find.text('Other banks'));
       await tester.enterText(
         find.byKey(const ValueKey('new-wallet-name')),
         'Maribank',
@@ -415,9 +416,9 @@ void main() {
     testWidgets('transfer wallet names can use a second line', (tester) async {
       await _open(tester, type: 'transfer', viewport: const Size(360, 740));
       await _tap(tester, find.text('To'));
-      await _tap(tester, find.text('Security Bank'));
+      await _tap(tester, find.text('BPI'));
 
-      expect(tester.widget<Text>(find.text('Security Bank')).maxLines, 2);
+      expect(tester.widget<Text>(find.text('BPI')).maxLines, 2);
       expect(tester.widget<Text>(find.text('Cash Wallet')).maxLines, 2);
     });
   });

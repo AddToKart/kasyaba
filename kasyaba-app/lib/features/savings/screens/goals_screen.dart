@@ -46,11 +46,7 @@ class GoalsScreen extends ConsumerWidget {
         lower.contains('holiday') ||
         lower.contains('flight')) {
       assetPath = 'assets/images/goal_vacation.svg';
-    } else if (lower.contains('emergency') ||
-        lower.contains('fund') ||
-        lower.contains('shield') ||
-        lower.contains('medical') ||
-        lower.contains('buffer')) {
+    } else if (lower.contains('shield') || lower.contains('medical')) {
       assetPath = 'assets/images/goal_emergency.svg';
     }
 

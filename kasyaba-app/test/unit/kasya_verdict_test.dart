@@ -58,23 +58,4 @@ void main() {
       );
     },
   );
-
-  test('warns when what is left drops below the safety buffer', () {
-    expect(
-      const KasyaCheck(
-        costToday: 4000,
-        safeCash: 11700,
-        safetyBuffer: 8000,
-      ).dipsIntoBuffer,
-      isTrue,
-    );
-    expect(
-      const KasyaCheck(
-        costToday: 4000,
-        safeCash: 11700,
-        safetyBuffer: 5000,
-      ).dipsIntoBuffer,
-      isFalse,
-    );
-  });
 }

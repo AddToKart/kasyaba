@@ -93,6 +93,11 @@ DateTime nextWeekday(DateTime today, int weekday) {
   return DateTime(day.year, day.month, day.day + (ahead == 0 ? 7 : ahead));
 }
 
+/// Daily (arawan) pay asks only for the rate. It is counted as 6 working days
+/// a week, paid every Saturday.
+const int kDailyWorkdays = 6;
+const int kDailyPayoutWeekday = DateTime.saturday;
+
 /// Pay per payout for daily (arawan) work: daily rate × workdays per week,
 /// paid once a week.
 double dailyPayPerPayout(double dailyRate, int workdaysPerWeek) =>

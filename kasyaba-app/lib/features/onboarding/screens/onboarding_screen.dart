@@ -16,7 +16,6 @@ import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/onboarding_answers.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
-import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/safe_to_spend_card.dart';
@@ -49,7 +48,7 @@ const List<String> _studentBills = [
 const String _others = 'Others';
 
 /// Answers question 4 for people without bills. Selecting it clears the rest.
-const String _none = 'None';
+const String _none = 'I am not currently paying bills';
 
 /// One ticked bill on the amounts step.
 class _BillAnswer {
@@ -81,14 +80,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// "How do you usually get paid?". Null until the user picks one.
   PaySchedule? _schedule;
 
-  /// Under "Twice a month": fixed dates or every 2 weeks. Null until picked.
-  PayFrequency? _twiceAMonthKind;
   int _firstDay = 15;
   int _secondDay = 30;
 
   /// Daily and weekly pay: the payout weekday (Monday is 1).
   int? _payoutWeekday;
-  int _workdays = 6;
 
   /// Every 2 weeks: the last payday.
   DateTime? _lastPayday;
@@ -131,6 +127,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   bool get _isAllowance => _incomeType == IncomeType.allowance;
 
+  /// Someone who chose "Prefer not to say" gets neutral words.
+  bool get _isOther => _incomeType == IncomeType.other;
+
   static double _parse(TextEditingController controller) =>
       double.tryParse(controller.text.replaceAll(',', '').trim()) ?? 0;
 
@@ -145,20 +144,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   PayFrequency? get _frequency => switch (_schedule) {
     PaySchedule.daily => PayFrequency.daily,
     PaySchedule.weekly => PayFrequency.weekly,
-    PaySchedule.twiceAMonth => _twiceAMonthKind,
+    PaySchedule.twiceAMonth => PayFrequency.twiceAMonth,
     PaySchedule.monthly => PayFrequency.monthly,
     null => null,
   };
 
   /// Pay per payout, exactly as entered. Daily pay is rate × workdays.
   double get _payPerPayout => _schedule == PaySchedule.daily
-      ? dailyPayPerPayout(_parse(_dailyRate), _workdays)
+      ? dailyPayPerPayout(_parse(_dailyRate), kDailyWorkdays)
       : _parse(_amount);
 
   /// The date a dated schedule counts from: the next payout for daily and
   /// weekly pay, the last payday for every 2 weeks.
   DateTime? get _scheduleDate => switch (_frequency) {
-    PayFrequency.daily || PayFrequency.weekly =>
+    PayFrequency.daily => nextWeekday(_today, kDailyPayoutWeekday),
+    PayFrequency.weekly =>
       _payoutWeekday == null ? null : nextWeekday(_today, _payoutWeekday!),
     PayFrequency.every2Weeks => _lastPayday,
     _ => null,
@@ -175,7 +175,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final frequency = _frequency;
     if (frequency == null || _payPerPayout <= 0) return false;
     return switch (frequency) {
-      PayFrequency.daily || PayFrequency.weekly => _payoutWeekday != null,
+      PayFrequency.daily => true,
+      PayFrequency.weekly => _payoutWeekday != null,
       PayFrequency.every2Weeks => _lastPayday != null,
       PayFrequency.twiceAMonth => _firstDay != _secondDay,
       PayFrequency.monthly => true,
@@ -352,7 +353,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         paydayFrequency: _frequency!.value,
         paydaySchedule: _savedSchedule,
         dailyRate: isDaily ? _parse(_dailyRate) : null,
-        workdaysPerWeek: isDaily ? _workdays : null,
+        workdaysPerWeek: isDaily ? kDailyWorkdays : null,
         clearDailyPay: !isDaily,
       );
 
@@ -572,8 +573,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   List<Widget> _incomeStep() => [
     ..._title(
       'QUESTION 1 OF 4',
-      'How does your money come in?',
-      'Pick what fits. You can change your pay details later in Profile.',
+      'Who are you?',
+      'Pick what fits. You can change this later in Profile.',
     ),
     _incomeOption(
       IncomeType.salary,
@@ -586,6 +587,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       Icons.school_outlined,
       'Student',
       'From family or a scholarship',
+    ),
+    _incomeOption(
+      IncomeType.other,
+      Icons.person_outline_rounded,
+      'Prefer not to say',
+      'Pay, allowance, or something else',
     ),
   ];
 
@@ -610,7 +617,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               if (_incomeType == type) return;
               _incomeType = type;
               _schedule = null;
-              _twiceAMonthKind = null;
               _payoutWeekday = null;
               _lastPayday = null;
               _bills.clear();
@@ -655,15 +661,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   // ── Question 2 ─────────────────────────────────────────────────────
 
   List<Widget> _payStep() {
-    final word = _isAllowance ? 'Allowance' : 'Take-home pay';
+    final word = _isAllowance
+        ? 'Allowance'
+        : _isOther
+        ? 'Money received'
+        : 'Take-home pay';
     return [
       ..._title(
         'QUESTION 2 OF 4',
         _isAllowance
             ? 'How do you usually get your allowance?'
+            : _isOther
+            ? 'How do you usually get your money?'
             : 'How do you usually get paid?',
         _isAllowance
             ? 'From family, a scholarship, or a part-time job. Use the usual amount.'
+            : _isOther
+            ? 'Use the usual amount that lands in your account or hand.'
             : 'Use your take-home pay, after tax and deductions.',
       ),
       _panel([
@@ -675,35 +689,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               _chip(
                 schedule.label,
                 _schedule == schedule,
-                () => setState(() {
-                  _schedule = schedule;
-                  // Daily (arawan) pay is usually paid on Saturday.
-                  if (schedule == PaySchedule.daily) {
-                    _payoutWeekday ??= DateTime.saturday;
-                  }
-                }),
+                () => setState(() => _schedule = schedule),
               ),
           ],
         ),
-        if (_schedule == PaySchedule.twiceAMonth) ...[
-          const SizedBox(height: 16),
-          _label('WHEN DOES IT COME?'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final kind in const [
-                PayFrequency.twiceAMonth,
-                PayFrequency.every2Weeks,
-              ])
-                _chip(
-                  kind.label,
-                  _twiceAMonthKind == kind,
-                  () => setState(() => _twiceAMonthKind = kind),
-                ),
-            ],
-          ),
-        ],
         const SizedBox(height: 16),
         ..._payFields(word),
       ]),
@@ -724,9 +713,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       case null:
         return [
           Text(
-            _schedule == PaySchedule.twiceAMonth
-                ? 'Choose fixed dates or every 2 weeks.'
-                : 'Choose how you get paid.',
+            'Choose how you get paid.',
             style: _muted(13),
           ),
         ];
@@ -734,29 +721,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         return [
           _moneyField(
             'onboarding-daily-rate',
-            _isAllowance ? 'Daily allowance' : 'Daily rate',
+            _isAllowance
+                ? 'Daily allowance'
+                : _isOther
+                ? 'Daily amount'
+                : 'Daily rate',
             _dailyRate,
           ),
-          const SizedBox(height: 16),
-          _label(_isAllowance ? 'SCHOOL DAYS PER WEEK' : 'WORKDAYS PER WEEK'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var days = 1; days <= 7; days++)
-                _chip(
-                  '$days',
-                  _workdays == days,
-                  () => setState(() => _workdays = days),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _label('PAID EVERY'),
-          _weekdayPicker(),
           const SizedBox(height: 10),
           Text(
-            'Daily pay is counted once a week, so your bills still get set aside.',
+            'Counted as $kDailyWorkdays days a week, paid every Saturday, so '
+            'your bills still get set aside.',
             style: _muted(13),
           ),
         ];
@@ -768,21 +743,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           _weekdayPicker(),
         ];
       case PayFrequency.every2Weeks:
-        return [
-          _moneyField('onboarding-amount', '$word per payout', _amount),
-          const SizedBox(height: 16),
-          _label('LAST PAYDAY'),
-          OutlinedButton.icon(
-            onPressed: _pickLastPayday,
-            icon: const Icon(Icons.calendar_today_outlined, size: 18),
-            label: Text(
-              _lastPayday == null
-                  ? 'Choose a date'
-                  : DateFormat('EEE, MMM d').format(_lastPayday!),
-              style: _strong(15),
-            ),
-          ),
-        ];
+        // Twice a month is two fixed dates now; nothing picks this any more.
+        return const [];
       case PayFrequency.twiceAMonth:
       case PayFrequency.monthly:
         final twice = _frequency == PayFrequency.twiceAMonth;
@@ -840,22 +802,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  Future<void> _pickLastPayday() async {
-    final today = _today;
-    final picked = await showDatePicker(
-      context: context,
-      helpText: 'Last payday',
-      initialDate: _lastPayday ?? today,
-      firstDate: today.subtract(const Duration(days: 60)),
-      lastDate: today,
-      builder: (ctx, child) => Theme(
-        data: kasyabaDatePickerTheme(ctx),
-        child: child ?? const SizedBox.shrink(),
-      ),
-    );
-    if (picked != null && mounted) setState(() => _lastPayday = picked);
-  }
-
   Widget _dayDropdown(String key, int value, ValueChanged<int> onChanged) {
     return DropdownButtonFormField<int>(
       key: ValueKey(key),
@@ -909,9 +855,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           spacing: 8,
           runSpacing: 10,
           children: [
-            for (final bill in [...options, _others, _none])
+            for (final bill in [...options, _others])
               _chip(bill, _bills.contains(bill), () => _toggleBill(bill)),
           ],
+        ),
+        const SizedBox(height: 14),
+        Divider(height: 1, color: context.kColors.divider),
+        const SizedBox(height: 14),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: _chip(_none, _bills.contains(_none), () => _toggleBill(_none)),
         ),
         if (_bills.contains(_others)) ...[
           const SizedBox(height: 14),
@@ -932,7 +885,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       ]),
       const SizedBox(height: 12),
       Text(switch (_bills) {
-        _ when _bills.isEmpty => 'Choose at least one to continue.',
+        _ when _bills.isEmpty =>
+          'Choose your bills, or tell us you are not paying any right now.',
         _ when _bills.contains(_none) =>
           'No problem. You can add a bill any time in Plan, under Bills.',
         _ => '${_bills.length} selected.',

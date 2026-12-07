@@ -13,12 +13,10 @@ class KasyaCheck {
   /// What leaves the wallet: the full price or the first installment.
   final double costToday;
   final double safeCash;
-  final double safetyBuffer;
 
   const KasyaCheck({
     required this.costToday,
     required this.safeCash,
-    this.safetyBuffer = 0,
   });
 
   double get _available => math.max(0.0, safeCash);
@@ -41,13 +39,6 @@ class KasyaCheck {
   double get safeCashLeft => math.max(0.0, _available - costToday);
 
   double get shortBy => math.max(0.0, costToday - _available);
-
-  /// A warning only: what is left after the purchase is below the user's
-  /// safety buffer.
-  bool get dipsIntoBuffer =>
-      safetyBuffer > 0 &&
-      verdict != KasyaVerdict.hindiKasya &&
-      _available - costToday < safetyBuffer;
 }
 
 /// For installments: the monthly installment must also fit the monthly room,

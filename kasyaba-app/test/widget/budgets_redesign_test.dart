@@ -65,10 +65,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Budgets'), findsOneWidget);
-    expect(find.text('No spending limits yet'), findsOneWidget);
+    expect(find.text('No budgets yet'), findsOneWidget);
     expect(
       find.text(
-        'Pick a category and set a monthly limit. We track it as you spend.',
+        'Pick a category and set a budget for the month. We track it as you spend.',
       ),
       findsOneWidget,
     );
@@ -121,9 +121,9 @@ void main() {
     await tester.tap(find.byIcon(Icons.add_rounded).first);
     await tester.pumpAndSettle();
 
-    expect(find.text('New spending limit'), findsOneWidget);
+    expect(find.text('Set a budget'), findsOneWidget);
     expect(find.text('CATEGORY'), findsOneWidget);
     expect(find.text('All spending'), findsOneWidget);
-    expect(find.text('Save limit'), findsOneWidget);
+    expect(find.text('Save budget'), findsOneWidget);
   });
 }

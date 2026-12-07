@@ -12,6 +12,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../../transactions/widgets/category_picker_sheet.dart';
+import '../../../shared/widgets/formula_help.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
@@ -24,7 +25,7 @@ final _uuidPattern = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
 );
 
-/// Opens the new spending limit popup, the same kind used for bills and goals.
+/// Opens the set a budget popup, the same kind used for bills and goals.
 void showCreateBudgetSheet(BuildContext context) {
   final scrim = context.kColors.scrim;
   Navigator.of(context, rootNavigator: true).push(
@@ -183,9 +184,9 @@ class BudgetsScreen extends ConsumerWidget {
                             ? const [
                                 KasyabaEmptyState(
                                   icon: Icons.shopping_bag_outlined,
-                                  title: 'No spending limits yet',
+                                  title: 'No budgets yet',
                                   message:
-                                      'Pick a category and set a monthly limit. We track it as you spend.',
+                                      'Pick a category and set a budget for the month. We track it as you spend.',
                                 ),
                               ]
                             : [
@@ -286,6 +287,7 @@ class BudgetsScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              Formulas.budgetLeft,
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -469,7 +471,7 @@ class BudgetsScreen extends ConsumerWidget {
                       context,
                       title: 'Delete $categoryName budget?',
                       message:
-                          'This will remove this monthly spending limit. Your transaction history stays intact.',
+                          'This will remove this budget. Your transaction history stays intact.',
                       confirmLabel: 'Delete',
                       destructive: true,
                     );
@@ -728,7 +730,7 @@ class _CreateBudgetScreenState extends ConsumerState<_CreateBudgetScreen> {
           Text(
             left >= 0
                 ? '${CurrencyFormatter.format(left)} left this month'
-                : '${CurrencyFormatter.format(-left)} over this limit already',
+                : '${CurrencyFormatter.format(-left)} over this budget already',
             style: muted,
           ),
         ],
@@ -745,7 +747,7 @@ class _CreateBudgetScreenState extends ConsumerState<_CreateBudgetScreen> {
         .toList();
 
     return KasyabaPopupForm(
-      title: 'New spending limit',
+      title: 'Set a budget',
       onClose: () => Navigator.of(context).pop(),
       formKey: _formKey,
       children: [
@@ -762,7 +764,7 @@ class _CreateBudgetScreenState extends ConsumerState<_CreateBudgetScreen> {
             return null;
           },
           below: Text(
-            'Monthly limit · repeats every month',
+            'Monthly budget · repeats every month',
             style: GoogleFonts.dmSans(
               fontSize: 13,
               color: context.kColors.textSecondary,
@@ -800,13 +802,13 @@ class _CreateBudgetScreenState extends ConsumerState<_CreateBudgetScreen> {
         if (!isOnline) ...[
           const NeedsInternetNotice(
             message:
-                'Creating budgets needs an internet connection. Budget limits live on the server.',
+                'Creating budgets needs an internet connection. Budgets live on the server.',
           ),
           const SizedBox(height: 12),
         ],
 
         PillButton(
-          label: 'Save limit',
+          label: 'Save budget',
           isLoading: _isSubmitting,
           onPressed: _isSubmitting || !isOnline ? null : _submit,
         ),

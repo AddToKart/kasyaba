@@ -29,17 +29,8 @@ const List<(String type, String name)> _starterWallets = [
   ('ewallet', 'E-wallet'),
 ];
 
-const List<String> kBankChoices = [
-  'BDO',
-  'BPI',
-  'Metrobank',
-  'Landbank',
-  'PNB',
-  'UnionBank',
-  'Security Bank',
-  'RCBC',
-  'China Bank',
-];
+/// The two most used banks. Any other bank is typed in under "Other banks".
+const List<String> kBankChoices = ['BDO', 'BPI'];
 
 const List<String> kEwalletChoices = ['GCash', 'Maya', 'GrabPay', 'ShopeePay'];
 
@@ -266,7 +257,7 @@ class _DestinationSheetState extends State<_DestinationSheet> {
                   ),
                 if (query.isEmpty && group.canAdd)
                   CategoryChoicePill(
-                    label: 'Add more',
+                    label: group.type == 'bank' ? 'Other banks' : 'Add more',
                     isSelected: false,
                     icon: Icons.add_rounded,
                     onTap: () => _addNew(group),

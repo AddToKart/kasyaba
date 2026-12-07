@@ -73,7 +73,6 @@ void main() {
         );
         expect(find.text('Next payday'), findsOneWidget);
         expect(find.textContaining(' days)'), findsOneWidget);
-        expect(find.text('Safety buffer'), findsOneWidget);
 
         // Verify MONEY and YOUR DATA groups
         expect(find.text('MONEY'), findsOneWidget);

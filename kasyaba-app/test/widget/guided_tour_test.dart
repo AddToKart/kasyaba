@@ -11,7 +11,7 @@ import 'support/qa_harness.dart';
 
 void main() {
   for (final size in const [Size(360, 740), Size(412, 915)]) {
-    testWidgets('tour walks all six steps on a ${size.width.toInt()}px phone', (
+    testWidgets('tour walks every step on a ${size.width.toInt()}px phone', (
       tester,
     ) async {
       tester.view.physicalSize = size;
@@ -80,7 +80,7 @@ void main() {
       await qaSettle(tester);
 
       for (var step = 1; step <= kTourSteps.length; step++) {
-        expect(find.text('STEP $step OF 6'), findsOneWidget);
+        expect(find.text('STEP $step OF ${kTourSteps.length}'), findsOneWidget);
         expect(find.textContaining('Skip'), findsNothing);
         expect(find.text(kTourSteps[step - 1].title), findsOneWidget);
         expect(appHandlesBack, isTrue, reason: 'Android Back at step $step');
@@ -94,7 +94,7 @@ void main() {
         if (step == 3) {
           await tester.tap(find.text('Back'));
           await qaSettle(tester);
-          expect(find.text('STEP 2 OF 6'), findsOneWidget);
+          expect(find.text('STEP 2 OF ${kTourSteps.length}'), findsOneWidget);
           await tester.tap(find.text('Next'));
           await qaSettle(tester);
         }

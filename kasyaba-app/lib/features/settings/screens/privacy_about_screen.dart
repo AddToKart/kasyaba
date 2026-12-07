@@ -281,7 +281,7 @@ class AboutScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              '1. Purpose: KasyaBa? provides deterministic personal financial calculations (safe-to-spend, cash buffer, payday countdown, installment math).\n\n'
+              '1. Purpose: KasyaBa? provides deterministic personal financial calculations (safe-to-spend, how long your money lasts, payday countdown, installment math).\n\n'
               '2. No Financial Advice: KasyaBa? is a financial calculation and budgeting tool, not a registered investment or banking advisor.\n\n'
               '3. Data Ownership: You own 100% of your financial data. You can download your records at any time without penalty. If you delete your account, it is removed after a 30-day waiting period; signing in during that time keeps it.\n\n'
               '4. Online-first architecture: your ledger syncs to your private authenticated account; safe-to-spend and the KasyaBa? purchase check run on-device for instant feedback; planning, health scoring, the month-end forecast, and the 12-month outlook are computed on our server.',

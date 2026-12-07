@@ -9,6 +9,7 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
+import '../../../shared/widgets/formula_help.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 
@@ -39,7 +40,7 @@ String goalPaceText(SavingsGoal goal, UserProfile? profile) {
   if (goal.remainingAmount <= 0) return 'Goal reached';
   if (goal.isFlexible) return 'Save when you can · no amount per payday';
   if (goal.status == GoalStatus.paused) {
-    return 'Not counted in your safe-to-spend.';
+    return 'Nothing is set aside for it from your safe-to-spend.';
   }
   if (goal.status == GoalStatus.skipThisPayday && goal.skipUntilDay != null) {
     return 'Skipped this payday · counted again on '
@@ -86,7 +87,7 @@ class GoalStatusTag extends StatelessWidget {
   }
 }
 
-/// "Count in my safe-to-spend" (on = Active). Turning it off asks whether to
+/// "Keep saving for this goal" (on = Active). Turning it off asks whether to
 /// skip this payday only or pause the goal; turning it on shows the new amount
 /// per payday and offers to move the goal date.
 class GoalCountSwitch extends ConsumerStatefulWidget {
@@ -140,7 +141,7 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Stop counting ${goal.name}?',
+                'Stop saving for ${goal.name}?',
                 style: GoogleFonts.bricolageGrotesque(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
@@ -159,14 +160,14 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
               ListTile(
                 key: const ValueKey('goal-skip-payday'),
                 title: const Text('Skip this payday only'),
-                subtitle: const Text('Counted again from your next payday.'),
+                subtitle: const Text('Saving starts again from your next payday.'),
                 onTap: () =>
                     Navigator.of(sheetContext).pop(GoalStatus.skipThisPayday),
               ),
               ListTile(
                 key: const ValueKey('goal-pause'),
                 title: const Text('Pause until I turn it back on'),
-                subtitle: const Text('Not counted in your safe-to-spend.'),
+                subtitle: const Text('Nothing is set aside for it from your safe-to-spend.'),
                 onTap: () => Navigator.of(sheetContext).pop(GoalStatus.paused),
               ),
               TextButton(
@@ -192,7 +193,7 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: dialogContext.kColors.card,
-        title: const Text('Count this goal again'),
+        title: const Text('Start saving again'),
         content: Text(
           'To reach ${CurrencyFormatter.format(goal.targetAmount)}$when you now need $perPayday per payday.',
           key: const ValueKey('goal-resume-amount'),
@@ -244,15 +245,30 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
     return Row(
       children: [
         Expanded(
-          child: Text(
-            'Count in my safe-to-spend',
-            style: GoogleFonts.dmSans(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: colors.textPrimary,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Keep saving for this goal',
+                style: GoogleFonts.dmSans(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
+                ),
+              ),
+              Text(
+                _isCounted
+                    ? 'On: set aside every payday'
+                    : 'Off: not set aside right now',
+                style: GoogleFonts.dmSans(
+                  fontSize: 12.5,
+                  color: colors.textSecondary,
+                ),
+              ),
+            ],
           ),
         ),
+        Formulas.goalPerPayday,
         Switch(
           key: ValueKey('goal-count-${goal.id}'),
           value: _isCounted,

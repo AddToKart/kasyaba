@@ -20,6 +20,7 @@ import '../../../core/utils/kasya_verdict.dart';
 import '../../../core/utils/next_payday_estimate.dart';
 import '../../../shared/widgets/account_picker_sheet.dart';
 import '../../../core/utils/validated_input.dart';
+import '../../../shared/widgets/formula_help.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
@@ -222,7 +223,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
   KasyaCheck _checkOn(
     double amount,
     SafeToSpendCalculation calc,
-    double buffer,
     NextPaydayEstimate? paycheck, {
     bool withoutGoals = false,
   }) {
@@ -232,7 +232,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     return KasyaCheck(
       costToday: amount,
       safeCash: (paycheck?.safeCash ?? calc.total) + goals,
-      safetyBuffer: buffer,
     );
   }
 
@@ -326,7 +325,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
         excludedAccountIds: excluded,
       );
     }
-    final buffer = profileAsync.valueOrNull?.minimumBalanceThreshold ?? 0;
     final estimate = calc == null
         ? null
         : estimateNextPayday(
@@ -358,7 +356,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
       body = _buildResult(
         (_heldCalc ?? calc)!,
         _heldCalc == null ? estimate : _heldEstimate,
-        buffer,
         account,
         profileAsync.valueOrNull,
         billsAsync.valueOrNull ?? const [],
@@ -367,7 +364,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
       body = _buildInput(
         calc,
         estimate,
-        buffer,
         account,
         accounts,
         hasError,
@@ -398,7 +394,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
   Widget _buildInput(
     SafeToSpendCalculation? calc,
     NextPaydayEstimate? estimate,
-    double buffer,
     Account? account,
     List<Account> accounts,
     bool hasError,
@@ -796,7 +791,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
   Widget _buildResult(
     SafeToSpendCalculation calc,
     NextPaydayEstimate? estimate,
-    double buffer,
     Account? account,
     UserProfile? profile,
     List<BillItem> bills,
@@ -810,7 +804,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     KasyaCheck checkOn(double amount, {bool withoutGoals = false}) => _checkOn(
       amount,
       calc,
-      buffer,
       later,
       withoutGoals: withoutGoals,
     );
@@ -962,6 +955,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                       style: _display(28).copyWith(color: verdictColor),
                     ),
                   ),
+                  if (verdict != null) Formulas.kasyaVerdict,
                   if (verdict != null)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -1044,26 +1038,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
             ],
           ),
         ),
-        // The payday estimate leaves out money already held, so it cannot
-        // say whether the buffer would be touched.
-        if (later == null && check.dipsIntoBuffer) ...[
-          const SizedBox(height: 10),
-          _Panel(
-            borderColor: colors.warning,
-            child: Row(
-              children: [
-                Icon(Icons.warning_amber_rounded, color: colors.warning),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'This leaves less than your ${CurrencyFormatter.format(buffer)} safety buffer.',
-                    style: _muted(13),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
         if (later != null) ...[
           const SizedBox(height: 10),
           _buildEstimatePanel(later),

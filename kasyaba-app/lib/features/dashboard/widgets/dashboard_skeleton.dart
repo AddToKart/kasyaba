@@ -242,36 +242,25 @@ class KasyaBaCardSkeleton extends StatelessWidget {
   }
 }
 
-/// Saved, budget used and buffer.
+/// "Your money lasts".
 class QuickStatsSkeleton extends StatelessWidget {
   const QuickStatsSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
-    const tile = Expanded(
-      child: _SkeletonCard(
-        radius: 22,
-        padding: EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Line(0.82, height: 16),
-            SizedBox(height: 10),
-            _Line(0.55, height: 10),
-          ],
-        ),
-      ),
-    );
     return const ExcludeSemantics(
       child: Shimmer(
-        child: Row(
-          children: [
-            tile,
-            SizedBox(width: 10),
-            tile,
-            SizedBox(width: 10),
-            tile,
-          ],
+        child: _SkeletonCard(
+          radius: 22,
+          padding: EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Line(0.5, height: 16),
+              SizedBox(height: 10),
+              _Line(0.35, height: 10),
+            ],
+          ),
         ),
       ),
     );

@@ -7,7 +7,7 @@ import 'package:kasyaba/core/auth/auth_provider.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
-import 'package:kasyaba/features/dashboard/widgets/quick_stats_row.dart';
+import 'package:kasyaba/features/dashboard/widgets/money_lasts_card.dart';
 import 'package:kasyaba/features/plan/screens/plan_screen.dart';
 import 'package:kasyaba/features/transactions/screens/transactions_screen.dart';
 import 'package:kasyaba/shared/widgets/app_state_widgets.dart';
@@ -56,7 +56,7 @@ void main() {
   });
 
   for (final scale in const [1.0, 1.3]) {
-    testWidgets('"Budget used" is never cut off (text scale $scale)', (
+    testWidgets('"Your money lasts" is never cut off (text scale $scale)', (
       tester,
     ) async {
       await QaHarness().pumpScreen(
@@ -64,21 +64,14 @@ void main() {
         Scaffold(
           body: Padding(
             padding: const EdgeInsets.all(20),
-            child: QuickStatsRow(
-              savings: 1250000,
-              budgetPercent: 100,
-              safetyBuffer: 0,
-              onSavedTap: () {},
-              onBudgetTap: () {},
-              onBufferTap: () {},
-            ),
+            child: MoneyLastsCard(days: 45, onTap: () {}),
           ),
         ),
         viewport: const Size(320, 700),
         textScaler: TextScaler.linear(scale),
       );
 
-      final label = find.text('Budget used');
+      final label = find.text('Your money lasts');
       expect(
         tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
         isFalse,
@@ -254,7 +247,7 @@ void main() {
     await tester.tap(find.text('Add budget'));
     await qaSettle(tester);
     expect(find.byType(KasyabaPopupForm), findsOneWidget);
-    expect(find.text('New spending limit'), findsOneWidget);
+    expect(find.text('Set a budget'), findsOneWidget);
     expect(find.byKey(const ValueKey('budget-limit')), findsOneWidget);
     // The screen behind stays visible around the popup.
     expect(find.text('Add budget'), findsOneWidget);

@@ -4,19 +4,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/theme/kasyaba_color_scheme.dart';
-import '../../../core/connectivity/connectivity_service.dart';
-import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/onboarding_provider.dart';
-import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/onboarding_answers.dart';
-import '../../../core/utils/validated_input.dart';
-import '../../../shared/widgets/app_sheet.dart';
-import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/pill_button.dart';
 
-/// Profile summary of income, payday and the safety buffer.
+/// Profile summary of income and payday.
 class MoneySetupCard extends ConsumerWidget {
   final UserProfile profile;
 
@@ -37,10 +31,7 @@ class MoneySetupCard extends ConsumerWidget {
     final remembered = ref.watch(incomeTypeProvider).valueOrNull;
     final incomeType = profile.incomeType ?? remembered;
     final isAllowance = incomeType == 'allowance';
-    final buffer = profile.minimumBalanceThreshold ?? 0;
-    final dashboard = ref.watch(dashboardProvider).valueOrNull;
     final now = DateTime.now();
-    final dailySpend = (dashboard?.expenses.toDouble() ?? 0) / now.day;
 
     final next = computeNextPayday(
       now,
@@ -146,7 +137,7 @@ class MoneySetupCard extends ConsumerWidget {
             // Pay exactly as entered, per payout: no hidden monthly figure.
             row(
               'Income',
-              '${isAllowance ? 'Allowance' : 'Salary'} · '
+              '${isAllowance ? 'Allowance' : incomeType == 'other' ? 'Income' : 'Salary'} · '
                   '${describePay(salary, profile.paydayFrequency, schedule)}',
             ),
             Divider(height: 1, color: colors.divider),
@@ -155,131 +146,6 @@ class MoneySetupCard extends ConsumerWidget {
               '${DateFormat('MMM d').format(next)} (in $days ${days == 1 ? 'day' : 'days'})',
             ),
           ],
-          Divider(height: 1, color: colors.divider),
-          row(
-            'Safety buffer',
-            buffer <= 0
-                ? 'Not set'
-                : dailySpend > 0
-                ? '${CurrencyFormatter.format(buffer)} · about ${(buffer / dailySpend).floor()} days of spending'
-                : CurrencyFormatter.format(buffer),
-            onTap: () => showSafetyBufferSheet(context, ref, buffer),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-Future<void> showSafetyBufferSheet(
-  BuildContext context,
-  WidgetRef ref,
-  double current,
-) {
-  if (!ref.read(isOnlineProvider)) {
-    KasyabaToast.showInfo(
-      context,
-      'Changing the safety buffer needs an internet connection.',
-    );
-    return Future.value();
-  }
-  return showKasyabaSheet<void>(
-    context: context,
-    builder: (_) => _SafetyBufferSheet(current: current),
-  );
-}
-
-class _SafetyBufferSheet extends ConsumerStatefulWidget {
-  final double current;
-
-  const _SafetyBufferSheet({required this.current});
-
-  @override
-  ConsumerState<_SafetyBufferSheet> createState() => _SafetyBufferSheetState();
-}
-
-class _SafetyBufferSheetState extends ConsumerState<_SafetyBufferSheet> {
-  late final TextEditingController _amount = TextEditingController(
-    text: widget.current > 0 ? '${CurrencyFormatter.toPesos(widget.current)}' : '',
-  );
-  bool _isSaving = false;
-
-  @override
-  void dispose() {
-    _amount.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final value = double.tryParse(_amount.text.trim()) ?? 0;
-    setState(() => _isSaving = true);
-    try {
-      await ref
-          .read(transactionMutatorProvider)
-          .updateProfile(minimumBalanceThreshold: value);
-      ref.invalidate(userProfileProvider);
-      if (!mounted) return;
-      Navigator.of(context).pop();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSaving = false);
-      KasyabaToast.showError(
-        context,
-        friendlyErrorMessage(e, fallback: 'Could not save the safety buffer.'),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.kColors;
-    return AppSheet(
-      color: colors.card,
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Safety buffer',
-            style: GoogleFonts.bricolageGrotesque(
-              fontSize: 21,
-              fontWeight: FontWeight.w700,
-              color: colors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Money you want to keep untouched. KasyaBa? warns you when a purchase would use it.',
-            style: GoogleFonts.dmSans(
-              fontSize: 13.5,
-              color: colors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            key: const ValueKey('safety-buffer'),
-            controller: _amount,
-            autofocus: true,
-            inputFormatters: [currencyAmountInputFormatter],
-            keyboardType: TextInputType.number,
-            style: GoogleFonts.dmSans(color: colors.textPrimary, fontSize: 17),
-            decoration: const InputDecoration(
-              prefixText: '₱ ',
-              labelText: 'Amount',
-              hintText: '0',
-            ),
-          ),
-          const SizedBox(height: 16),
-          PillButton(
-            label: 'Save buffer',
-            isLoading: _isSaving,
-            onPressed: _isSaving ? null : _save,
-          ),
         ],
       ),
     );

@@ -135,15 +135,19 @@ void main() {
       expect(find.text('Cash'), findsOneWidget);
       expect(find.text('₱825,150'), findsOneWidget);
 
-      // Verify Quick Action buttons: Expense and Income ONLY (NO Transfer)
-      expect(find.text('Expense'), findsOneWidget);
-      expect(find.text('Income'), findsOneWidget);
+      // The home card has no Expense or Income buttons; those are in Activity.
+      expect(find.text('Expense'), findsNothing);
+      expect(find.text('Income'), findsNothing);
       expect(find.text('Transfer'), findsNothing);
+      // A daily budget sits under the total, with a "?" for its formula.
+      expect(find.textContaining('Daily budget'), findsOneWidget);
+      expect(find.byIcon(Icons.help_outline_rounded), findsWidgets);
 
-      // 3. Quick Stat Cards: Saved, Budget used, Buffer
-      expect(find.text('Saved'), findsOneWidget);
-      expect(find.text('Budget used'), findsOneWidget);
-      expect(find.text('Buffer'), findsOneWidget);
+      // 3. One card: how long the money lasts. Saved and Budget used are gone.
+      expect(find.text('Your money lasts'), findsOneWidget);
+      expect(find.text('Saved'), findsNothing);
+      expect(find.text('Budget used'), findsNothing);
+      expect(find.text('Buffer'), findsNothing);
 
       // 4. "KasyaBa?" CTA Card
       expect(find.text('KasyaBa?'), findsOneWidget);

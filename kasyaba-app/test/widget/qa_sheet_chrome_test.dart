@@ -317,9 +317,9 @@ void main() {
         isNull,
         reason: 'Opening the keyboard over the budget sheet must not overflow.',
       );
-      expect(find.text('Save limit'), findsOneWidget);
+      expect(find.text('Save budget'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Save limit'));
+      await tester.ensureVisible(find.text('Save budget'));
       await tester.pumpAndSettle();
       expect(
         tester.takeException(),

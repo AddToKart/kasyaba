@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../../shared/widgets/formula_help.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/providers/api_providers.dart';
@@ -81,7 +82,10 @@ class MonthEndCard extends StatelessWidget {
       hero: true,
       padding: const EdgeInsets.all(20),
       children: [
-        CardLabel('Balance on ${DateFormat('MMM d').format(lastDay)}'),
+        CardLabel(
+          'Balance on ${DateFormat('MMM d').format(lastDay)}',
+          help: Formulas.monthEnd,
+        ),
         const SizedBox(height: 4),
         HeroAmount(rest.closingBalance),
         const SizedBox(height: 4),
@@ -123,23 +127,31 @@ class CardLabel extends StatelessWidget {
   final double fontSize;
   final double letterSpacing;
 
+  /// A "?" shown beside the label, such as [Formulas.monthEnd].
+  final Widget? help;
+
   const CardLabel(
     this.text, {
     super.key,
     this.fontSize = 12,
     this.letterSpacing = 1,
+    this.help,
   });
 
   @override
-  Widget build(BuildContext context) => Text(
-    text.toUpperCase(),
-    style: GoogleFonts.dmSans(
-      color: context.kColors.icon,
-      fontSize: fontSize,
-      fontWeight: FontWeight.w700,
-      letterSpacing: letterSpacing,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final label = Text(
+      text.toUpperCase(),
+      style: GoogleFonts.dmSans(
+        color: context.kColors.icon,
+        fontSize: fontSize,
+        fontWeight: FontWeight.w700,
+        letterSpacing: letterSpacing,
+      ),
+    );
+    if (help == null) return label;
+    return Row(children: [Flexible(child: label), help!]);
+  }
 }
 
 Widget _rule(BuildContext context) =>
@@ -373,6 +385,7 @@ class _YearOutlookState extends State<YearOutlook> {
           children: [
             CardLabel(
               'Balance by the end of ${DateFormat('MMMM yyyy').format(last.month)}',
+              help: Formulas.outlook,
             ),
             const SizedBox(height: 4),
             HeroAmount(last.closingBalance),

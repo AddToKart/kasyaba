@@ -8,7 +8,6 @@ final tourStepProvider = StateProvider<int?>((ref) => null);
 /// Names of the widgets the tour can spotlight.
 abstract final class TourTargets {
   static const hero = 'hero';
-  static const actions = 'actions';
   static const navHome = 'nav-home';
   static const navActivity = 'nav-activity';
   static const navForecast = 'nav-forecast';
@@ -46,19 +45,11 @@ const List<TourStepInfo> kTourSteps = [
         'This is how much you can safely spend until payday, after bills and savings. Tap Breakdown to see exactly how we calculate it.',
   ),
   TourStepInfo(
-    route: '/dashboard',
-    navTarget: TourTargets.navHome,
-    pageTarget: TourTargets.actions,
-    title: 'Add an activity',
-    body:
-        'Tap Expense when you spend and Income when you get paid. Logging takes a few seconds.',
-  ),
-  TourStepInfo(
     route: '/transactions',
     navTarget: TourTargets.navActivity,
-    title: 'See every activity',
+    title: 'Add an activity',
     body:
-        'Activity keeps all your expenses, income, and transfers. Search or filter whenever you need.',
+        'Tap + in Activity when you spend or get paid. It also keeps all your expenses, income, and transfers, so you can search or filter any time.',
   ),
   TourStepInfo(
     route: '/planning/check',
@@ -72,7 +63,7 @@ const List<TourStepInfo> kTourSteps = [
     navTarget: TourTargets.navPlan,
     title: 'Plan ahead',
     body:
-        'Set budgets, save for goals, and add bills in Plan, so we can set your money aside for you.',
+        'Set a budget, save for goals, and add bills in Plan, so we can set your money aside for you.',
   ),
   TourStepInfo(
     route: '/settings',
