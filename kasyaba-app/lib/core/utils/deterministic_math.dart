@@ -378,6 +378,70 @@ SafeToSpendCalculation calculateSafeToSpend({
   );
 }
 
+// ── Daily budget ─────────────────────────────────────────────────────
+
+/// What can be spent today, and how much of it is gone.
+class DailyBudget {
+  /// The most to spend each day until payday, in whole pesos.
+  final double perDay;
+  final double spentToday;
+  final int days;
+
+  const DailyBudget({
+    required this.perDay,
+    required this.spentToday,
+    required this.days,
+  });
+
+  double get left => math.max(0.0, perDay - spentToday);
+  double get over => math.max(0.0, spentToday - perDay);
+
+  /// How much of today's budget is used, from 0 to 1.
+  double get usedShare {
+    if (perDay <= 0) return spentToday > 0 ? 1.0 : 0.0;
+    return (spentToday / perDay).clamp(0.0, 1.0);
+  }
+}
+
+/// Safe to spend ÷ days until payday, payday included.
+///
+/// Today's spending is already out of the cash, so it is added back before
+/// dividing. Otherwise the daily budget would shrink every time something is
+/// bought and "left today" would count that spending twice.
+DailyBudget calculateDailyBudget(
+  SafeToSpendCalculation calc, {
+  double spentToday = 0,
+}) {
+  final days = math.max(1, calc.daysUntilPayday);
+  final pool = calc.isShort ? 0.0 : calc.amount + spentToday;
+  return DailyBudget(
+    perDay: (pool / days).floorToDouble(),
+    spentToday: spentToday,
+    days: days,
+  );
+}
+
+/// What was spent on [day]. Bill payments are left out because they are
+/// already taken off safe-to-spend as bills; transfers and income never count.
+double spentOnDay(
+  Iterable<TransactionEntry> entries,
+  DateTime day, {
+  Set<String> excludedAccountIds = const {},
+}) {
+  final target = _day(day);
+  var total = 0.0;
+  for (final entry in entries) {
+    if (!entry.isExpense || entry.type != 'expense' || entry.isBill) continue;
+    if (entry.status != 'posted' && entry.status != 'pending_sync') continue;
+    if (entry.accountId != null &&
+        excludedAccountIds.contains(entry.accountId)) {
+      continue;
+    }
+    if (_day(entry.date) == target) total += entry.amount;
+  }
+  return total;
+}
+
 // ── Purchases (formula 7) ────────────────────────────────────────────
 
 /// Pay in full or in monthly installments, as a flat add-on estimate. The

@@ -545,4 +545,108 @@ void main() {
       );
     });
   });
+
+  group('daily budget', () {
+    SafeToSpendCalculation calc({double cash = 18000, double bills = 4000}) =>
+        SafeToSpendCalculation(
+          cash: cash,
+          billsDue: bills,
+          billsCount: 1,
+          savings: 1800,
+          plannedExpenses: 500,
+          nextPayday: DateTime(2026, 12, 15),
+          daysUntilPayday: 10,
+          paydayFrequency: 'semi-monthly',
+          paydaySchedule: '15th & 30th',
+        );
+
+    test('is safe to spend over the days until payday, in whole pesos', () {
+      final budget = calculateDailyBudget(calc());
+      expect(budget.perDay, 1170); // 11,700 ÷ 10
+      expect(budget.days, 10);
+      expect(budget.left, 1170);
+      // 11,701 ÷ 10 = 1,170.1 is not rounded up into a promise.
+      expect(calculateDailyBudget(calc(cash: 18001)).perDay, 1170);
+    });
+
+    test('spending today lowers what is left, not the budget', () {
+      // The ₱250 is already out of the cash, so it is added back.
+      final budget = calculateDailyBudget(calc(cash: 17750), spentToday: 250);
+      expect(budget.perDay, 1170);
+      expect(budget.left, 920);
+      expect(budget.usedShare, closeTo(250 / 1170, 1e-9));
+    });
+
+    test('going over shows how much, and the bar stops at full', () {
+      final budget = calculateDailyBudget(calc(cash: 16500), spentToday: 1500);
+      expect(budget.perDay, 1170);
+      expect(budget.over, 330);
+      expect(budget.left, 0);
+      expect(budget.usedShare, 1);
+    });
+
+    test('is ₱0 when bills and savings are more than the cash', () {
+      final budget = calculateDailyBudget(
+        calc(cash: 3000, bills: 4000),
+        spentToday: 300,
+      );
+      expect(budget.perDay, 0);
+      expect(budget.left, 0);
+    });
+
+    test('payday itself counts as a day, so it never divides by zero', () {
+      final today = SafeToSpendCalculation(
+        cash: 900,
+        billsDue: 0,
+        billsCount: 0,
+        savings: 0,
+        plannedExpenses: 0,
+        nextPayday: DateTime(2026, 12, 8),
+        daysUntilPayday: 0,
+        paydayFrequency: 'semi-monthly',
+        paydaySchedule: '15th & 30th',
+      );
+      expect(calculateDailyBudget(today).perDay, 900);
+    });
+
+    test('spent today counts only posted expenses that are not bills', () {
+      final day = DateTime(2026, 12, 8, 15);
+      TransactionEntry entry(
+        double amount, {
+        bool isExpense = true,
+        String type = 'expense',
+        String status = 'posted',
+        bool isBill = false,
+        DateTime? date,
+        String? accountId,
+      }) => TransactionEntry(
+        id: '$amount$type$status$isBill',
+        title: 'x',
+        amount: amount,
+        isExpense: isExpense,
+        date: date ?? DateTime(2026, 12, 8, 9),
+        categoryName: 'Food',
+        type: type,
+        status: status,
+        isBill: isBill,
+        accountId: accountId,
+      );
+      final entries = [
+        entry(100),
+        entry(50, status: 'pending_sync'),
+        entry(25, isBill: true), // paid bills are already set aside
+        entry(30, status: 'planned'),
+        entry(40, status: 'cancelled'),
+        entry(500, isExpense: false, type: 'income'),
+        entry(60, isExpense: false, type: 'transfer'),
+        entry(70, date: DateTime(2026, 12, 7, 23)), // yesterday
+        entry(80, accountId: 'left-out'),
+      ];
+      expect(spentOnDay(entries, day), 100 + 50 + 80);
+      expect(
+        spentOnDay(entries, day, excludedAccountIds: {'left-out'}),
+        150,
+      );
+    });
+  });
 }

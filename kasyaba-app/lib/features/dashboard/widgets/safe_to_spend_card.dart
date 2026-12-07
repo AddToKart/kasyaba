@@ -8,21 +8,26 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/forecast_guidance.dart';
-import '../../../shared/widgets/formula_help.dart';
 import '../../../shared/widgets/motion_components.dart';
 
-/// "Safe to spend until payday": the total, with the daily budget it works out
-/// to. Home and the setup result show this same card.
+/// The daily budget: what to spend today so the money lasts until payday.
+/// Home and the setup result show this same card.
 ///
-/// It has three states: the total with its breakdown; ₱0 in the warning
-/// colour with how much is short; and, while bills ticked during setup have no
-/// amount, no number at all, because a bill without an amount would count as
-/// ₱0.
+/// It has three states: the daily budget with what is spent and left today;
+/// ₱0 in the warning colour with how much is short; and, while bills ticked
+/// during setup have no amount, no number at all, because a bill without an
+/// amount would count as ₱0.
 class SafeToSpendCard extends StatelessWidget {
   final SafeToSpendCalculation calc;
 
-  /// The pay per payout, for "Next payday: Dec 15 · ₱20,000.00".
-  final double? payPerPayout;
+  /// What was spent today, so the card can show what is left of today's
+  /// budget.
+  final double spentToday;
+
+  /// Pay and payday were skipped during setup, so there is nothing to spread
+  /// the money over yet.
+  final bool needsPay;
+  final VoidCallback? onSetPay;
 
   /// Bills ticked during setup that still have no amount.
   final int missingBillAmounts;
@@ -31,12 +36,16 @@ class SafeToSpendCard extends StatelessWidget {
 
   final bool isVisible;
   final VoidCallback? onToggleVisibility;
+
+  /// "How?": opens how the budget is worked out.
   final VoidCallback? onTapBreakdown;
 
   const SafeToSpendCard({
     super.key,
     required this.calc,
-    this.payPerPayout,
+    this.spentToday = 0,
+    this.needsPay = false,
+    this.onSetPay,
     this.missingBillAmounts = 0,
     this.onAddBillAmounts,
     this.onForgetBills,
@@ -47,16 +56,17 @@ class SafeToSpendCard extends StatelessWidget {
 
   bool get _isMissingAmounts => missingBillAmounts > 0;
 
+  /// Neither a number nor "How?" until the pay is known.
+  bool get _hasNoNumber => _isMissingAmounts || needsPay;
+
   String _money(double value) =>
       isVisible ? CurrencyFormatter.format(value) : '₱ ••••••';
-
-  String _minus(double value) =>
-      isVisible ? '−${CurrencyFormatter.format(value)}' : '−₱ ••••';
 
   @override
   Widget build(BuildContext context) {
     final colors = context.kColors;
     final payday = DateFormat('MMM d').format(calc.nextPayday);
+    final budget = calculateDailyBudget(calc, spentToday: spentToday);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
@@ -72,15 +82,16 @@ class SafeToSpendCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _header(context, payday),
+              _header(context),
               const SizedBox(height: 6),
-              if (_isMissingAmounts)
+              if (needsPay)
+                ..._needsPay(context)
+              else if (_isMissingAmounts)
                 ..._missingAmounts(context)
               else ...[
-                _amount(context),
-                if (!calc.isShort && calc.amount > 0) _dailyBudget(context),
-                if (calc.isShort) ...[
-                  const SizedBox(height: 6),
+                _amount(context, budget),
+                const SizedBox(height: 10),
+                if (calc.isShort)
                   Text(
                     isVisible
                         ? shortMessage(calc)
@@ -91,27 +102,26 @@ class SafeToSpendCard extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                       color: colors.danger,
                     ),
+                  )
+                else ...[
+                  Text(
+                    'Try not to spend more than this today, so your money '
+                    'lasts until payday ($payday).',
+                    key: const ValueKey('safe-to-spend-daily-budget'),
+                    style: GoogleFonts.dmSans(
+                      fontSize: 15,
+                      height: 1.4,
+                      color: colors.textSecondary,
+                    ),
                   ),
+                  const SizedBox(height: 16),
+                  _todayBar(context, budget),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 Container(height: 1, color: colors.cardBorder),
-                const SizedBox(height: 8),
-                ..._breakdown(context),
+                const SizedBox(height: 10),
+                _row(context, 'All your money', _money(calc.cash)),
               ],
-              const SizedBox(height: 8),
-              Container(height: 1, color: colors.cardBorder),
-              const SizedBox(height: 10),
-              Text(
-                payPerPayout != null && payPerPayout! > 0
-                    ? 'Next payday: $payday · ${_money(payPerPayout!)}'
-                    : 'Next payday: $payday',
-                key: const ValueKey('safe-to-spend-next-payday'),
-                style: GoogleFonts.dmSans(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: colors.textSecondary,
-                ),
-              ),
             ],
           ),
         ),
@@ -119,19 +129,18 @@ class SafeToSpendCard extends StatelessWidget {
     );
   }
 
-  Widget _header(BuildContext context, String payday) {
+  Widget _header(BuildContext context) {
     final colors = context.kColors;
     return Row(
       children: [
-        // Takes all the room beside "Breakdown"; on narrow phones the label
-        // moves to a second line instead of being cut off.
         Expanded(
           child: Row(
             children: [
               Flexible(
                 child: Text(
-                  'SAFE TO SPEND UNTIL ${payday.toUpperCase()}',
-                  maxLines: 2,
+                  'DAILY BUDGET',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -140,7 +149,6 @@ class SafeToSpendCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!_isMissingAmounts) Formulas.safeToSpend,
               if (onToggleVisibility != null)
                 SpringTouch(
                   scaleDown: 0.85,
@@ -166,7 +174,7 @@ class SafeToSpendCard extends StatelessWidget {
             ],
           ),
         ),
-        if (onTapBreakdown != null && !_isMissingAmounts)
+        if (onTapBreakdown != null && !_hasNoNumber)
           GestureDetector(
             onTap: onTapBreakdown,
             behavior: HitTestBehavior.opaque,
@@ -176,7 +184,7 @@ class SafeToSpendCard extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Breakdown',
+                    'How?',
                     style: GoogleFonts.dmSans(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
@@ -196,7 +204,7 @@ class SafeToSpendCard extends StatelessWidget {
     );
   }
 
-  Widget _amount(BuildContext context) {
+  Widget _amount(BuildContext context, DailyBudget budget) {
     final colors = context.kColors;
     return SpringTouch(
       scaleDown: 0.98,
@@ -204,68 +212,73 @@ class SafeToSpendCard extends StatelessWidget {
       child: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
-        child: Text(
-          _money(calc.amount),
-          key: const ValueKey('safe-to-spend-amount'),
-          style: GoogleFonts.bricolageGrotesque(
-            fontSize: 44,
-            fontWeight: FontWeight.bold,
-            height: 1.05,
-            color: calc.isShort ? colors.danger : colors.textPrimary,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              _money(budget.perDay),
+              key: const ValueKey('safe-to-spend-amount'),
+              style: GoogleFonts.bricolageGrotesque(
+                fontSize: 48,
+                fontWeight: FontWeight.bold,
+                height: 1.05,
+                color: calc.isShort ? colors.danger : colors.textPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '/ day',
+              style: GoogleFonts.dmSans(
+                fontSize: 18,
+                color: colors.textSecondary,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  /// Safe to spend spread over the days until payday, payday included.
-  int get _daysToPayday {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final payday = DateTime(
-      calc.nextPayday.year,
-      calc.nextPayday.month,
-      calc.nextPayday.day,
-    );
-    final days = payday.difference(today).inDays;
-    return days < 1 ? 1 : days;
-  }
-
-  Widget _dailyBudget(BuildContext context) {
+  /// Today's spending against the daily budget.
+  Widget _todayBar(BuildContext context, DailyBudget budget) {
     final colors = context.kColors;
-    final perDay = calc.amount / _daysToPayday;
-    return Row(
+    final over = budget.over > 0;
+    final style = GoogleFonts.dmSans(
+      fontSize: 14,
+      color: colors.textSecondary,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Flexible(
-          child: Text(
-            'Daily budget: ${_money(perDay)} a day',
-            key: const ValueKey('safe-to-spend-daily-budget'),
-            style: GoogleFonts.dmSans(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: colors.textSecondary,
-            ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            key: const ValueKey('safe-to-spend-today-bar'),
+            value: budget.usedShare,
+            minHeight: 8,
+            backgroundColor: colors.secondaryBorder.withValues(alpha: 0.3),
+            color: over ? colors.danger : colors.textPrimary,
           ),
         ),
-        Formulas.dailyLimit,
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: Text('Spent today ${_money(budget.spentToday)}', style: style),
+            ),
+            Text(
+              over ? '${_money(budget.over)} over' : '${_money(budget.left)} left',
+              key: const ValueKey('safe-to-spend-left-today'),
+              style: style.copyWith(color: over ? colors.danger : null),
+            ),
+          ],
+        ),
       ],
     );
-  }
-
-  List<Widget> _breakdown(BuildContext context) {
-    final goals = calc.goalReserves.length;
-    final paused = calc.pausedGoals;
-    final savingsLabel = [
-      'Savings${goals > 0 ? ' ($goals ${goals == 1 ? 'goal' : 'goals'})' : ''}',
-      if (paused > 0) '$paused paused',
-    ].join(' · ');
-    return [
-      _row(context, 'Cash', _money(calc.cash)),
-      _row(context, 'Bills before payday', _minus(calc.billsDue)),
-      _row(context, savingsLabel, _minus(calc.savings)),
-      _row(context, 'Planned', _minus(calc.plannedExpenses)),
-    ];
   }
 
   Widget _row(BuildContext context, String label, String value) {
@@ -278,7 +291,7 @@ class SafeToSpendCard extends StatelessWidget {
             child: Text(
               label,
               style: GoogleFonts.dmSans(
-                fontSize: 14,
+                fontSize: 15,
                 color: colors.textSecondary,
               ),
             ),
@@ -287,7 +300,7 @@ class SafeToSpendCard extends StatelessWidget {
           Text(
             value,
             style: GoogleFonts.dmSans(
-              fontSize: 15,
+              fontSize: 16,
               fontWeight: FontWeight.bold,
               color: colors.textPrimary,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -298,13 +311,54 @@ class SafeToSpendCard extends StatelessWidget {
     );
   }
 
+  List<Widget> _needsPay(BuildContext context) {
+    final colors = context.kColors;
+    return [
+      Text(
+        'Add your pay and payday to see your daily budget.',
+        key: const ValueKey('safe-to-spend-needs-pay'),
+        style: GoogleFonts.dmSans(
+          fontSize: 16,
+          height: 1.35,
+          fontWeight: FontWeight.w600,
+          color: colors.textPrimary,
+        ),
+      ),
+      const SizedBox(height: 12),
+      if (onSetPay != null)
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: onSetPay,
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.primaryButton,
+              foregroundColor: colors.onPrimaryButton,
+              minimumSize: const Size.fromHeight(48),
+              shape: const StadiumBorder(),
+            ),
+            child: Text(
+              'Set up my pay',
+              style: GoogleFonts.dmSans(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      const SizedBox(height: 14),
+      Container(height: 1, color: colors.cardBorder),
+      const SizedBox(height: 10),
+      _row(context, 'All your money', _money(calc.cash)),
+    ];
+  }
+
   List<Widget> _missingAmounts(BuildContext context) {
     final colors = context.kColors;
     final count = missingBillAmounts;
     return [
       Text(
         'Add the amounts of your $count ${count == 1 ? 'bill' : 'bills'} '
-        'to see your safe-to-spend.',
+        'to see your daily budget.',
         key: const ValueKey('safe-to-spend-missing-amounts'),
         style: GoogleFonts.dmSans(
           fontSize: 16,

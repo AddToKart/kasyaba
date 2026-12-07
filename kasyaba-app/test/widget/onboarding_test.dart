@@ -75,12 +75,43 @@ Future<void> _finish(WidgetTester tester) async {
   }
 }
 
-Future<void> _pickDay(WidgetTester tester, String key, String day) async {
+Future<void> _pickDay(WidgetTester tester, String key, String day) =>
+    _pick(tester, key, day);
+
+/// Opens a list by its key and picks [text] from it.
+Future<void> _pick(WidgetTester tester, String key, String text) async {
   await tester.ensureVisible(find.byKey(ValueKey(key)));
   await tester.tap(find.byKey(ValueKey(key)));
   await qaSettle(tester);
-  await tester.tap(find.text(day).last);
+  // A long list only builds the rows near the top, so scroll to the one wanted.
+  if (find.text(text).evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      find.text(text),
+      80,
+      scrollable: find.byType(Scrollable).last,
+    );
+  }
+  await tester.tap(find.text(text).last);
   await qaSettle(tester);
+}
+
+Future<void> _scrollTap(WidgetTester tester, String text) async {
+  await tester.ensureVisible(find.text(text));
+  await tester.tap(find.text(text));
+  await qaSettle(tester);
+}
+
+/// The bills page: one row's name, amount and due day.
+Future<void> _bill(
+  WidgetTester tester,
+  int row,
+  String name,
+  String amount,
+  String day,
+) async {
+  await _pick(tester, 'bill-choice-$row', name);
+  await _enter(tester, 'bill-amount-$row', amount);
+  await _pickDay(tester, 'bill-day-$row', day);
 }
 
 void main() {
@@ -142,32 +173,33 @@ void main() {
     );
     await _continue(tester);
 
+    expect(find.text('Where is your money?'), findsOneWidget);
     await _enter(tester, 'onboarding-cash', '3000');
-    await _enter(tester, 'onboarding-bank', '10000');
-    await _enter(tester, 'onboarding-ewallet', '5000');
-    expect(find.text('e.g. GCash, Maya, BDO, BPI, etc.'), findsOneWidget);
+    // A bank is picked from a list, and an e-wallet is added the same way.
+    expect(find.byKey(const ValueKey('ewallet-none')), findsOneWidget);
+    await _pick(tester, 'bank-choice-0', 'BDO');
+    await _enter(tester, 'bank-amount-0', '10000');
+    await _scrollTap(tester, 'Add an e-wallet');
+    await _pick(tester, 'ewallet-choice-0', 'GCash');
+    await _enter(tester, 'ewallet-amount-0', '5000');
     expect(find.text('₱18,000'), findsOneWidget);
     await _continue(tester);
 
-    await _tap(tester, 'Electricity');
-    await _tap(tester, 'Internet');
-    await _continue(tester);
-
-    // One row per ticked bill, with an amount and a due day.
-    expect(find.text('How much are your bills?'), findsOneWidget);
+    // One row per bill: pick it, then its amount and due day.
+    expect(find.text('Set a bill'), findsOneWidget);
     expect(_canContinue(tester), isFalse);
-    await _enter(tester, 'bill-amount-Electricity', '2500');
-    await _pickDay(tester, 'bill-day-Electricity', '5th');
-    await _enter(tester, 'bill-amount-Internet', '1500');
-    await _pickDay(tester, 'bill-day-Internet', '6th');
+    await _bill(tester, 0, 'Electricity', '2500', '5th');
+    await _scrollTap(tester, 'Add a bill');
+    await _bill(tester, 1, 'Internet', '1500', '6th');
+    expect(find.text('₱4,000'), findsOneWidget);
     expect(_canContinue(tester), isTrue);
     await _continue(tester);
 
-    // The result is the same card as Home: one total until payday.
-    expect(find.textContaining('SAFE TO SPEND UNTIL'), findsOneWidget);
-    expect(find.textContaining('Next payday: '), findsOneWidget);
-    expect(find.textContaining('₱20,000'), findsWidgets);
-    expect(find.textContaining('/ day'), findsNothing);
+    // The result is the same card as Home: the daily budget.
+    expect(find.text('DAILY BUDGET'), findsOneWidget);
+    expect(find.text('/ day'), findsOneWidget);
+    expect(find.text('All your money'), findsOneWidget);
+    expect(find.text('₱18,000'), findsOneWidget);
     expect(find.textContaining('For the next'), findsNothing);
 
     // Nothing is written before the user confirms the summary.
@@ -186,8 +218,8 @@ void main() {
       wallets.map((r) => (r.jsonBody!['name'], r.jsonBody!['openingBalance'])),
       [
         ('Cash on hand', '3000.00'),
-        ('Bank', '10000.00'),
-        ('E-wallet', '5000.00'),
+        ('BDO', '10000.00'),
+        ('GCash', '5000.00'),
       ],
     );
     final bills = harness.adapter.calls('POST', '/bill-templates');
@@ -227,7 +259,6 @@ void main() {
     await _continue(tester);
     await _continue(tester);
     await _tap(tester, 'I am not currently paying bills');
-    await _continue(tester);
     await _finish(tester);
 
     final profile = harness.adapter.calls('PATCH', '/auth/me').single.jsonBody!;
@@ -253,7 +284,6 @@ void main() {
     await _continue(tester);
     await _continue(tester);
     await _tap(tester, 'I am not currently paying bills');
-    await _continue(tester);
     await _finish(tester);
 
     final profile = harness.adapter.calls('PATCH', '/auth/me').single.jsonBody!;
@@ -267,7 +297,7 @@ void main() {
     expect(next.weekday, DateTime.saturday);
   });
 
-  testWidgets('bills without amounts hold back the safe-to-spend number', (
+  testWidgets('a bill needs a name, an amount and a due day; any bill can be custom', (
     tester,
   ) async {
     final harness = await _open(tester);
@@ -279,25 +309,125 @@ void main() {
     await _continue(tester);
     await _enter(tester, 'onboarding-cash', '100000');
     await _continue(tester);
-    for (final bill in ['Rent', 'Electricity', 'Water']) {
-      await _tap(tester, bill);
-    }
+
+    expect(_canContinue(tester), isFalse);
+    await _pick(tester, 'bill-choice-0', 'Rent');
+    expect(_canContinue(tester), isFalse);
+    await _enter(tester, 'bill-amount-0', '12000');
+    expect(_canContinue(tester), isFalse);
+    await _pickDay(tester, 'bill-day-0', '3rd');
+    expect(_canContinue(tester), isTrue);
+
+    // A bill that is not listed is typed in, and counts once it has a name.
+    await _scrollTap(tester, 'Add a bill');
+    await _pick(tester, 'bill-choice-1', 'Other bill');
+    await _enter(tester, 'bill-amount-1', '800');
+    await _pickDay(tester, 'bill-day-1', '6th');
+    expect(_canContinue(tester), isFalse);
+    await _enter(tester, 'bill-name-1', 'Gym');
+    expect(_canContinue(tester), isTrue);
+    expect(find.text('₱12,800'), findsOneWidget);
+
+    // A row can be taken out again.
+    await _scrollTap(tester, 'Add a bill');
+    expect(find.byKey(const ValueKey('bill-choice-2')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('bill-remove-2')));
+    await tester.tap(find.byKey(const ValueKey('bill-remove-2')));
+    await qaSettle(tester);
+    expect(find.byKey(const ValueKey('bill-choice-2')), findsNothing);
+
     await _continue(tester);
-    await _tap(tester, 'Skip for now');
-
-    expect(
-      find.text('Add the amounts of your 3 bills to see your safe-to-spend.'),
-      findsOneWidget,
-    );
-    expect(find.text('₱100,000'), findsNothing);
-
+    expect(find.text('DAILY BUDGET'), findsOneWidget);
     await _finish(tester);
-    expect(harness.adapter.calls('POST', '/bill-templates'), isEmpty);
-    // Remembered, so Home waits for the amounts too.
+
+    final bills = harness.adapter.calls('POST', '/bill-templates');
+    expect(
+      bills.map((r) => (
+        r.jsonBody!['name'],
+        r.jsonBody!['defaultAmount'],
+        r.jsonBody!['dayOfMonth'],
+      )),
+      [('Rent', '12000.00', 3), ('Gym', '800.00', 6)],
+    );
     expect(
       harness.storage.values['onboarding_bills_$qaTestUserId'],
-      '["Rent","Electricity","Water"]',
+      '["Rent","Gym"]',
     );
+  });
+
+  testWidgets('banks and e-wallets: listed or custom names, one wallet per name', (
+    tester,
+  ) async {
+    final harness = await _open(tester);
+
+    await _tap(tester, 'Student');
+    await _continue(tester);
+    await _tap(tester, 'Monthly');
+    await _enter(tester, 'onboarding-amount', '4000');
+    await _continue(tester);
+
+    expect(find.text('Type how much is in each. Leave it blank if you have none.'), findsOneWidget);
+    // The list ends with "Other bank", which asks for a name.
+    await _pick(tester, 'bank-choice-0', 'Other bank');
+    await _enter(tester, 'bank-name-0', 'Landbank');
+    await _enter(tester, 'bank-amount-0', '2000');
+    // The same bank twice is one wallet with both amounts.
+    await _scrollTap(tester, 'Add a bank');
+    await _pick(tester, 'bank-choice-1', 'BPI');
+    await _enter(tester, 'bank-amount-1', '300');
+    await _scrollTap(tester, 'Add a bank');
+    await _pick(tester, 'bank-choice-2', 'BPI');
+    await _enter(tester, 'bank-amount-2', '200');
+    await _scrollTap(tester, 'Add an e-wallet');
+    await _pick(tester, 'ewallet-choice-0', 'Other e-wallet');
+    await _enter(tester, 'ewallet-name-0', 'Coins.ph');
+    // A row that is taken out is not counted.
+    await _scrollTap(tester, 'Add an e-wallet');
+    await _pick(tester, 'ewallet-choice-1', 'Maya');
+    await _enter(tester, 'ewallet-amount-1', '999');
+    await tester.ensureVisible(find.byKey(const ValueKey('ewallet-remove-1')));
+    await tester.tap(find.byKey(const ValueKey('ewallet-remove-1')));
+    await qaSettle(tester);
+    expect(find.text('₱2,500'), findsOneWidget);
+
+    await _continue(tester);
+    await _tap(tester, 'I am not currently paying bills');
+    await _finish(tester);
+
+    expect(
+      harness.adapter
+          .calls('POST', '/accounts')
+          .map((r) => (r.jsonBody!['name'], r.jsonBody!['type'], r.jsonBody!['openingBalance'])),
+      [
+        ('Cash on hand', 'cash', '0.00'),
+        ('Landbank', 'bank', '2000.00'),
+        ('BPI', 'bank', '500.00'),
+        ('Coins.ph', 'ewallet', '0.00'),
+      ],
+    );
+    expect(harness.adapter.calls('POST', '/bill-templates'), isEmpty);
+  });
+
+  testWidgets('"I am not currently paying bills" goes to the result with no bills', (
+    tester,
+  ) async {
+    final harness = await _open(tester);
+    await _tap(tester, 'Employee');
+    await _continue(tester);
+    await _tap(tester, 'Monthly');
+    await _enter(tester, 'onboarding-amount', '25000');
+    await _continue(tester);
+    await _continue(tester);
+
+    expect(find.text('QUESTION 4 OF 4'), findsOneWidget);
+    expect(find.text('Set a bill'), findsOneWidget);
+    expect(find.textContaining('PSA Family Income and'), findsOneWidget);
+    // Half a bill is not kept when saying there are none.
+    await _pick(tester, 'bill-choice-0', 'Rent');
+    await _tap(tester, 'I am not currently paying bills');
+    expect(find.text('ALL DONE'), findsOneWidget);
+    await _finish(tester);
+    expect(harness.adapter.calls('POST', '/bill-templates'), isEmpty);
   });
 
   testWidgets('income is Employee, Student or Prefer not to say', (tester) async {
@@ -328,7 +458,6 @@ void main() {
     await _continue(tester);
     await _continue(tester);
     await _tap(tester, 'I am not currently paying bills');
-    await _continue(tester);
     await _finish(tester);
 
     final profile = harness.adapter.calls('PATCH', '/auth/me').single.jsonBody!;
@@ -340,65 +469,163 @@ void main() {
       harness.adapter
           .calls('POST', '/accounts')
           .map((r) => (r.jsonBody!['type'], r.jsonBody!['openingBalance'])),
-      [('cash', '0.00'), ('bank', '0.00'), ('ewallet', '0.00')],
+      [('cash', '0.00')],
     );
   });
 
-  testWidgets('setup cannot be skipped and its header only goes back', (
+  testWidgets('every page can be skipped, and the header only goes back', (
     tester,
   ) async {
     await _open(tester);
 
-    expect(find.text('Skip for now'), findsNothing);
+    expect(find.byKey(const ValueKey('onboarding-skip-step')), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-skip-setup')), findsOneWidget);
     expect(find.textContaining('STEP '), findsNothing);
     expect(find.byTooltip('Back'), findsNothing);
 
     await _tap(tester, 'Employee');
     await _continue(tester);
-    expect(find.text('Skip for now'), findsNothing);
+    expect(find.byKey(const ValueKey('onboarding-skip-step')), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-skip-setup')), findsOneWidget);
     expect(find.textContaining('STEP '), findsNothing);
     expect(find.byTooltip('Back'), findsOneWidget);
   });
 
-  testWidgets('"I am not currently paying bills" clears the other bills and "Others" asks for a name', (
+  testWidgets('skipping every page saves no pay but still makes the wallets', (
     tester,
   ) async {
-    await _open(tester);
+    final harness = await _open(tester);
+
+    Future<void> skip() async {
+      await tester.tap(find.byKey(const ValueKey('onboarding-skip-step')));
+      await qaSettle(tester);
+    }
+
+    await skip();
+    expect(find.text('How do you usually get paid?'), findsOneWidget);
+    expect(_canContinue(tester), isFalse);
+    await skip();
+    expect(find.text('Where is your money?'), findsOneWidget);
+    await skip();
+    expect(find.text('Set a bill'), findsOneWidget);
+    // On this page the skip button says what it means.
+    expect(find.text('I am not currently paying bills'), findsOneWidget);
+    await skip();
+
+    // No pay, so no daily budget yet, and a note about where to add it.
+    expect(find.text('ALL DONE'), findsOneWidget);
+    expect(find.text('Your pay is not added yet'), findsOneWidget);
+    expect(find.text('DAILY BUDGET'), findsNothing);
+    await _finish(tester);
+
+    expect(harness.adapter.calls('PATCH', '/auth/me'), isEmpty);
+    expect(harness.adapter.calls('POST', '/bill-templates'), isEmpty);
+    expect(harness.adapter.calls('POST', '/accounts'), hasLength(1));
+    expect(
+      harness.storage.values.containsKey('onboarding_income_type_$qaTestUserId'),
+      isFalse,
+    );
+  });
+
+  testWidgets('"Skip setup" ends setup and keeps what was answered', (
+    tester,
+  ) async {
+    final harness = await _open(tester);
+
     await _tap(tester, 'Employee');
     await _continue(tester);
     await _tap(tester, 'Monthly');
-    await _enter(tester, 'onboarding-amount', '25000');
+    await _enter(tester, 'onboarding-amount', '30000');
     await _continue(tester);
-    await _continue(tester);
-    expect(find.text('QUESTION 4 OF 4'), findsOneWidget);
-    expect(_canContinue(tester), isFalse);
-    expect(find.textContaining('PSA Family Income and'), findsOneWidget);
-    for (final gone in ['Something else', 'No regular bills']) {
-      expect(find.text(gone), findsNothing, reason: gone);
+    await _enter(tester, 'onboarding-cash', '4000');
+
+    await tester.tap(find.byKey(const ValueKey('onboarding-skip-setup')));
+    await qaSettle(tester);
+    expect(find.text('Skip the setup?'), findsOneWidget);
+    // Nothing is saved until it is confirmed.
+    expect(harness.adapter.calls('PATCH', '/auth/me'), isEmpty);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('skip-setup-dialog')),
+        matching: find.text('Skip setup'),
+      ),
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
     }
 
-    bool selected(String label) => tester
-        .widget<FilterChip>(find.widgetWithText(FilterChip, label))
-        .selected;
+    final profile = harness.adapter.calls('PATCH', '/auth/me').single.jsonBody!;
+    expect(profile['incomeType'], 'salary');
+    expect(profile['salaryAmount'], '30000.00');
+    expect(
+      harness.adapter
+          .calls('POST', '/accounts')
+          .map((r) => (r.jsonBody!['type'], r.jsonBody!['openingBalance'])),
+      [('cash', '4000.00')],
+    );
+  });
 
-    await _tap(tester, 'Rent');
-    await _tap(tester, 'I am not currently paying bills');
-    expect(selected('Rent'), isFalse);
-    expect(selected('I am not currently paying bills'), isTrue);
-    await _tap(tester, 'Others');
-    expect(selected('I am not currently paying bills'), isFalse);
-    // "Others" needs a name before it counts.
-    expect(_canContinue(tester), isFalse);
-    await _enter(tester, 'onboarding-other-bill', 'Gym');
-    expect(_canContinue(tester), isTrue);
-    await _continue(tester);
-    expect(find.text('Gym'), findsOneWidget);
+  testWidgets('"Keep going" in the skip dialog leaves setup as it was', (
+    tester,
+  ) async {
+    final harness = await _open(tester);
 
+    await tester.tap(find.byKey(const ValueKey('onboarding-skip-setup')));
+    await qaSettle(tester);
+    await _tap(tester, 'Keep going');
+
+    expect(find.text('Skip the setup?'), findsNothing);
+    expect(find.text('QUESTION 1 OF 4'), findsOneWidget);
+    expect(harness.adapter.calls('POST', '/accounts'), isEmpty);
+  });
+
+  testWidgets('not working or studying: a page that says the app is not for them', (
+    tester,
+  ) async {
+    await _open(tester);
+
+    expect(find.text('Are you working or studying?'), findsOneWidget);
+    expect(find.text('I have a job and get a salary'), findsOneWidget);
+    expect(find.text('I am not working or studying'), findsOneWidget);
+
+    await _tap(tester, 'I am not working or studying');
+    expect(find.text('Sorry, this app is not for you yet'), findsOneWidget);
+    expect(find.textContaining('made for employees and students'), findsOneWidget);
+    expect(find.text('Why?'), findsOneWidget);
+    expect(
+      find.textContaining('If you start working or studying, come back'),
+      findsOneWidget,
+    );
+    expect(find.text('Go back'), findsOneWidget);
+
+    // The arrow goes back to the question.
     await tester.tap(find.byTooltip('Back'));
     await qaSettle(tester);
-    // Clearing the last choice locks Continue again.
-    await _tap(tester, 'Others');
-    expect(_canContinue(tester), isFalse);
+    expect(find.text('Sorry, this app is not for you yet'), findsNothing);
+    expect(find.text('Are you working or studying?'), findsOneWidget);
+  });
+
+  testWidgets('"Go back" on that page signs out, so the app returns to login', (
+    tester,
+  ) async {
+    final harness = await _open(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(OnboardingScreen)),
+    );
+    expect(container.read(authProvider).isAuthenticated, isTrue);
+
+    await _tap(tester, 'I am not working or studying');
+    await tester.tap(find.text('Go back'));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(container.read(authProvider).isAuthenticated, isFalse);
+    expect(harness.adapter.calls('POST', '/auth/logout'), hasLength(1));
+    // Nothing was saved for an account that is not for them.
+    expect(harness.adapter.calls('PATCH', '/auth/me'), isEmpty);
+    expect(harness.adapter.calls('POST', '/accounts'), isEmpty);
   });
 
   testWidgets('every question fits a small phone', (tester) async {
@@ -411,6 +638,18 @@ void main() {
     expect(find.text('PAID EVERY'), findsOneWidget);
     await _tap(tester, 'Daily (arawan)');
     expect(find.text('SCHOOL DAYS PER WEEK'), findsNothing);
+    await _enter(tester, 'onboarding-daily-rate', '300');
+    await _continue(tester);
+
+    // Banks, e-wallets and bills all fit across, with other names typed in.
+    await _pick(tester, 'bank-choice-0', 'Other bank');
+    await _enter(tester, 'bank-name-0', 'Security Bank of the Philippines');
+    await _scrollTap(tester, 'Add an e-wallet');
+    await _pick(tester, 'ewallet-choice-0', 'Other e-wallet');
+    expect(tester.takeException(), isNull);
+    await _continue(tester);
+    await _pick(tester, 'bill-choice-0', 'Other bill');
+    await _enter(tester, 'bill-amount-0', '1234567');
     expect(tester.takeException(), isNull);
   });
 

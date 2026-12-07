@@ -7,7 +7,6 @@ import 'package:kasyaba/core/auth/auth_provider.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
-import 'package:kasyaba/features/dashboard/widgets/money_lasts_card.dart';
 import 'package:kasyaba/features/plan/screens/plan_screen.dart';
 import 'package:kasyaba/features/transactions/screens/transactions_screen.dart';
 import 'package:kasyaba/shared/widgets/app_state_widgets.dart';
@@ -54,37 +53,6 @@ void main() {
     expect(gap, inInclusiveRange(0, 24));
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
-
-  for (final scale in const [1.0, 1.3]) {
-    testWidgets('"Your money lasts" is never cut off (text scale $scale)', (
-      tester,
-    ) async {
-      await QaHarness().pumpScreen(
-        tester,
-        Scaffold(
-          body: Padding(
-            padding: const EdgeInsets.all(20),
-            child: MoneyLastsCard(days: 45, onTap: () {}),
-          ),
-        ),
-        viewport: const Size(320, 700),
-        textScaler: TextScaler.linear(scale),
-      );
-
-      final label = find.text('Your money lasts');
-      expect(
-        tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
-        isFalse,
-      );
-      final card = find
-          .ancestor(of: label, matching: find.byType(Container))
-          .first;
-      expect(
-        tester.getRect(label).right,
-        lessThanOrEqualTo(tester.getRect(card).right),
-      );
-    });
-  }
 
   for (final hasTransfer in const [true, false]) {
     testWidgets('Activity explains transfers (transfer: $hasTransfer)', (

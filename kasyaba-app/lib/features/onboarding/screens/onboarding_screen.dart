@@ -19,6 +19,7 @@ import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/safe_to_spend_card.dart';
+import '../../transactions/widgets/wallet_picker_sheet.dart';
 
 /// The bill chips follow the expense groups of the PSA Family Income and
 /// Expenditure Survey (FIES): housing, water and electricity; information and
@@ -44,21 +45,57 @@ const List<String> _studentBills = [
   'Org fees',
 ];
 
-/// Opens a text field for a bill name not in the list.
-const String _others = 'Others';
+/// What the "Other" choice in a list is stored as, until a name is typed.
+const String _other = '__other__';
 
-/// Answers question 4 for people without bills. Selecting it clears the rest.
-const String _none = 'I am not currently paying bills';
-
-/// One ticked bill on the amounts step.
-class _BillAnswer {
+/// One bank or e-wallet on the balance step.
+class _WalletRow {
+  /// A listed name, [_other], or null before anything is chosen.
+  String? choice;
+  final TextEditingController custom = TextEditingController();
   final TextEditingController amount = TextEditingController();
-  int? dueDay;
+
+  String get name => switch (choice) {
+    null => '',
+    _other => custom.text.trim(),
+    final listed => listed,
+  };
 
   double get value =>
       double.tryParse(amount.text.replaceAll(',', '').trim()) ?? 0;
 
-  bool get isComplete => value > 0 && dueDay != null;
+  void dispose() {
+    custom.dispose();
+    amount.dispose();
+  }
+}
+
+/// One bill on the bills step: its name, amount and the day it is due.
+class _BillRow {
+  String? choice;
+  final TextEditingController custom = TextEditingController();
+  final TextEditingController amount = TextEditingController();
+  int? dueDay;
+
+  String get name => switch (choice) {
+    null => '',
+    _other => custom.text.trim(),
+    final listed => listed,
+  };
+
+  double get value =>
+      double.tryParse(amount.text.replaceAll(',', '').trim()) ?? 0;
+
+  bool get isComplete => name.isNotEmpty && value > 0 && dueDay != null;
+
+  /// Anything typed or chosen, so a half-filled row is not ignored.
+  bool get isStarted =>
+      choice != null || amount.text.trim().isNotEmpty || dueDay != null;
+
+  void dispose() {
+    custom.dispose();
+    amount.dispose();
+  }
 }
 
 /// The setup questions shown after creating an account, then a summary.
@@ -71,11 +108,15 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  static const int _billAmountsStep = 4;
-  static const int _summaryStep = 5;
+  static const int _billStepIndex = 3;
+  static const int _summaryStep = 4;
 
   int _step = 0;
   IncomeType? _incomeType;
+
+  /// "I am not working or studying": shows the page that says the app is not
+  /// for them yet.
+  bool _notForYou = false;
 
   /// "How do you usually get paid?". Null until the user picks one.
   PaySchedule? _schedule;
@@ -91,11 +132,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _amount = TextEditingController();
   final _dailyRate = TextEditingController();
   final _cash = TextEditingController();
-  final _bank = TextEditingController();
-  final _ewallet = TextEditingController();
-  final _otherBill = TextEditingController();
-  final Set<String> _bills = {};
-  final Map<String, _BillAnswer> _billAnswers = {};
+  // One empty bank row to start with, and no e-wallet until one is added.
+  final List<_WalletRow> _banks = [_WalletRow()];
+  final List<_WalletRow> _ewallets = [];
+  final List<_BillRow> _billRows = [_BillRow()];
   bool _isSaving = false;
 
   @override
@@ -113,14 +153,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       _amount,
       _dailyRate,
       _cash,
-      _bank,
-      _ewallet,
-      _otherBill,
     ]) {
       controller.dispose();
     }
-    for (final answer in _billAnswers.values) {
-      answer.amount.dispose();
+    for (final row in [..._banks, ..._ewallets]) {
+      row.dispose();
+    }
+    for (final row in _billRows) {
+      row.dispose();
     }
     super.dispose();
   }
@@ -133,7 +173,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   static double _parse(TextEditingController controller) =>
       double.tryParse(controller.text.replaceAll(',', '').trim()) ?? 0;
 
-  double get _total => _parse(_cash) + _parse(_bank) + _parse(_ewallet);
+  double get _total =>
+      _parse(_cash) +
+      [..._banks, ..._ewallets].fold(0.0, (sum, row) => sum + row.value);
 
   DateTime get _today {
     final now = DateTime.now();
@@ -183,58 +225,30 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     };
   }
 
-  /// Ticked bills that name a bill, with the "Others" name in place.
-  List<String> get _namedBills => [
-    for (final bill in _bills)
-      if (bill != _none && bill != _others) bill,
-    if (_bills.contains(_others) && _otherBill.text.trim().isNotEmpty)
-      _otherBill.text.trim(),
+  /// Bills with a name, an amount and a due day.
+  List<_BillRow> get _completeBills => [
+    for (final row in _billRows)
+      if (row.isComplete) row,
   ];
+
+  double get _billsTotal =>
+      _billRows.fold(0.0, (sum, row) => sum + row.value);
 
   bool get _canContinue => switch (_step) {
     0 => _incomeType != null,
     1 => _payAnswered,
-    3 =>
-      _bills.isNotEmpty &&
-          (!_bills.contains(_others) || _otherBill.text.trim().isNotEmpty),
-    _billAmountsStep => _namedBills.every(
-      (bill) => _answerFor(bill).isComplete,
-    ),
+    // A half-filled row blocks Continue; a row left empty is ignored.
+    _billStepIndex =>
+      _completeBills.isNotEmpty && _billRows.every((r) => !r.isStarted || r.isComplete),
     _ => true,
   };
 
-  _BillAnswer _answerFor(String bill) =>
-      _billAnswers.putIfAbsent(bill, _BillAnswer.new);
-
-  /// Bills ticked without a full amount and due day.
-  List<String> get _missingBills => [
-    for (final bill in _namedBills)
-      if (!_answerFor(bill).isComplete) bill,
-  ];
-
-  void _toggleBill(String bill) {
-    setState(() {
-      if (_bills.remove(bill)) return;
-      if (bill == _none) {
-        _bills.clear();
-      } else {
-        _bills.remove(_none);
-      }
-      _bills.add(bill);
-    });
-  }
-
   void _next() {
     FocusScope.of(context).unfocus();
-    setState(() {
-      // Without named bills there are no amounts to ask for.
-      _step = _step == 3 && _namedBills.isEmpty ? _summaryStep : _step + 1;
-    });
+    setState(() => _step += 1);
   }
 
-  void _back() => setState(() {
-    _step = _step == _summaryStep && _namedBills.isEmpty ? 3 : _step - 1;
-  });
+  void _back() => setState(() => _step -= 1);
 
   Future<void> _askIsItForYou() async {
     final showTour = await showDialog<bool>(
@@ -341,21 +355,97 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
+  /// Leaves setup from any page. Whatever is already answered is kept; the
+  /// rest can be added later in Profile and Plan.
+  Future<void> _skipSetup() async {
+    FocusScope.of(context).unfocus();
+    final skip = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final colors = dialogContext.kColors;
+        return AlertDialog(
+          key: const ValueKey('skip-setup-dialog'),
+          backgroundColor: colors.card,
+          title: Text(
+            'Skip the setup?',
+            style: GoogleFonts.bricolageGrotesque(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
+            ),
+          ),
+          content: Text(
+            'You can add your pay, balance and bills later in Profile and '
+            'Plan. Your daily budget shows once your pay is added.',
+            style: GoogleFonts.dmSans(
+              fontSize: 15,
+              height: 1.45,
+              color: colors.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep going'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Skip setup'),
+            ),
+          ],
+        );
+      },
+    );
+    if (skip == true && mounted) await _finish();
+  }
+
+  /// Moves past this page without answering it.
+  void _skipStep() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      // Skipping the bills page also forgets any half-filled bill.
+      if (_step == _billStepIndex) _resetBills();
+      _step += 1;
+    });
+  }
+
+  /// The "not for you yet" page is only a message; going back signs out, so
+  /// the account is not left half set up.
+  Future<void> _leaveToLogin() async {
+    setState(() => _isSaving = true);
+    await ref.read(authProvider.notifier).logout();
+    if (mounted) setState(() => _isSaving = false);
+  }
+
+  void _resetBills() {
+    for (final row in _billRows) {
+      row.dispose();
+    }
+    _billRows
+      ..clear()
+      ..add(_BillRow());
+  }
+
   Future<void> _finish() async {
     setState(() => _isSaving = true);
     try {
       final mutator = ref.read(transactionMutatorProvider);
-      final isDaily = _frequency == PayFrequency.daily;
-      // Pay is saved per payout, exactly as entered.
-      await mutator.updateProfile(
-        incomeType: _incomeType!.name,
-        salaryAmount: (_payPerPayout * 100).round() / 100,
-        paydayFrequency: _frequency!.value,
-        paydaySchedule: _savedSchedule,
-        dailyRate: isDaily ? _parse(_dailyRate) : null,
-        workdaysPerWeek: isDaily ? kDailyWorkdays : null,
-        clearDailyPay: !isDaily,
-      );
+      // Skipped pages are left out: a pay that was never completed is not
+      // saved.
+      final hasPay = _payAnswered;
+      final isDaily = hasPay && _frequency == PayFrequency.daily;
+      if (_incomeType != null || hasPay) {
+        // Pay is saved per payout, exactly as entered.
+        await mutator.updateProfile(
+          incomeType: _incomeType?.name,
+          salaryAmount: hasPay ? (_payPerPayout * 100).round() / 100 : null,
+          paydayFrequency: hasPay ? _frequency!.value : null,
+          paydaySchedule: hasPay ? _savedSchedule : null,
+          dailyRate: isDaily ? _parse(_dailyRate) : null,
+          workdaysPerWeek: isDaily ? kDailyWorkdays : null,
+          clearDailyPay: hasPay && !isDaily,
+        );
+      }
 
       // Skip wallets that already exist, so retrying never duplicates one.
       final response = await ref.read(dioProvider).get('/accounts');
@@ -363,14 +453,26 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         for (final raw in (response.data['data'] as List<dynamic>? ?? const []))
           (raw as Map<String, dynamic>)['name']?.toString().toLowerCase(),
       };
-      final wallets = [
-        ('Cash on hand', 'cash', _parse(_cash)),
-        ('Bank', 'bank', _parse(_bank)),
-        ('E-wallet', 'ewallet', _parse(_ewallet)),
-      ];
-      // All three are created, even at zero, so each can always be picked
-      // when adding activity.
-      for (final (name, type, balance) in wallets) {
+      // Cash always exists. Each bank and e-wallet is made as the user added
+      // it, one wallet per name, so a name used twice adds up.
+      final wallets = <String, (String, String, double)>{
+        'cash on hand': ('Cash on hand', 'cash', _parse(_cash)),
+      };
+      void collect(List<_WalletRow> rows, String type, String fallback) {
+        for (final row in rows) {
+          final name = row.name.isNotEmpty
+              ? row.name
+              : (row.value > 0 ? fallback : '');
+          if (name.isEmpty) continue;
+          final key = name.toLowerCase();
+          final before = wallets[key]?.$3 ?? 0;
+          wallets[key] = (name, type, before + row.value);
+        }
+      }
+
+      collect(_banks, 'bank', 'Bank');
+      collect(_ewallets, 'ewallet', 'E-wallet');
+      for (final (name, type, balance) in wallets.values) {
         if (existing.contains(name.toLowerCase()) ||
             (type == 'cash' && existing.contains('cash wallet'))) {
           continue;
@@ -383,24 +485,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       }
 
       // Bills with an amount and due day repeat monthly from their next date.
-      for (final bill in _namedBills) {
-        final answer = _answerFor(bill);
-        if (!answer.isComplete) continue;
+      for (final bill in _completeBills) {
         await mutator.addBill(
-          name: bill,
-          amount: (answer.value * 100).round() / 100,
-          startsOn: _nextDueDate(answer.dueDay!),
+          name: bill.name,
+          amount: (bill.value * 100).round() / 100,
+          startsOn: _nextDueDate(bill.dueDay!),
         );
       }
 
       final userId = ref.read(authProvider).userId;
       final onboarding = ref.read(onboardingProvider.notifier);
       if (userId != null) {
-        // Bills without an amount stay listed until they are added in Plan.
         await onboarding.saveAnswers(
           userId: userId,
-          incomeType: _incomeType!.name,
-          bills: _namedBills,
+          incomeType: _incomeType?.name,
+          bills: [for (final bill in _completeBills) bill.name],
         );
       }
       ref.invalidate(onboardingBillsProvider);
@@ -442,6 +541,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget build(BuildContext context) {
     final colors = context.kColors;
 
+    if (_notForYou) return _notForYouPage();
+
     return PopScope(
       canPop: _step == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -466,7 +567,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         1 => _payStep(),
                         2 => _balanceStep(),
                         3 => _billStep(),
-                        _billAmountsStep => _billAmountsStepWidgets(),
                         _ => _summary(),
                       },
                     ),
@@ -489,11 +589,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       label: 'Continue',
                       onPressed: _canContinue ? _next : null,
                     ),
-                    if (_step == _billAmountsStep)
-                      TextButton(
-                        onPressed: () => setState(() => _step = _summaryStep),
-                        child: Text('Skip for now', style: _strong(14)),
+                    TextButton(
+                      key: const ValueKey('onboarding-skip-step'),
+                      onPressed: _isSaving ? null : _skipStep,
+                      child: Text(
+                        _step == _billStepIndex
+                            ? 'I am not currently paying bills'
+                            : 'Skip this step',
+                        style: _strong(14),
                       ),
+                    ),
                   ],
                   const SizedBox(height: 8),
                   Text(
@@ -510,27 +615,172 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
+  /// "Sorry, this app is not for you yet", for someone who is neither working
+  /// nor studying.
+  Widget _notForYouPage() {
+    final colors = context.kColors;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _notForYou = false);
+      },
+      child: Scaffold(
+        backgroundColor: colors.canvas,
+        body: KasyabaBackground(
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: 48,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton.outlined(
+                        tooltip: 'Back',
+                        onPressed: _isSaving
+                            ? null
+                            : () => setState(() => _notForYou = false),
+                        icon: Icon(
+                          Icons.arrow_back_rounded,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        const SizedBox(height: 36),
+                        Center(
+                          child: Container(
+                            width: 64,
+                            height: 64,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: colors.warning.withValues(alpha: 0.15),
+                              border: Border.all(
+                                color: colors.warning.withValues(alpha: 0.5),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.info_outline_rounded,
+                              size: 30,
+                              color: colors.warning,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Text(
+                          'Sorry, this app is not for you yet',
+                          key: const ValueKey('not-for-you-title'),
+                          textAlign: TextAlign.center,
+                          style: _display(28),
+                        ),
+                        const SizedBox(height: 12),
+                        Text.rich(
+                          TextSpan(
+                            style: _muted(15),
+                            children: [
+                              const TextSpan(text: 'KasyaBa? is made for '),
+                              TextSpan(
+                                text: 'employees',
+                                style: _strong(15),
+                              ),
+                              const TextSpan(text: ' and '),
+                              TextSpan(text: 'students', style: _strong(15)),
+                              const TextSpan(text: '.'),
+                            ],
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 24),
+                        _panel([
+                          Text('Why?', style: _strong(16)),
+                          const SizedBox(height: 8),
+                          Text(
+                            'The app plans your spending around your next '
+                            'salary or allowance. Without a regular salary or '
+                            'allowance, the numbers would not be right for '
+                            'you.',
+                            style: _muted(15),
+                          ),
+                        ]),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: colors.card,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: colors.cardBorder),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.check_circle_outline_rounded,
+                                color: colors.success,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'If you start working or studying, come '
+                                  'back and choose Employee or Student.',
+                                  style: _muted(14),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  PillButton(
+                    key: const ValueKey('not-for-you-go-back'),
+                    label: 'Go back',
+                    isLoading: _isSaving,
+                    onPressed: _isSaving ? null : _leaveToLogin,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _header() {
     final colors = context.kColors;
     // The bill amounts belong to question 4.
-    final progress = _step >= _billAmountsStep ? 3 : _step;
+    final progress = _step >= _summaryStep ? 3 : _step;
     return Column(
       children: [
         // Kept at one height so the progress bar does not move between steps.
         SizedBox(
           height: 48,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: _step == 0
-                ? null
-                : IconButton.outlined(
-                    tooltip: 'Back',
-                    onPressed: _isSaving ? null : _back,
-                    icon: Icon(
-                      Icons.arrow_back_rounded,
-                      color: colors.textPrimary,
-                    ),
+          child: Row(
+            children: [
+              if (_step != 0)
+                IconButton.outlined(
+                  tooltip: 'Back',
+                  onPressed: _isSaving ? null : _back,
+                  icon: Icon(
+                    Icons.arrow_back_rounded,
+                    color: colors.textPrimary,
                   ),
+                ),
+              const Spacer(),
+              if (_step != _summaryStep)
+                TextButton(
+                  key: const ValueKey('onboarding-skip-setup'),
+                  onPressed: _isSaving ? null : _skipSetup,
+                  child: Text('Skip setup', style: _strong(14)),
+                ),
+            ],
           ),
         ),
         const SizedBox(height: 10),
@@ -573,26 +823,34 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   List<Widget> _incomeStep() => [
     ..._title(
       'QUESTION 1 OF 4',
-      'Who are you?',
-      'Pick what fits. You can change this later in Profile.',
+      'Are you working or studying?',
+      'Pick the one that fits you.',
     ),
     _incomeOption(
       IncomeType.salary,
-      Icons.account_balance_wallet_outlined,
+      Icons.work_outline_rounded,
       'Employee',
-      'Paid on a regular schedule',
+      'I have a job and get a salary',
     ),
     _incomeOption(
       IncomeType.allowance,
       Icons.school_outlined,
       'Student',
-      'From family or a scholarship',
+      'I get an allowance',
     ),
     _incomeOption(
       IncomeType.other,
       Icons.person_outline_rounded,
       'Prefer not to say',
-      'Pay, allowance, or something else',
+      'I get money on a regular schedule',
+    ),
+    const SizedBox(height: 6),
+    Center(
+      child: TextButton(
+        key: const ValueKey('onboarding-not-working-or-studying'),
+        onPressed: () => setState(() => _notForYou = true),
+        child: Text('I am not working or studying', style: _strong(15)),
+      ),
     ),
   ];
 
@@ -619,7 +877,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               _schedule = null;
               _payoutWeekday = null;
               _lastPayday = null;
-              _bills.clear();
+              _resetBills();
             });
           },
           child: Container(
@@ -824,21 +1082,211 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   List<Widget> _balanceStep() => [
     ..._title(
       'QUESTION 3 OF 4',
-      'What do you have right now?',
-      "Your starting balance, so day one isn't ₱0.",
+      'Where is your money?',
+      'Type how much is in each. Leave it blank if you have none.',
     ),
     _panel([
-      _moneyField('onboarding-cash', 'Cash on hand', _cash),
-      const SizedBox(height: 14),
-      _moneyField('onboarding-bank', 'Bank account', _bank),
-      const SizedBox(height: 14),
-      _moneyField('onboarding-ewallet', 'E-wallet', _ewallet),
-      const SizedBox(height: 8),
-      Text('e.g. GCash, Maya, BDO, BPI, etc.', style: _muted(13)),
-      Divider(height: 28, color: context.kColors.divider),
-      _line('Total balance', CurrencyFormatter.format(_total)),
+      Row(
+        children: [
+          _walletHeader('cash', 'Cash', 'In your wallet'),
+          SizedBox(
+            width: 140,
+            child: _moneyField('onboarding-cash', 'Amount', _cash),
+          ),
+        ],
+      ),
     ]),
+    const SizedBox(height: 12),
+    _walletGroup(
+      kind: 'bank',
+      type: 'bank',
+      title: 'Bank',
+      subtitle: 'Your bank accounts',
+      rows: _banks,
+      listed: kBankChoices,
+      otherLabel: 'Other bank',
+      nameLabel: 'Name of the bank',
+      addLabel: 'Add a bank',
+      emptyText: 'None added.',
+    ),
+    const SizedBox(height: 12),
+    _walletGroup(
+      kind: 'ewallet',
+      type: 'ewallet',
+      title: 'E-wallet',
+      subtitle: 'Like GCash or Maya',
+      rows: _ewallets,
+      listed: kEwalletChoices,
+      otherLabel: 'Other e-wallet',
+      nameLabel: 'Name of the e-wallet',
+      addLabel: 'Add an e-wallet',
+      emptyText: 'None added.',
+    ),
+    const SizedBox(height: 12),
+    _panel([_line('Total', CurrencyFormatter.format(_total))]),
   ];
+
+  Widget _walletHeader(String type, String title, String subtitle) {
+    return Expanded(
+      child: Row(
+        children: [
+          Icon(walletIcon(type), color: context.kColors.textPrimary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: _strong(16)),
+                Text(subtitle, style: _muted(13)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The banks or e-wallets the user has: a pick from the list (or their own
+  /// name) with the amount in it, and a button for another one.
+  Widget _walletGroup({
+    required String kind,
+    required String type,
+    required String title,
+    required String subtitle,
+    required List<_WalletRow> rows,
+    required List<String> listed,
+    required String otherLabel,
+    required String nameLabel,
+    required String addLabel,
+    required String emptyText,
+  }) {
+    return _panel([
+      Row(children: [_walletHeader(type, title, subtitle)]),
+      const SizedBox(height: 12),
+      if (rows.isEmpty)
+        Text(emptyText, key: ValueKey('$kind-none'), style: _muted(14)),
+      for (var i = 0; i < rows.length; i++)
+        Padding(
+          key: ObjectKey(rows[i]),
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: _choiceDropdown(
+                      key: '$kind-choice-$i',
+                      value: rows[i].choice,
+                      listed: listed,
+                      otherLabel: otherLabel,
+                      hint: 'Choose',
+                      onChanged: (choice) =>
+                          setState(() => rows[i].choice = choice),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 4,
+                    child: TextField(
+                      key: ValueKey('$kind-amount-$i'),
+                      controller: rows[i].amount,
+                      inputFormatters: [currencyAmountInputFormatter],
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setState(() {}),
+                      style: _strong(16),
+                      decoration: InputDecoration(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
+                        prefixText: '₱ ',
+                        prefixStyle: _strong(16),
+                        hintText: '0',
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: ValueKey('$kind-remove-$i'),
+                    tooltip: 'Remove',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() {
+                      rows.removeAt(i).dispose();
+                    }),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: context.kColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              if (rows[i].choice == _other) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  key: ValueKey('$kind-name-$i'),
+                  controller: rows[i].custom,
+                  maxLength: 40,
+                  textCapitalization: TextCapitalization.words,
+                  onChanged: (_) => setState(() {}),
+                  style: _strong(16),
+                  decoration: InputDecoration(
+                    labelText: nameLabel,
+                    counterText: '',
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: ValueKey('add-$kind'),
+          onPressed: () => setState(() => rows.add(_WalletRow())),
+          icon: const Icon(Icons.add_rounded, size: 20),
+          label: Text(addLabel, style: _strong(14)),
+        ),
+      ),
+    ]);
+  }
+
+  /// A list to pick from, ending with "Other" for a name that is not listed.
+  Widget _choiceDropdown({
+    required String key,
+    required String? value,
+    required List<String> listed,
+    required String otherLabel,
+    required String hint,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return DropdownButtonFormField<String>(
+      key: ValueKey(key),
+      initialValue: value,
+      isExpanded: true,
+      menuMaxHeight: 320,
+      dropdownColor: context.kColors.card,
+      style: _strong(15),
+      // Closer to the edges, so a long name still fits on a small phone.
+      decoration: const InputDecoration(
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      ),
+      hint: Text(hint, style: _muted(15), overflow: TextOverflow.ellipsis),
+      items: [
+        for (final name in listed)
+          DropdownMenuItem(
+            value: name,
+            child: Text(name, overflow: TextOverflow.ellipsis),
+          ),
+        DropdownMenuItem(
+          value: _other,
+          child: Text(otherLabel, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+      onChanged: onChanged,
+    );
+  }
 
   // ── Question 4 ─────────────────────────────────────────────────────
 
@@ -847,50 +1295,123 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     return [
       ..._title(
         'QUESTION 4 OF 4',
-        'Which bills do you pay regularly?',
-        'Tap all that apply. Next, you add their amounts.',
+        'Set a bill',
+        'Add the bills you pay every month, how much, and when they are due.',
       ),
-      _panel([
-        Wrap(
-          spacing: 8,
-          runSpacing: 10,
-          children: [
-            for (final bill in [...options, _others])
-              _chip(bill, _bills.contains(bill), () => _toggleBill(bill)),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Divider(height: 1, color: context.kColors.divider),
-        const SizedBox(height: 14),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: _chip(_none, _bills.contains(_none), () => _toggleBill(_none)),
-        ),
-        if (_bills.contains(_others)) ...[
-          const SizedBox(height: 14),
-          TextField(
-            key: const ValueKey('onboarding-other-bill'),
-            controller: _otherBill,
-            maxLength: 60,
-            textCapitalization: TextCapitalization.sentences,
-            onChanged: (_) => setState(() {}),
-            style: _strong(16),
-            decoration: const InputDecoration(
-              labelText: 'Name of the bill',
-              hintText: 'e.g. Gym, Cable TV, etc.',
-              counterText: '',
+      for (var i = 0; i < _billRows.length; i++) ...[
+        KeyedSubtree(
+          key: ObjectKey(_billRows[i]),
+          child: _panel([
+            Row(
+              children: [
+                Expanded(
+                  child: _choiceDropdown(
+                    key: 'bill-choice-$i',
+                    value: _billRows[i].choice,
+                    listed: options,
+                    otherLabel: 'Other bill',
+                    hint: 'Choose a bill',
+                    onChanged: (choice) =>
+                        setState(() => _billRows[i].choice = choice),
+                  ),
+                ),
+                IconButton(
+                  key: ValueKey('bill-remove-$i'),
+                  tooltip: 'Remove',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() {
+                    if (_billRows.length == 1) {
+                      _resetBills();
+                    } else {
+                      _billRows.removeAt(i).dispose();
+                    }
+                  }),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 20,
+                    color: context.kColors.textSecondary,
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
+            if (_billRows[i].choice == _other) ...[
+              const SizedBox(height: 10),
+              TextField(
+                key: ValueKey('bill-name-$i'),
+                controller: _billRows[i].custom,
+                maxLength: 60,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => setState(() {}),
+                style: _strong(16),
+                decoration: const InputDecoration(
+                  labelText: 'Name of the bill',
+                  hintText: 'e.g. Gym, Cable TV, etc.',
+                  counterText: '',
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: _moneyField(
+                    'bill-amount-$i',
+                    'Amount',
+                    _billRows[i].amount,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<int>(
+                    key: ValueKey('bill-day-$i'),
+                    initialValue: _billRows[i].dueDay,
+                    isExpanded: true,
+                    menuMaxHeight: 320,
+                    dropdownColor: context.kColors.card,
+                    style: _strong(15),
+                    decoration: const InputDecoration(
+                      labelText: 'Due day',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                    ),
+                    items: [
+                      for (var day = 1; day <= 31; day++)
+                        DropdownMenuItem(
+                          value: day,
+                          child: Text(ordinalDay(day)),
+                        ),
+                    ],
+                    onChanged: (day) =>
+                        setState(() => _billRows[i].dueDay = day),
+                  ),
+                ),
+              ],
+            ),
+          ]),
+        ),
+        const SizedBox(height: 10),
+      ],
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const ValueKey('add-bill'),
+          onPressed: () => setState(() => _billRows.add(_BillRow())),
+          icon: const Icon(Icons.add_rounded, size: 20),
+          label: Text('Add a bill', style: _strong(14)),
+        ),
+      ),
+      const SizedBox(height: 6),
+      _panel([
+        _line('Total each month', CurrencyFormatter.format(_billsTotal)),
       ]),
-      const SizedBox(height: 12),
-      Text(switch (_bills) {
-        _ when _bills.isEmpty =>
-          'Choose your bills, or tell us you are not paying any right now.',
-        _ when _bills.contains(_none) =>
-          'No problem. You can add a bill any time in Plan, under Bills.',
-        _ => '${_bills.length} selected.',
-      }, style: _muted(13)),
+      const SizedBox(height: 10),
+      Text(
+        'We will remind you 1 day before each due date. Not paying any bills '
+        'right now? Use the button below.',
+        style: _muted(13),
+      ),
       const SizedBox(height: 8),
       Text(
         'The list follows the expense groups of the PSA Family Income and '
@@ -899,59 +1420,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       ),
     ];
   }
-
-  List<Widget> _billAmountsStepWidgets() => [
-    ..._title(
-      'QUESTION 4 OF 4',
-      'How much are your bills?',
-      'Add each amount and the day it is due every month.',
-    ),
-    for (final bill in _namedBills) ...[
-      _panel([
-        Text(bill, style: _strong(16)),
-        const SizedBox(height: 10),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 3,
-              child: _moneyField(
-                'bill-amount-$bill',
-                'Amount',
-                _answerFor(bill).amount,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: DropdownButtonFormField<int>(
-                key: ValueKey('bill-day-$bill'),
-                initialValue: _answerFor(bill).dueDay,
-                menuMaxHeight: 320,
-                dropdownColor: context.kColors.card,
-                style: _strong(15),
-                decoration: const InputDecoration(
-                  labelText: 'Due day',
-                  floatingLabelBehavior: FloatingLabelBehavior.always,
-                ),
-                items: [
-                  for (var day = 1; day <= 31; day++)
-                    DropdownMenuItem(value: day, child: Text(ordinalDay(day))),
-                ],
-                onChanged: (day) =>
-                    setState(() => _answerFor(bill).dueDay = day),
-              ),
-            ),
-          ],
-        ),
-      ]),
-      const SizedBox(height: 10),
-    ],
-    Text(
-      'You can skip this, but your safe-to-spend waits until every bill has an amount.',
-      style: _muted(13),
-    ),
-  ];
 
   // ── Summary ────────────────────────────────────────────────────────
 
@@ -966,14 +1434,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       paydaySchedule: _savedSchedule,
     );
     final bills = [
-      for (final bill in _namedBills)
-        if (_answerFor(bill).isComplete)
-          BillItem(
-            id: 'setup-$bill',
-            name: bill,
-            amount: _answerFor(bill).value,
-            dueDate: _nextDueDate(_answerFor(bill).dueDay!),
-          ),
+      for (final bill in _completeBills)
+        BillItem(
+          id: 'setup-${bill.name}',
+          name: bill.name,
+          amount: bill.value,
+          dueDate: _nextDueDate(bill.dueDay!),
+        ),
     ];
     final calc = calculateSafeToSpend(
       cash: _total,
@@ -988,15 +1455,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         firstName.isEmpty ? "You're all set." : "You're all set, $firstName.",
         'Here is what KasyaBa? worked out for you.',
       ),
-      SafeToSpendCard(
-        calc: calc,
-        payPerPayout: _payPerPayout,
-        missingBillAmounts: _missingBills.length,
-      ),
-      if (_missingBills.isNotEmpty) ...[
-        const SizedBox(height: 10),
-        Text('After setup, add them in Plan, under Bills.', style: _muted(13)),
-      ],
+      if (_payAnswered)
+        SafeToSpendCard(calc: calc)
+      else
+        _panel([
+          Text('Your pay is not added yet', style: _strong(16)),
+          const SizedBox(height: 6),
+          Text(
+            'Your daily budget needs your pay and payday. Add them any time '
+            'in Profile.',
+            key: const ValueKey('onboarding-summary-no-pay'),
+            style: _muted(14),
+          ),
+        ]),
     ];
   }
 

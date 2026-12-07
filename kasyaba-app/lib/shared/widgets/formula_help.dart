@@ -159,15 +159,6 @@ abstract final class Formulas {
     note: 'Payday itself counts as the last day.',
   );
 
-  static const moneyLasts = FormulaHelp(
-    title: 'How long your money lasts',
-    meaning: 'How many days your safe-to-spend lasts at the pace you spend now.',
-    formula: [
-      'Safe to spend ÷ average daily spend',
-      'Average daily spend = spent this month ÷ days so far',
-    ],
-  );
-
   static const budgetLeft = FormulaHelp(
     title: 'Budget left',
     meaning: 'What is left of the budget you set for this month.',
@@ -216,17 +207,6 @@ abstract final class Formulas {
       '− bills',
       '− savings for goals',
       '− usual spending',
-    ],
-  );
-
-  static const moneyHealth = FormulaHelp(
-    title: 'Money health',
-    meaning: 'A score out of 100 from the last 30 days.',
-    formula: [
-      'Savings up to 40: saved 20% of income or more gets 40',
-      'Bills on time up to 30: 95% paid on time or more gets 30',
-      'Spending up to 30: spent 90% of income or less gets 30',
-      'Excellent 85+, Good 70+, Fair 50+',
     ],
   );
 }

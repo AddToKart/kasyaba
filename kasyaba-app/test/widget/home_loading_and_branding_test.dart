@@ -54,7 +54,6 @@ void main() {
 
     expect(find.byType(HeroCardSkeleton), findsOneWidget);
     expect(find.byType(KasyaBaCardSkeleton), findsOneWidget);
-    expect(find.byType(QuickStatsSkeleton), findsOneWidget);
     expect(find.byType(SpendingCardSkeleton), findsOneWidget);
     // The finished button no longer stands alone among empty boxes.
     expect(find.byType(KasyaBaAffordabilityCard), findsNothing);
@@ -116,7 +115,6 @@ void main() {
     expect(find.byType(KasyaBaAffordabilityCard), findsOneWidget);
     expect(find.byType(HeroCardSkeleton), findsNothing);
     expect(find.byType(KasyaBaCardSkeleton), findsNothing);
-    expect(find.byType(QuickStatsSkeleton), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

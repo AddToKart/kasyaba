@@ -1,9 +1,7 @@
 // The bold line is the typed name, or the category when there is none.
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
-import 'package:kasyaba/features/dashboard/widgets/recent_activity_card.dart';
 
 import 'support/qa_harness.dart';
 
@@ -40,28 +38,5 @@ void main() {
       type: 'transfer',
     );
     expect(transfer.displayTitle, 'Transfer to GCash');
-  });
-
-  testWidgets('Recent activity shows the category once for unnamed spending', (
-    tester,
-  ) async {
-    await QaHarness().pumpScreen(
-      tester,
-      Scaffold(
-        body: RecentActivityCard(
-          transactions: [_entry('Expense'), _entry('Movie night')],
-          accountNames: const {qaAccountId: 'Cash Wallet'},
-          onSeeAll: () {},
-        ),
-      ),
-      overrides: qaDefaultDataOverrides(),
-      viewport: const Size(360, 700),
-    );
-
-    expect(find.text('Expense'), findsNothing);
-    expect(find.text('Entertainment'), findsOneWidget);
-    expect(find.text('Cash Wallet'), findsOneWidget);
-    expect(find.text('Movie night'), findsOneWidget);
-    expect(find.text('Entertainment · Cash Wallet'), findsOneWidget);
   });
 }

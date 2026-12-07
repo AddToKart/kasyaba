@@ -82,10 +82,11 @@ class OnboardingNotifier extends StateNotifier<bool> {
   /// Choices the server has no field for stay on this device.
   Future<void> saveAnswers({
     required String userId,
-    required String incomeType,
+    required String? incomeType,
     required List<String> bills,
   }) async {
-    await _write(_incomeTypeKey(userId), incomeType);
+    // Skipping the question leaves nothing to remember.
+    if (incomeType != null) await _write(_incomeTypeKey(userId), incomeType);
     await _write(_billsKey(userId), jsonEncode(bills));
   }
 

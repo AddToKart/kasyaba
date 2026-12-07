@@ -38,7 +38,7 @@ class KasyaBaAffordabilityCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Test a purchase if you can afford it.',
+                    'Want to buy something? Check first.',
                     style: GoogleFonts.dmSans(
                       fontSize: 14,
                       fontWeight: FontWeight.normal,

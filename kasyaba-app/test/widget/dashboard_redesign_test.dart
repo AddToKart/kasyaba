@@ -108,6 +108,7 @@ void main() {
               (ref) => const UserProfile(
                 id: 'u1',
                 email: 'mary@example.com',
+                salaryAmount: 20000,
                 paydaySchedule: '15th & 30th',
               ),
             ),
@@ -128,30 +129,32 @@ void main() {
       expect(find.text('M'), findsOneWidget);
       expect(find.text('Mary'), findsOneWidget);
 
-      // 2. Hero Card: one total until payday, with cash in its breakdown
-      expect(find.textContaining('SAFE TO SPEND UNTIL'), findsOneWidget);
-      expect(find.textContaining('Spent today'), findsNothing);
-      expect(find.textContaining('/ day'), findsNothing);
-      expect(find.text('Cash'), findsOneWidget);
+      // 2. Hero Card: the daily budget, what is spent and left today, and all
+      // the money
+      expect(find.text('DAILY BUDGET'), findsOneWidget);
+      expect(find.text('How?'), findsOneWidget);
+      expect(find.text('/ day'), findsOneWidget);
+      expect(find.textContaining('your money lasts until payday'), findsOneWidget);
+      expect(find.text('Spent today ₱0'), findsOneWidget);
+      expect(find.textContaining(' left'), findsOneWidget);
+      expect(find.text('All your money'), findsOneWidget);
       expect(find.text('₱825,150'), findsOneWidget);
 
       // The home card has no Expense or Income buttons; those are in Activity.
       expect(find.text('Expense'), findsNothing);
       expect(find.text('Income'), findsNothing);
       expect(find.text('Transfer'), findsNothing);
-      // A daily budget sits under the total, with a "?" for its formula.
-      expect(find.textContaining('Daily budget'), findsOneWidget);
-      expect(find.byIcon(Icons.help_outline_rounded), findsWidgets);
 
-      // 3. One card: how long the money lasts. Saved and Budget used are gone.
-      expect(find.text('Your money lasts'), findsOneWidget);
+      // 3. Home is kept simple: no money-lasts card, no activity list.
+      expect(find.text('Your money lasts'), findsNothing);
+      expect(find.text('Recent activity'), findsNothing);
       expect(find.text('Saved'), findsNothing);
       expect(find.text('Budget used'), findsNothing);
       expect(find.text('Buffer'), findsNothing);
 
       // 4. "KasyaBa?" CTA Card
       expect(find.text('KasyaBa?'), findsOneWidget);
-      expect(find.text('Test a purchase if you can afford it.'), findsOneWidget);
+      expect(find.text('Want to buy something? Check first.'), findsOneWidget);
 
       // 5. Spending card; Home no longer carries the month-end forecast.
       expect(find.text('Month-end forecast'), findsNothing);
@@ -160,9 +163,6 @@ void main() {
       expect(find.text('Entertainment'), findsOneWidget);
       expect(find.text('Education'), findsOneWidget);
       expect(find.text('₱51,000'), findsOneWidget);
-
-      // 7. "More" Card
-      expect(find.text('Recent activity'), findsOneWidget);
     });
   });
 }

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
+import '../../../shared/widgets/formula_help.dart';
 
 /// What the popup's footer links ask Home to do next.
 enum SafeSpendAction { fullFormula }
@@ -14,19 +15,21 @@ enum SafeSpendAction { fullFormula }
 /// "How your ₱11,700 is worked out", opened from the safe-to-spend card.
 Future<SafeSpendAction?> showSafeSpendDialog(
   BuildContext context,
-  SafeToSpendCalculation calc,
-) {
+  SafeToSpendCalculation calc, {
+  DailyBudget? dailyBudget,
+}) {
   return showDialog<SafeSpendAction>(
     context: context,
     barrierColor: context.kColors.scrim,
-    builder: (_) => _SafeSpendDialog(calc: calc),
+    builder: (_) => _SafeSpendDialog(calc: calc, dailyBudget: dailyBudget),
   );
 }
 
 class _SafeSpendDialog extends StatelessWidget {
   final SafeToSpendCalculation calc;
+  final DailyBudget? dailyBudget;
 
-  const _SafeSpendDialog({required this.calc});
+  const _SafeSpendDialog({required this.calc, this.dailyBudget});
 
   @override
   Widget build(BuildContext context) {
@@ -202,6 +205,26 @@ class _SafeSpendDialog extends StatelessWidget {
                   ],
                 ),
               ),
+              if (left >= 0 && dailyBudget != null) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(child: Text('Your daily budget', style: strong(14.5))),
+                    Text(
+                      '${CurrencyFormatter.format(dailyBudget!.perDay)} a day',
+                      key: const ValueKey('safe-spend-dialog-daily'),
+                      style: strong(14.5),
+                    ),
+                    Formulas.dailyLimit,
+                  ],
+                ),
+                Text(
+                  'Your safe to spend, shared over the ${dailyBudget!.days} '
+                  '${dailyBudget!.days == 1 ? 'day' : 'days'} until payday. '
+                  'Payday counts as the last day.',
+                  style: muted.copyWith(fontSize: 12.5),
+                ),
+              ],
               if (left < 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),

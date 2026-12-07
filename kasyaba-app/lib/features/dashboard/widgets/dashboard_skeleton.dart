@@ -242,31 +242,6 @@ class KasyaBaCardSkeleton extends StatelessWidget {
   }
 }
 
-/// "Your money lasts".
-class QuickStatsSkeleton extends StatelessWidget {
-  const QuickStatsSkeleton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const ExcludeSemantics(
-      child: Shimmer(
-        child: _SkeletonCard(
-          radius: 22,
-          padding: EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Line(0.5, height: 16),
-              SizedBox(height: 10),
-              _Line(0.35, height: 10),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// "Spending this month".
 class SpendingCardSkeleton extends StatelessWidget {
   const SpendingCardSkeleton({super.key});
@@ -289,46 +264,6 @@ class SpendingCardSkeleton extends StatelessWidget {
               SizedBox(height: 12),
               _Line(0.52),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Recent activity.
-class ActivityCardSkeleton extends StatelessWidget {
-  const ActivityCardSkeleton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    const row = Padding(
-      padding: EdgeInsets.only(top: 16),
-      child: Row(
-        children: [
-          _Bone(width: 40, height: 40, radius: 20),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Line(0.6, height: 13),
-                SizedBox(height: 8),
-                _Line(0.38, height: 10),
-              ],
-            ),
-          ),
-          SizedBox(width: 12),
-          _Bone(width: 68, height: 13),
-        ],
-      ),
-    );
-    return const ExcludeSemantics(
-      child: Shimmer(
-        child: _SkeletonCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [_Line(0.4, height: 11), row, row, row],
           ),
         ),
       ),

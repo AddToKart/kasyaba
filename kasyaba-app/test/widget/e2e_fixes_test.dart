@@ -52,32 +52,54 @@ void main() {
       );
     }
 
-    testWidgets('normal: one total until payday with its breakdown', (
+    testWidgets('normal: the daily budget, with what is spent and left today', (
       tester,
     ) async {
       await pump(
         tester,
         SafeToSpendCard(
           calc: _calc(),
-          payPerPayout: 20000,
           onToggleVisibility: () {},
           onTapBreakdown: () {},
         ),
       );
-      final label = tester.widget<Text>(find.text('SAFE TO SPEND UNTIL DEC 15'));
-      expect(label.overflow, isNull);
-      expect(find.text('₱11,700'), findsOneWidget);
+      // ₱11,700 over the 10 days until payday.
+      expect(find.text('DAILY BUDGET'), findsOneWidget);
+      expect(find.text('₱1,170'), findsOneWidget);
+      expect(find.text('/ day'), findsOneWidget);
+      expect(
+        find.text(
+          'Try not to spend more than this today, so your money lasts until '
+          'payday (Dec 15).',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Spent today ₱0'), findsOneWidget);
+      expect(find.text('₱1,170 left'), findsOneWidget);
+      expect(find.text('All your money'), findsOneWidget);
       expect(find.text('₱18,000'), findsOneWidget);
-      expect(find.text('−₱4,000'), findsOneWidget);
-      expect(find.text('Savings (1 goal)'), findsOneWidget);
-      expect(find.text('−₱1,800'), findsOneWidget);
-      expect(find.text('−₱500'), findsOneWidget);
-      expect(find.text('Next payday: Dec 15 · ₱20,000'), findsOneWidget);
-      // No daily amount anywhere.
-      expect(find.textContaining('/ day'), findsNothing);
-      expect(find.textContaining('For the next'), findsNothing);
-      expect(find.textContaining('Good to spend for the day'), findsNothing);
+      expect(find.text('How?'), findsOneWidget);
+      // The breakdown lines live behind "How?".
+      expect(find.text('Bills before payday'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('spending today does not shrink the budget, only what is left', (
+      tester,
+    ) async {
+      // The ₱250 is already out of the ₱18,000, so it is added back first.
+      await pump(tester, SafeToSpendCard(calc: _calc(), spentToday: 250));
+      expect(find.text('₱1,195'), findsOneWidget);
+      expect(find.text('Spent today ₱250'), findsOneWidget);
+      expect(find.text('₱945 left'), findsOneWidget);
+    });
+
+    testWidgets('going over the day budget shows how much over', (tester) async {
+      await pump(tester, SafeToSpendCard(calc: _calc(), spentToday: 1500));
+      // (11,700 + 1,500) ÷ 10 = ₱1,320 a day; ₱180 over.
+      expect(find.text('₱1,320'), findsOneWidget);
+      expect(find.text('₱0 left'), findsNothing);
+      expect(find.text('₱180 over'), findsOneWidget);
     });
 
     testWidgets('short: ₱0 and how much more the bills and savings are', (
@@ -94,6 +116,7 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(find.textContaining('Spent today'), findsNothing);
       expect(find.textContaining('Risky'), findsNothing);
     });
 
@@ -110,7 +133,7 @@ void main() {
         ),
       );
       expect(
-        find.text('Add the amounts of your 8 bills to see your safe-to-spend.'),
+        find.text('Add the amounts of your 8 bills to see your daily budget.'),
         findsOneWidget,
       );
       expect(find.text('₱100,000'), findsNothing);
@@ -118,33 +141,26 @@ void main() {
       expect(opened, isTrue);
     });
 
-    testWidgets('a paused goal is counted in the savings row', (tester) async {
+    testWidgets('pay skipped in setup: asks for the pay, with no number', (
+      tester,
+    ) async {
+      var opened = false;
       await pump(
         tester,
         SafeToSpendCard(
-          calc: SafeToSpendCalculation(
-            cash: 18000,
-            billsDue: 4000,
-            billsCount: 2,
-            savings: 1800,
-            goalReserves: const [
-              GoalReserve(
-                title: 'Phone',
-                savePerPayday: 1800,
-                savedSinceLastPayday: 0,
-                paydaysLeft: 5,
-              ),
-            ],
-            pausedGoals: 1,
-            plannedExpenses: 500,
-            nextPayday: DateTime(2026, 12, 15),
-            daysUntilPayday: 10,
-            paydaySchedule: '15th & 30th',
-            paydayFrequency: 'semi-monthly',
-          ),
+          calc: _calc(),
+          needsPay: true,
+          onSetPay: () => opened = true,
         ),
       );
-      expect(find.text('Savings (1 goal) · 1 paused'), findsOneWidget);
+      expect(
+        find.text('Add your pay and payday to see your daily budget.'),
+        findsOneWidget,
+      );
+      expect(find.text('/ day'), findsNothing);
+      expect(find.text('How?'), findsNothing);
+      await tester.tap(find.text('Set up my pay'));
+      expect(opened, isTrue);
     });
   });
 

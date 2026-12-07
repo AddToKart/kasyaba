@@ -53,6 +53,7 @@ void main() {
               (ref) => const UserProfile(
                 id: 'u1',
                 email: 'test@example.com',
+                salaryAmount: 20000,
                 paydaySchedule: '15th & 30th',
               ),
             ),
@@ -67,13 +68,13 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // One total until payday, never a daily amount.
-      expect(find.textContaining('SAFE TO SPEND UNTIL'), findsOneWidget);
-      expect(find.text('Breakdown'), findsOneWidget);
-      expect(find.textContaining('/ day'), findsNothing);
+      // The daily budget, with "How?" to see how it is worked out.
+      expect(find.text('DAILY BUDGET'), findsOneWidget);
+      expect(find.text('How?'), findsOneWidget);
+      expect(find.text('All your money'), findsOneWidget);
 
-      // Tap on breakdown to open the new-generation math breakdown route
-      await tester.tap(find.text('Breakdown'));
+      // Tap on "How?" to open the new-generation math breakdown route
+      await tester.tap(find.text('How?'));
       await tester.pumpAndSettle();
       expect(find.textContaining('is worked out'), findsOneWidget);
       await tester.ensureVisible(find.text('See the full formula'));
@@ -85,7 +86,6 @@ void main() {
       expect(find.text('The formula'), findsOneWidget);
       expect(find.text('Your numbers'), findsOneWidget);
       expect(find.text('Your next payday'), findsOneWidget);
-      expect(find.textContaining('/ day'), findsNothing);
 
       // Navigate back to the dashboard
       await tester.tap(find.byIcon(Icons.chevron_left_rounded));
@@ -128,6 +128,7 @@ void main() {
               (ref) => const UserProfile(
                 id: 'u1',
                 email: 'fresh@example.com',
+                salaryAmount: 20000,
                 paydaySchedule: '15th & 30th',
               ),
             ),
@@ -147,7 +148,7 @@ void main() {
       expect(find.text('+ Add Starting Cash'), findsNothing);
 
       // Open the new-generation math breakdown route
-      await tester.tap(find.text('Breakdown'));
+      await tester.tap(find.text('How?'));
       await tester.pumpAndSettle();
       expect(find.textContaining('is worked out'), findsOneWidget);
       await tester.ensureVisible(find.text('See the full formula'));
@@ -205,6 +206,7 @@ void main() {
               (ref) => const UserProfile(
                 id: 'u1',
                 email: 'existing@example.com',
+                salaryAmount: 20000,
                 paydaySchedule: '15th & 30th',
               ),
             ),

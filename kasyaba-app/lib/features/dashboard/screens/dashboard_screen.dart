@@ -13,19 +13,15 @@ import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/providers/preference_providers.dart';
 import '../../../core/utils/deterministic_math.dart';
-import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../widgets/dashboard_skeleton.dart';
 import '../widgets/dashboard_tokens.dart';
 import '../widgets/dashboard_header.dart';
 import '../widgets/safe_to_spend_card.dart';
-import '../../../shared/widgets/formula_help.dart';
-import '../widgets/money_lasts_card.dart';
 import '../widgets/kasyaba_affordability_card.dart';
 import '../../kasyaba/screens/kasya_check_screen.dart';
 import '../widgets/kasyaba_safe_spend_breakdown_sheet.dart';
-import '../widgets/recent_activity_card.dart';
 import '../widgets/welcome_dialog.dart';
 import '../widgets/safe_spend_dialog.dart';
 import '../../transactions/widgets/planned_due_card.dart';
@@ -43,243 +39,15 @@ class DashboardScreen extends ConsumerStatefulWidget {
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   bool _isBalanceVisible = true;
 
-  void _showBufferHealthSheet(
-    BuildContext context,
-    DashboardData data,
-    int? runwayDays,
-    double liquidBalance,
-  ) {
-    final now = DateTime.now();
-    final dayOfMonth = now.day.clamp(1, 31);
-    final expenses = data.expenses.toDouble();
-    final dailyBurn = expenses > 0 ? (expenses / dayOfMonth) : 0.0;
-    final healthScore = data.healthScore;
-    final colors = context.kColors;
-
-    Color healthColor(String grade) => switch (grade.toLowerCase()) {
-      'excellent' => colors.success,
-      'good' => colors.success,
-      'fair' => colors.icon,
-      'poor' => colors.danger,
-      'needs attention' => colors.danger,
-      'not enough data' => colors.textSecondary,
-      _ => colors.success,
-    };
-
-    Widget buildHealthInfoRow({
-      required String label,
-      required String value,
-      required IconData icon,
-    }) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: BoxDecoration(
-          color: colors.canvas.withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: colors.cardBorder),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 16, color: colors.success),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label,
-                style: GoogleFonts.dmSans(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: colors.textSecondary,
-                ),
-              ),
-            ),
-            Text(
-              value,
-              style: GoogleFonts.dmSans(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    showKasyabaSheet(
-      context: context,
-      builder: (sheetContext) => AppSheet(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Money health',
-                    style: GoogleFonts.bricolageGrotesque(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ),
-                Formulas.moneyHealth,
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'How long your money lasts, and how well you are doing.',
-              style: GoogleFonts.dmSans(
-                fontSize: 13,
-                height: 1.35,
-                color: colors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: colors.card,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colors.cardBorder),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 50,
-                    height: 50,
-                    decoration: BoxDecoration(
-                      color: healthColor(healthScore).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: healthColor(healthScore).withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.shield_outlined,
-                      color: healthColor(healthScore),
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          runwayDays == null
-                              ? 'Not enough data yet'
-                              : 'Lasts ${runwayDays >= 90 ? "90+" : runwayDays} days',
-                          style: GoogleFonts.bricolageGrotesque(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: colors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          'Status: $healthScore',
-                          style: GoogleFonts.dmSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: healthColor(healthScore),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            buildHealthInfoRow(
-              label: 'All your wallets',
-              value: CurrencyFormatter.format(liquidBalance),
-              icon: Icons.account_balance_wallet_outlined,
-            ),
-            const SizedBox(height: 10),
-            buildHealthInfoRow(
-              label: 'Average spend per day',
-              value: dailyBurn > 0
-                  ? '${CurrencyFormatter.format(dailyBurn)} a day'
-                  : 'No spending history yet',
-              icon: Icons.local_fire_department_outlined,
-            ),
-            const SizedBox(height: 10),
-            buildHealthInfoRow(
-              label: 'Your money will last',
-              value: runwayDays == null
-                  ? 'Needs a few days of spending'
-                  : '$runwayDays days at this pace',
-              icon: Icons.timer_outlined,
-            ),
-            const SizedBox(height: 16),
-
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.canvas.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: colors.cardBorder),
-              ),
-              child: Text(
-                'This estimates how many days your safe-to-spend lasts if you keep spending the way you do now. Over 30 days is healthy, and over 90 days is very comfortable.',
-                style: GoogleFonts.dmSans(
-                  fontSize: 12,
-                  color: colors.textSecondary,
-                  height: 1.4,
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-
-            FilledButton.icon(
-              onPressed: () {
-                Navigator.of(sheetContext).pop();
-                context.push('/alerts');
-              },
-              icon: const Icon(Icons.notifications_outlined, size: 18),
-              label: const Text('View Financial Alerts'),
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.primaryButton,
-                foregroundColor: colors.onPrimaryButton,
-                textStyle: GoogleFonts.dmSans(fontWeight: FontWeight.bold),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                minimumSize: const Size.fromHeight(48),
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Days of runway from the safe-to-spend pool (balance minus unpaid bills
-  /// and scheduled goal contributions) divided by the current daily burn.
-  /// Returns null when there is no spending history to derive a burn rate.
-  static int? _calculateRunway(
+  Future<void> _openBreakdown(
     SafeToSpendCalculation calc,
-    double expenses,
-  ) {
-    final now = DateTime.now();
-    final dayOfMonth = now.day.clamp(1, 31);
-    final dailyBurn = expenses > 0 ? (expenses / dayOfMonth) : 0.0;
-    if (dailyBurn <= 0) return null;
-    final available = calc.total;
-    if (available <= 0) return 0;
-    final days = (available / dailyBurn).floor();
-    return days.clamp(0, 999);
-  }
-
-  Future<void> _openBreakdown(SafeToSpendCalculation calc) async {
-    final action = await showSafeSpendDialog(context, calc);
+    DailyBudget budget,
+  ) async {
+    final action = await showSafeSpendDialog(
+      context,
+      calc,
+      dailyBudget: budget,
+    );
     if (!mounted) return;
     switch (action) {
       case SafeSpendAction.fullFormula:
@@ -343,10 +111,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
 
     final missingBillAmounts = ref.watch(missingBillAmountsProvider);
+    // Setup can be skipped, so the pay may still be unknown.
+    final profile = userProfileAsync.valueOrNull;
+    final needsPay = profile != null && (profile.salaryAmount ?? 0) <= 0;
 
-    final runwayDays = _calculateRunway(
+    final spentToday = spentOnDay(
+      transactions,
+      DateTime.now(),
+      excludedAccountIds: excludedAccountIds,
+    );
+    final dailyBudget = calculateDailyBudget(
       safeSpendCalc,
-      (dashboardData?.expenses ?? 0.0).toDouble(),
+      spentToday: spentToday,
     );
 
     // The same rule the other cards follow, so all of them wait together: the
@@ -435,8 +211,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             id: TourTargets.hero,
                             child: SafeToSpendCard(
                               calc: safeSpendCalc,
-                              payPerPayout:
-                                  userProfileAsync.valueOrNull?.salaryAmount,
+                              spentToday: spentToday,
+                              needsPay: needsPay,
+                              onSetPay: () => context.go('/settings'),
                               missingBillAmounts: missingBillAmounts.length,
                               onAddBillAmounts: () => context.go('/bills'),
                               onForgetBills: _forgetSetupBills,
@@ -444,7 +221,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               onToggleVisibility: () => setState(
                                 () => _isBalanceVisible = !_isBalanceVisible,
                               ),
-                              onTapBreakdown: () => _openBreakdown(safeSpendCalc),
+                              onTapBreakdown: () =>
+                                  _openBreakdown(safeSpendCalc, dailyBudget),
                             ),
                           ),
                         ),
@@ -456,6 +234,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
                     // ── Deficit Alert (Existing Users Low on Cash) ──
                     if (!isBrandNewUser &&
+                        !needsPay &&
                         missingBillAmounts.isEmpty &&
                         safeSpendCalc.isShort) ...[
                       FadeSlideEntrance.staggered(
@@ -484,28 +263,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    // ── How long the money lasts ──
-                    FadeSlideEntrance.staggered(
-                      index: 2,
-                      child: dashboardAsync.when(
-                        loading: () => const QuickStatsSkeleton(),
-                        error: (e, _) => KasyabaErrorCard(
-                          message: friendlyErrorMessage(e),
-                          onRetry: () => ref.invalidate(dashboardProvider),
-                        ),
-                        data: (data) => MoneyLastsCard(
-                          days: runwayDays,
-                          onTap: () => _showBufferHealthSheet(
-                            context,
-                            data,
-                            runwayDays,
-                            adjustedBalance,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
                     // ── "Spending this month" Card ──
                     FadeSlideEntrance.staggered(
                       index: 5,
@@ -518,29 +275,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         data: (data) => SpendingThisMonthCard(
                           data: data,
                           onTap: () => context.go('/transactions'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // ── Recent activity ──
-                    FadeSlideEntrance.staggered(
-                      index: 5,
-                      child: transactionsAsync.when(
-                        loading: () => const ActivityCardSkeleton(),
-                        error: (e, _) => KasyabaErrorCard(
-                          message: friendlyErrorMessage(e),
-                          onRetry: () => ref.invalidate(transactionsProvider),
-                        ),
-                        data: (items) => RecentActivityCard(
-                          transactions: items,
-                          accountNames: {
-                            for (final account
-                                in ref.watch(accountsProvider).valueOrNull ??
-                                    const <Account>[])
-                              account.id: account.name,
-                          },
-                          onSeeAll: () => context.go('/transactions'),
                         ),
                       ),
                     ),
