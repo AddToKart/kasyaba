@@ -17,6 +17,8 @@ import '../../features/planning/screens/outlook_screen.dart';
 import '../../core/utils/deterministic_math.dart';
 import '../../features/plan/screens/plan_screen.dart';
 import '../../features/onboarding/screens/onboarding_screen.dart';
+import '../../features/dashboard/screens/spending_detail_screen.dart';
+import '../../features/dashboard/screens/money_coming_in_screen.dart';
 import '../../core/providers/onboarding_provider.dart';
 import '../../features/kasyaba/screens/kasya_check_screen.dart';
 import '../../features/savings/screens/create_goal_screen.dart';
@@ -242,6 +244,22 @@ final routerProvider = Provider<GoRouter>((ref) {
             child: AddTransactionScreen(transaction: transaction),
           );
         },
+      ),
+      GoRoute(
+        path: '/coming-in',
+        pageBuilder: (context, state) =>
+            MotionPageTransitions.slideUpTransition(
+              key: state.pageKey,
+              child: const MoneyComingInScreen(),
+            ),
+      ),
+      GoRoute(
+        path: '/spending',
+        pageBuilder: (context, state) =>
+            MotionPageTransitions.slideUpTransition(
+              key: state.pageKey,
+              child: const SpendingDetailScreen(),
+            ),
       ),
       GoRoute(
         path: '/accounts',

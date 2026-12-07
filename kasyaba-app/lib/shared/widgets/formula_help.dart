@@ -209,4 +209,16 @@ abstract final class Formulas {
       '− usual spending',
     ],
   );
+
+  static const byMonthEnd = FormulaHelp(
+    title: 'By the end of the month',
+    meaning: 'What you may have left on the last day of this month.',
+    formula: [
+      'Your money now',
+      '+ pay and extra income still coming',
+      '− bills, loans, goal savings and planned expenses',
+      '− your usual daily spending',
+    ],
+    note: 'An estimate, not a promise.',
+  );
 }

@@ -28,6 +28,8 @@ import '../../transactions/widgets/planned_due_card.dart';
 import '../../tour/tour.dart';
 import '../../../core/providers/onboarding_provider.dart';
 import '../widgets/spending_this_month_card.dart';
+import '../widgets/coming_in_card.dart';
+import '../../../core/utils/money_coming.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -115,6 +117,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final profile = userProfileAsync.valueOrNull;
     final needsPay = profile != null && (profile.salaryAmount ?? 0) <= 0;
 
+    final coming = computeMoneyComing(
+      today: DateTime.now(),
+      profile: profile,
+      planned: ref.watch(plannedTransactionsProvider).valueOrNull ?? const [],
+    );
     final spentToday = spentOnDay(
       transactions,
       DateTime.now(),
@@ -274,10 +281,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         ),
                         data: (data) => SpendingThisMonthCard(
                           data: data,
-                          onTap: () => context.go('/transactions'),
+                          onTap: () => context.push('/spending'),
                         ),
                       ),
                     ),
+                    const SizedBox(height: 14),
+                    // ── Coming in: the next pay and extra money ──
+                    if (!coming.isEmpty) ...[
+                      FadeSlideEntrance.staggered(
+                        index: 4,
+                        child: ComingInCard(
+                          coming: coming,
+                          today: DateTime.now(),
+                          onTap: () => context.push('/coming-in'),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ]
                   ],
                 ),
               ),

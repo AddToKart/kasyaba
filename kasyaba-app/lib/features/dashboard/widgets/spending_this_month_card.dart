@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../screens/spending_detail_screen.dart';
 
 class SpendingThisMonthCard extends StatelessWidget {
   final DashboardData data;
@@ -19,7 +20,8 @@ class SpendingThisMonthCard extends StatelessWidget {
       colors.secondaryBorder,
       colors.textMuted,
     ];
-    final categories = data.categoryExpenses;
+    // Biggest first, whatever order the server sent them in.
+    final categories = categoriesBySpend(data.categoryExpenses);
     final totalSpent = categories.fold<double>(
       0.0,
       (sum, cat) => sum + cat.total,
@@ -162,6 +164,38 @@ class SpendingThisMonthCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                if (categories.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Container(height: 1, color: colors.cardBorder),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.trending_up_rounded,
+                          size: 18,
+                          color: colors.textPrimary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'See where it went',
+                            style: GoogleFonts.dmSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: colors.textPrimary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
