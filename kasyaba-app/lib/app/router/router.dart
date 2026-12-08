@@ -29,6 +29,7 @@ import '../../features/settings/screens/settings_screen.dart';
 import '../../features/settings/screens/notification_settings_screen.dart';
 import '../../features/settings/screens/backup_export_screen.dart';
 import '../../features/settings/screens/delete_account_screen.dart';
+import '../../features/settings/screens/formulas_screen.dart';
 import '../../features/settings/screens/privacy_about_screen.dart';
 import '../../features/splash/screens/splash_screen.dart';
 import '../../shared/widgets/motion_components.dart';
@@ -308,6 +309,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             MotionPageTransitions.slideUpTransition(
               key: state.pageKey,
               child: const PrivacyPolicyScreen(),
+            ),
+      ),
+      GoRoute(
+        path: '/settings/formulas',
+        pageBuilder: (context, state) =>
+            MotionPageTransitions.slideUpTransition(
+              key: state.pageKey,
+              child: const FormulasScreen(),
             ),
       ),
       GoRoute(

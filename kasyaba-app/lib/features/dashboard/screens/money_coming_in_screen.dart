@@ -12,7 +12,6 @@ import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/money_coming.dart';
 import '../../../core/utils/month_end.dart';
 import '../../../shared/widgets/formula_help.dart';
-import '../../planning/widgets/forecast_blocks.dart' show LinkRowCard;
 import '../widgets/dashboard_tokens.dart';
 
 /// "Money coming in": the next pay, the paydays and extra money after it, and
@@ -78,7 +77,7 @@ class MoneyComingInScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Money coming in',
+                            'Future Earnings',
                             style: GoogleFonts.bricolageGrotesque(
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
@@ -123,53 +122,8 @@ class MoneyComingInScreen extends ConsumerWidget {
                             color: colors.textSecondary,
                           ),
                         ),
-                      )
-                    else ...[
-                      Padding(
-                        padding: const EdgeInsets.only(left: 4, bottom: 10),
-                        child: Text(
-                          'NEXT PAYS',
-                          style: GoogleFonts.dmSans(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.0,
-                            color: colors.textSecondary,
-                          ),
-                        ),
                       ),
-                      _Panel(
-                        child: Column(
-                          children: [
-                            for (final item in coming.items)
-                              _ItemRow(item: item),
-                          ],
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        'Expecting extra money, like a 13th month pay? Add it '
-                        'as income with a date ahead, and it shows up here.',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 13,
-                          height: 1.4,
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
                     if (monthEnd != null) _MonthEndCard(monthEnd: monthEnd),
-                    const SizedBox(height: 14),
-                    LinkRowCard(
-                      title: 'Tips and what is scheduled',
-                      subtitle: 'Your spending habits and planned items',
-                      // `go`, not `push`: this page sits outside the bottom-bar
-                      // shell and the overview page sits inside it, and pushing
-                      // one onto the other breaks the navigator (blank page).
-                      onTap: () => context.go('/planning/overview'),
-                    ),
                   ],
                 ),
               ),
@@ -322,78 +276,6 @@ class _NextPayCard extends StatelessWidget {
   }
 }
 
-class _ItemRow extends StatelessWidget {
-  final IncomingItem item;
-
-  const _ItemRow({required this.item});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.kColors;
-    final date = item.isExtra
-        ? 'By ${DateFormat('MMM d').format(item.date)}'
-        : DateFormat('EEE, MMM d').format(item.date);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Row(
-        children: [
-          Icon(
-            item.isExtra ? Icons.card_giftcard_rounded : Icons.payments_outlined,
-            color: colors.textPrimary,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.title,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.dmSans(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                Text.rich(
-                  TextSpan(
-                    style: GoogleFonts.dmSans(
-                      fontSize: 13,
-                      color: colors.textSecondary,
-                    ),
-                    children: [
-                      if (item.isExtra)
-                        TextSpan(
-                          text: 'Extra',
-                          style: TextStyle(
-                            color: colors.warning,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      if (item.isExtra) const TextSpan(text: ' · '),
-                      TextSpan(text: date),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            CurrencyFormatter.withSign('+', item.amount),
-            style: GoogleFonts.dmSans(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: colors.success,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// "By Dec 31, you will have": money now, plus what is coming, minus what is
 /// due. Plain adding and taking away, with every line shown.
 class _MonthEndCard extends StatelessWidget {
@@ -499,18 +381,25 @@ class _MonthEndCard extends StatelessWidget {
           else ...[
             Container(height: 1, color: colors.cardBorder),
             const SizedBox(height: 8),
-            Text(
-              m.perDay > 0
-                  ? 'That is ${CurrencyFormatter.format(m.perDay)} a day for '
-                        'everyday spending, for the ${m.daysLeft} '
-                        '${m.daysLeft == 1 ? 'day' : 'days'} left.'
-                  : 'Nothing is left for everyday spending.',
-              key: const ValueKey('month-end-per-day'),
-              style: GoogleFonts.dmSans(
-                fontSize: 13,
-                height: 1.4,
-                color: colors.textSecondary,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    m.perDay > 0
+                        ? 'That is ${CurrencyFormatter.format(m.perDay)} a day for '
+                              'everyday spending, for the ${m.daysLeft} '
+                              '${m.daysLeft == 1 ? 'day' : 'days'} left.'
+                        : 'Nothing is left for everyday spending.',
+                    key: const ValueKey('month-end-per-day'),
+                    style: GoogleFonts.dmSans(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+                Formulas.monthEndPerDay,
+              ],
             ),
           ],
         ],

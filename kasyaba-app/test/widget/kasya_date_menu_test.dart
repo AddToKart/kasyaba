@@ -45,7 +45,7 @@ TransactionEntry _planned(DateTime date, double amount) => TransactionEntry(
 
 NextPaydayEstimate? _estimate({
   double balance = 5000,
-  // Pay per payout: ₱12,500 every 15th and 30th.
+  // Pay per payout: ₱12,500.00 every 15th and 30th.
   double? salary = 12500,
   List<BillItem> bills = const [],
   List<TransactionEntry> planned = const [],
@@ -124,7 +124,7 @@ void main() {
         now: _now,
       ),
       goals: const [
-        // ₱3,000 left over Nov 30, Dec 15 and Dec 30: ₱1,000 per payday.
+        // ₱3,000.00 left over Nov 30, Dec 15 and Dec 30: ₱1,000.00 per payday.
         SavingsGoal(
           id: 'g',
           name: 'Phone',
@@ -241,7 +241,7 @@ void main() {
   testWidgets('a date after pay is checked against that pay', (
     tester,
   ) async {
-    // ₱9,000 is Medyo kasya against today's money. The pay is ₱30,000 per
+    // ₱9,000.00 is Medyo kasya against today's money. The pay is ₱30,000.00 per
     // payout. Thirty days on is always past a payday.
     await open(tester, '9000', 30000);
     final later = daysFromToday(30);

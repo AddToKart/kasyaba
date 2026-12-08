@@ -73,7 +73,7 @@ describe('alerts are plain sums, not guesses', () => {
         type: 'budget_overrun',
         severity: 'info',
         title: 'Budget almost used',
-        message: 'You have spent ₱950 of your ₱1,000 budget so far this month (95%).',
+        message: 'You have spent ₱950.00 of your ₱1,000.00 budget so far this month (95%).',
       }),
     );
   });
@@ -94,7 +94,7 @@ describe('alerts are plain sums, not guesses', () => {
         type: 'budget_overrun',
         severity: 'critical',
         title: 'Budget used up',
-        message: 'You have spent ₱1,200 of your ₱1,000 budget so far this month (120%).',
+        message: 'You have spent ₱1,200.00 of your ₱1,000.00 budget so far this month (120%).',
       }),
     );
   });
@@ -116,7 +116,7 @@ describe('alerts are plain sums, not guesses', () => {
       .mocked(alertService.createAlert)
       .mock.calls.map(([alert]) => `${alert.title} ${alert.message}`)
       .join(' | ');
-    expect(messages).toContain('By the end of the month you will have -₱500');
+    expect(messages).toContain('By the end of the month you will have -₱500.00');
     expect(messages).toContain('Month end is short');
     for (const word of ['projected', 'predicted', 'Review your', 'avoid']) {
       expect(messages).not.toContain(word);

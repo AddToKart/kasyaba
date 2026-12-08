@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../providers/api_providers.dart';
+import 'currency_formatter.dart';
 import 'deterministic_math.dart';
 import 'money_coming.dart';
 
@@ -41,14 +42,15 @@ class MonthEnd {
   /// Bills, goal savings and planned expenses still to pay this month.
   double get going => bills + goalSavings + plannedExpenses;
 
-  /// Money left at the end of the month, below zero when short.
-  double get left => moneyNow + coming - going;
+  /// Money left at the end of the month, below zero when short. Added up in
+  /// centavos so what is shown is exactly the sum of the lines.
+  double get left => roundCentavo(moneyNow + coming - going);
 
   bool get isShort => left < 0;
 
   /// What can be spent each day on everyday things: Left ÷ Days left, rounded
-  /// down to a whole peso. Zero when nothing is left.
-  double get perDay => left <= 0 ? 0 : (left / daysLeft).floorToDouble();
+  /// down to the centavo. Zero when nothing is left.
+  double get perDay => left <= 0 ? 0 : floorCentavo(left / daysLeft);
 }
 
 /// The money left by the last day of the month of [today].
@@ -59,7 +61,8 @@ class MonthEnd {
 /// * Bills are unpaid ones due by the last day, overdue ones included.
 /// * Goal savings are save per payday × paydays left this month, never more
 ///   than what the goal still needs; a goal past its date is due now.
-/// * Planned expenses are those planned from today to the last day.
+/// * Planned expenses are those planned up to the last day, including ones
+///   whose date has passed but are not confirmed yet.
 MonthEnd computeMonthEnd({
   required DateTime today,
   required double cash,
@@ -85,8 +88,10 @@ MonthEnd computeMonthEnd({
   var plannedOut = 0.0;
   for (final entry in planned) {
     if (entry.status != 'planned' || entry.amount <= 0) continue;
+    // A planned entry whose date has passed is not confirmed yet, so it is not
+    // in the cash and still counts, the same as in money after bills.
     final date = day(entry.date);
-    if (date.isBefore(now) || date.isAfter(lastDay)) continue;
+    if (date.isAfter(lastDay)) continue;
     if (excludedAccountIds.contains(entry.accountId)) continue;
     if (entry.isExpense) {
       plannedOut += entry.amount;
@@ -139,6 +144,6 @@ MonthEnd computeMonthEnd({
     bills: billTotal,
     goalSavings: goalTotal,
     plannedExpenses: plannedOut,
-    daysLeft: math.max(1, lastDay.difference(now).inDays),
+    daysLeft: math.max(1, daysBetween(now, lastDay)),
   );
 }

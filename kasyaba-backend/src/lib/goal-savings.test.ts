@@ -12,12 +12,12 @@ const phone = {
 };
 
 describe('save per payday', () => {
-  it('10: ₱12,000 by Feb 15 with ₱3,000 saved is ₱1,800 over 5 paydays', () => {
+  it('10: ₱12,000.00 by Feb 15 with ₱3,000.00 saved is ₱1,800.00 over 5 paydays', () => {
     expect(paydaysLeftForGoal(phone, on('2026-12-05'), twice)).toBe(5);
     expect(savePerPayday(phone, on('2026-12-05'), twice).toFixed(2)).toBe('1800.00');
   });
 
-  it('resuming on Jan 15 keeps Feb 15 at ₱3,000, or Mar 15 at ₱1,800', () => {
+  it('resuming on Jan 15 keeps Feb 15 at ₱3,000.00, or Mar 15 at ₱1,800.00', () => {
     // Paydays after Jan 14: Jan 15, Jan 30, Feb 15.
     expect(savePerPayday(phone, on('2027-01-14'), twice).toFixed(2)).toBe('3000.00');
     const moved = { ...phone, targetDate: on('2027-03-15') };
@@ -29,13 +29,13 @@ describe('save per payday', () => {
     expect(savePerPayday({ ...phone, saved: new Decimal(12000) }, on('2026-12-05'), twice).toFixed(2)).toBe('0.00');
   });
 
-  it('rounds up to a whole peso, so the last payday asks only for what is left', () => {
-    // ₱9,000 over 7 paydays is ₱1,285.71, asked as ₱1,286.
+  it('rounds up to the centavo, so the last payday asks only for what is left', () => {
+    // ₱9,000.00 over 7 paydays is ₱1,285.7142…, asked as ₱1,285.72.
     const seven = { ...phone, targetDate: on('2027-03-15') };
-    expect(savePerPayday(seven, on('2026-12-05'), twice).toFixed(2)).toBe('1286.00');
-    // After six of them, ₱1,284 is left for the last one.
-    const last = { ...phone, saved: new Decimal(3000 + 6 * 1286), targetDate: on('2027-03-15') };
-    expect(savePerPayday(last, on('2027-02-28'), twice).toFixed(2)).toBe('1284.00');
+    expect(savePerPayday(seven, on('2026-12-05'), twice).toFixed(2)).toBe('1285.72');
+    // After six of them, ₱1,285.68 is left for the last one.
+    const last = { ...phone, saved: new Decimal('3000').plus(new Decimal('1285.72').times(6)), targetDate: on('2027-03-15') };
+    expect(savePerPayday(last, on('2027-02-28'), twice).toFixed(2)).toBe('1285.68');
   });
 
   it('has no amount per payday for "Save when I can"', () => {

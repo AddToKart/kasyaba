@@ -34,7 +34,7 @@ void main() {
       expect(safeSpendStatus(calc), SafeSpendStatus.short);
       expect(
         shortMessage(calc),
-        'Your bills and savings are ₱1,000 more than your cash before your next pay.',
+        'Your bills and savings are ₱1,000.00 more than your cash before your next pay.',
       );
     });
   });
@@ -59,7 +59,7 @@ void main() {
     test('state the money after bills until your next pay', () {
       expect(
         titles(_calc()),
-        '₱40,000 after bills until Dec 15 | ₱5,000 is held back | '
+        '₱40,000.00 after bills until Dec 15 | ₱5,000.00 is held back | '
         'About a big buy',
       );
     });
@@ -67,7 +67,7 @@ void main() {
     test('state how short you are and what is due when short', () {
       expect(
         titles(_calc(cash: 3000, bills: 4000, savings: 500)),
-        'Short by ₱1,500 | Due before your next pay | '
+        'Short by ₱1,500.00 | Due before your next pay | '
         'A paused goal is not counted | About a big buy',
       );
     });

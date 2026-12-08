@@ -104,7 +104,7 @@ export function calculatePlanningOverview(input: PlanningCalculationInput): Plan
   const projectedClosingBalance = currentBalance.plus(totalIncome).minus(totalExpenses).minus(totalBills);
   const availableBuffer = projectedClosingBalance.minus(threshold);
   const safeToSpendPerDay = availableBuffer.gt(0)
-    ? availableBuffer.div(daysInWindow)
+    ? availableBuffer.div(daysInWindow).toDecimalPlaces(2, Decimal.ROUND_DOWN)
     : new Decimal(0);
 
   let runningBalance = currentBalance;

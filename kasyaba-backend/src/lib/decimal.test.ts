@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toDecimal, toString, sumDecimals, averageDecimals, weightedAverage, pesos } from './decimal';
+import { toDecimal, toString, sumDecimals, averageDecimals, weightedAverage, pesos, percentRoundedDown } from './decimal';
 import Decimal from 'decimal.js';
 
 describe('decimal utilities', () => {
@@ -76,23 +76,43 @@ describe('decimal utilities', () => {
     });
   });
   describe('pesos', () => {
-    it('shows whole pesos with thousands separators', () => {
-      expect(pesos('8000.00')).toBe('₱8,000');
-      expect(pesos(1234567)).toBe('₱1,234,567');
-      expect(pesos(0)).toBe('₱0');
+    it('shows pesos with centavos and thousands separators', () => {
+      expect(pesos('8000.00')).toBe('₱8,000.00');
+      expect(pesos(1234567)).toBe('₱1,234,567.00');
+      expect(pesos(0)).toBe('₱0.00');
     });
 
     it('rounds half up', () => {
-      expect(pesos('214.50')).toBe('₱215');
-      expect(pesos('214.49')).toBe('₱214');
-      expect(pesos('-1008.50')).toBe('-₱1,009');
+      expect(pesos('214.505')).toBe('₱214.51');
+      expect(pesos('214.504')).toBe('₱214.50');
+      expect(pesos('-1008.505')).toBe('-₱1,008.51');
+      expect(pesos('1437.5')).toBe('₱1,437.50');
     });
 
     it('never shows a negative zero', () => {
-      expect(pesos('-0.3')).toBe('₱0');
-      expect(pesos('-0.00')).toBe('₱0');
-      expect(pesos(-0.49)).toBe('₱0');
-      expect(pesos('-0.5')).toBe('-₱1');
+      expect(pesos('-0.003')).toBe('₱0.00');
+      expect(pesos('-0.00')).toBe('₱0.00');
+      expect(pesos(-0.004)).toBe('₱0.00');
+      expect(pesos('-0.005')).toBe('-₱0.01');
     });
+  });
+});
+
+describe('percentRoundedDown', () => {
+  it('shows 100 only when the whole is really reached', () => {
+    expect(percentRoundedDown('9996', '10000')).toBe(99.9);
+    expect(percentRoundedDown('9999.99', '10000')).toBe(99.9);
+    expect(percentRoundedDown('10000', '10000')).toBe(100);
+    expect(percentRoundedDown('12000', '10000')).toBe(120);
+  });
+
+  it('is plain division by hand to one decimal, cut off not rounded', () => {
+    expect(percentRoundedDown('950', '1000')).toBe(95);
+    expect(percentRoundedDown('1', '3')).toBe(33.3);
+    expect(percentRoundedDown('2', '3')).toBe(66.6);
+  });
+
+  it('is 0 when there is no whole to compare with', () => {
+    expect(percentRoundedDown('500', '0')).toBe(0);
   });
 });

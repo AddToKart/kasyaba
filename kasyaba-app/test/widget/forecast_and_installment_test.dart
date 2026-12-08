@@ -203,19 +203,21 @@ void main() {
       );
       expect(
         field.keyboardType,
-        // Whole pesos only, so the number pad has no decimal point.
-        TextInputType.number,
+        // Pesos and centavos, so the number pad has a decimal point.
+        const TextInputType.numberWithOptions(decimal: true),
       );
       expect(field.readOnly, isFalse);
       // The app's own number pad is gone.
       for (final digit in ['1', '5', '9']) {
         expect(find.text(digit), findsNothing, reason: digit);
       }
-      // Letters and extra decimals never get in.
+      // Letters, a third centavo digit and a second decimal point never get in.
       await _type(tester, '12a');
       expect(_amountText(tester), '');
-      await _type(tester, '1250.50');
+      await _type(tester, '1250.505');
       expect(_amountText(tester), '');
+      await _type(tester, '1250.50');
+      expect(_amountText(tester), '1250.50');
       await _type(tester, '1250');
       expect(_amountText(tester), '1250');
     });
@@ -229,7 +231,9 @@ void main() {
       await _tap(tester, find.text('Check it'));
 
       expect(find.text('Kasya.'), findsOneWidget);
-      expect(find.textContaining('% used'), findsOneWidget);
+      // The cost is shown without a percent of the money used.
+      expect(find.textContaining('This costs'), findsOneWidget);
+      expect(find.textContaining('% used'), findsNothing);
       expect(find.textContaining('the months after'), findsNothing);
       expect(find.textContaining('/ day'), findsNothing);
     });
@@ -237,7 +241,7 @@ void main() {
     testWidgets('an installment that fits the month keeps its verdict', (
       tester,
     ) async {
-      // Two ₱30,000 paydays are ₱60,000 free. ₱1,000 a month is under half.
+      // Two ₱30,000.00 paydays are ₱60,000.00 free. ₱1,000.00 a month is under half.
       await _open(tester, const KasyaCheckScreen());
 
       await _type(tester, '3000');
@@ -252,7 +256,7 @@ void main() {
     testWidgets('a monthly payment over half the free money is Medyo kasya', (
       tester,
     ) async {
-      // 2 paydays × ₱800 = ₱1,600 free. ₱1,000 ÷ ₱1,600 = 62%.
+      // 2 paydays × ₱800.00 = ₱1,600.00 free. ₱1,000.00 ÷ ₱1,600.00 = 62%.
       await _open(tester, const KasyaCheckScreen(), salary: 800);
 
       await _type(tester, '3000');
@@ -262,7 +266,7 @@ void main() {
 
       expect(find.text('Medyo Kasya.'), findsOneWidget);
       expect(
-        find.textContaining('is too much of your free ₱1,600 each month'),
+        find.textContaining('is too much of your free ₱1,600.00 each month'),
         findsOneWidget,
       );
     });
@@ -270,7 +274,7 @@ void main() {
     testWidgets('a monthly payment bigger than the free money is Hindi kasya', (
       tester,
     ) async {
-      // 2 paydays × ₱400 = ₱800 free. ₱1,000 is more than all of it.
+      // 2 paydays × ₱400.00 = ₱800.00 free. ₱1,000.00 is more than all of it.
       await _open(tester, const KasyaCheckScreen(), salary: 400);
 
       await _type(tester, '3000');
@@ -474,13 +478,17 @@ void main() {
   });
 
   group('loan bills', () {
-    testWidgets('a loan name fills the category and takes a payment count', (
+    testWidgets('a loan is typed under Others and takes a payment count', (
       tester,
     ) async {
       final harness = await _open(tester, const AddBillScreen());
 
-      await _tap(tester, find.text('Car loan'));
-      expect(find.text('Amortization'), findsOneWidget);
+      await _tap(tester, find.text('Others'));
+      await tester.enterText(find.byKey(const ValueKey('bill-name')), 'Car loan');
+      await qaSettle(tester);
+      // No category is asked for, and no amortization wording is shown.
+      expect(find.text('Category'), findsNothing);
+      expect(find.text('Amortization'), findsNothing);
       await tester.enterText(find.byKey(const ValueKey('bill-amount')), '8500');
       await tester.ensureVisible(find.byKey(const ValueKey('bill-payments')));
       await tester.enterText(find.byKey(const ValueKey('bill-payments')), '36');
@@ -494,7 +502,8 @@ void main() {
           .calls('POST', '/bill-templates')
           .single
           .jsonBody!;
-      expect(bill['categoryId'], _amortizationId);
+      expect(bill['name'], 'Car loan');
+      expect(bill, isNot(contains('categoryId')));
       final startsOn = DateTime.parse('${bill['startsOn']}'.substring(0, 10));
       expect(
         DateTime.parse('${bill['endsOn']}'.substring(0, 10)),
@@ -510,10 +519,11 @@ void main() {
       await _tap(tester, find.text('Save bill'));
       await tester.pumpAndSettle(const Duration(seconds: 5));
 
-      expect(
-        harness.adapter.calls('POST', '/bill-templates').single.jsonBody,
-        isNot(contains('endsOn')),
-      );
+      final saved = harness.adapter.calls('POST', '/bill-templates').single.jsonBody!;
+      // The tapped quick pick is the bill's name, and nothing else is asked.
+      expect(saved['name'], 'Rent');
+      expect(saved, isNot(contains('endsOn')));
+      expect(saved, isNot(contains('categoryId')));
     });
 
     testWidgets('"Once" asks for no number of payments', (tester) async {
@@ -537,7 +547,7 @@ void main() {
 
     testWidgets('a savings goal does not offer Amortization', (tester) async {
       await _open(tester, const CreateGoalScreen());
-      expect(find.text('Shopping'), findsOneWidget);
+      expect(find.text('Emergency fund'), findsOneWidget);
       expect(find.text('Amortization'), findsNothing);
     });
   });

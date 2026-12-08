@@ -76,7 +76,7 @@ void main() {
     await qaSettle(tester);
 
     expect(find.text('Balance after'), findsOneWidget);
-    expect(find.text('₱8,701'), findsOneWidget);
+    expect(find.text('₱8,701.00'), findsOneWidget);
   });
 
   testWidgets('no balance row when the server has none', (tester) async {

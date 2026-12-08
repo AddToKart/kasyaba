@@ -71,7 +71,7 @@ void main() {
       // The daily budget, with "How?" to see how it is worked out.
       expect(find.text('DAILY BUDGET'), findsOneWidget);
       expect(find.text('How?'), findsOneWidget);
-      expect(find.text('All your money'), findsOneWidget);
+      expect(find.text('Total Balance'), findsOneWidget);
 
       // Tap on "How?" to open the new-generation math breakdown route
       await tester.tap(find.text('How?'));
@@ -229,7 +229,7 @@ void main() {
         find.text('Your bills are bigger than your cash before your next pay.'),
         findsOneWidget,
       );
-      expect(find.text('₱0'), findsWidgets);
+      expect(find.text('₱0.00'), findsWidgets);
       expect(find.text('Add Income'), findsOneWidget);
       expect(find.text('Pause a goal'), findsOneWidget);
     });

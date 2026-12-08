@@ -473,7 +473,6 @@ class _ReservedBar extends StatelessWidget {
     final heldLabel = calc.savings > 0 || calc.plannedExpenses > 0
         ? 'Set aside'
         : 'Bills';
-    final peso = NumberFormat.currency(symbol: '₱', decimalDigits: 0);
     final whole = safe + math.min(held, math.max(0.0, total));
     int flex(double part) => (part / whole * 1000).round().clamp(1, 1000);
     final legend = GoogleFonts.dmSans(
@@ -531,11 +530,11 @@ class _ReservedBar extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  item(colors.textPrimary, 'After bills  ${peso.format(safe)}'),
+                  item(colors.textPrimary, 'After bills  ${CurrencyFormatter.format(safe)}'),
                   const SizedBox(width: 10),
-                  item(colors.icon, '$heldLabel  ${peso.format(held)}'),
+                  item(colors.icon, '$heldLabel  ${CurrencyFormatter.format(held)}'),
                   const SizedBox(width: 10),
-                  Text('of ${peso.format(total)}', style: legend),
+                  Text('of ${CurrencyFormatter.format(total)}', style: legend),
                 ],
               ),
             ),

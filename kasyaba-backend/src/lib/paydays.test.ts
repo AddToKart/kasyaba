@@ -62,7 +62,7 @@ describe('paydays', () => {
   });
 
   it('8: daily pay is paid weekly on the payout day, strictly after today', () => {
-    // ₱600 × 6 workdays = ₱3,600 per payout, paid on Saturdays.
+    // ₱600.00 × 6 workdays = ₱3,600.00 per payout, paid on Saturdays.
     const daily = { paydayFrequency: 'daily', paydaySchedule: 'from 2026-12-12' };
     expect(text(nextPayday(on('2026-12-05'), daily))).toBe('2026-12-12');
     expect(text(nextPayday(on('2026-12-12'), daily))).toBe('2026-12-19');
@@ -70,7 +70,7 @@ describe('paydays', () => {
     expect(payInMonth(new Decimal(600 * 6), on('2027-01-01'), daily).toFixed(2)).toBe('18000.00');
   });
 
-  it('9: ₱20,000 twice a month is ₱40,000 in December', () => {
+  it('9: ₱20,000.00 twice a month is ₱40,000.00 in December', () => {
     expect(payInMonth(new Decimal(20000), on('2026-12-05'), twice).toFixed(2)).toBe('40000.00');
   });
 

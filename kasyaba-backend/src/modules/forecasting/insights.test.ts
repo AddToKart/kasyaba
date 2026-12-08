@@ -39,8 +39,8 @@ describe('spending insights', () => {
     });
     const pace = find(insights, 'pace')!;
     expect(pace.tone).toBe('watch');
-    expect(pace.detail).toContain('₱200 a day this month');
-    expect(pace.detail).toContain('₱100 a day in recent months (+100%)');
+    expect(pace.detail).toContain('₱200.00 a day this month');
+    expect(pace.detail).toContain('₱100.00 a day in recent months (+100%)');
     expect(find(insights, 'category')!.title).toBe('Food is your biggest spending');
   });
 
@@ -68,7 +68,7 @@ describe('spending insights', () => {
       }),
       'bills',
     )!;
-    expect(bills.title).toBe('Repeating bills cost about ₱2,820 a month');
+    expect(bills.title).toBe('Repeating bills cost about ₱2,820.00 a month');
     expect(bills.detail).toBe('3 repeating bills. That is 28% of your monthly pay.');
   });
 

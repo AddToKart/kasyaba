@@ -8,16 +8,19 @@ import 'currency_formatter.dart';
 
 DateTime _day(DateTime value) => DateTime(value.year, value.month, value.day);
 
-/// Whole days from [from] to [to], exact across daylight-saving changes.
-int _daysBetween(DateTime from, DateTime to) => DateTime.utc(
+/// Whole calendar days from [from] to [to], exact across daylight-saving
+/// changes (a 23-hour day still counts as one day).
+int daysBetween(DateTime from, DateTime to) => DateTime.utc(
   to.year,
   to.month,
   to.day,
 ).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
 
+int _daysBetween(DateTime from, DateTime to) => daysBetween(from, to);
+
 // ── Paydays ──────────────────────────────────────────────────────────
 
-/// Days between paydays for schedules counted from a date: daily (arawan) and
+/// Days between paydays for schedules counted from a date: daily and
 /// weekly pay arrive every 7 days, every-2-weeks pay every 14.
 int? payPeriodDays(String? frequency) =>
     switch ((frequency ?? '').trim().toLowerCase()) {
@@ -194,7 +197,7 @@ int paydaysLeftForGoal(
 }
 
 /// Save per payday = (Goal − Saved) ÷ Paydays left until the goal date,
-/// rounded up to a whole peso so the goal is reached; the last payday then
+/// rounded up to the centavo so the goal is reached; the last payday then
 /// asks only for what is left.
 ///
 /// When no payday is left the whole remaining amount is due. A funded goal and
@@ -213,7 +216,7 @@ double savePerPayday(
     frequency: frequency,
     schedule: schedule,
   );
-  return left == 0 ? _upToPeso(remaining) : _upToPeso(remaining / left);
+  return left == 0 ? ceilCentavo(remaining) : ceilCentavo(remaining / left);
 }
 
 /// Whether a goal is set aside on [day]: Active goals, and skipped goals from
@@ -227,9 +230,6 @@ bool countsInReserve(SavingsGoal goal, DateTime day) {
     _ => false,
   };
 }
-
-/// Up to the next whole peso, ignoring float noise such as 1800.0000001.
-double _upToPeso(double value) => ((value * 100).round() / 100).ceilToDouble();
 
 // ── Money after bills until payday (formula 4) ───────────────────────────
 
@@ -287,7 +287,8 @@ class SafeToSpendCalculation {
   });
 
   /// The raw result, below zero when bills and savings are bigger than cash.
-  double get total => cash - billsDue - savings - plannedExpenses;
+  /// Added up in centavos so it is exactly what the lines on screen add to.
+  double get total => roundCentavo(cash - billsDue - savings - plannedExpenses);
 
   /// What is shown: never below ₱0.
   double get amount => math.max(0.0, total);
@@ -295,8 +296,8 @@ class SafeToSpendCalculation {
   /// How much is missing when [total] is below zero.
   double get shortBy => total < 0 ? -total : 0.0;
 
-  /// Short by at least a peso, as shown.
-  bool get isShort => CurrencyFormatter.toPesos(total) < 0;
+  /// Short by at least a centavo, as shown.
+  bool get isShort => CurrencyFormatter.toCentavos(total) < 0;
 }
 
 SafeToSpendCalculation calculateSafeToSpend({
@@ -382,7 +383,7 @@ SafeToSpendCalculation calculateSafeToSpend({
 
 /// What can be spent today, and how much of it is gone.
 class DailyBudget {
-  /// The most to spend each day until payday, in whole pesos.
+  /// The most to spend each day until payday, rounded down to the centavo.
   final double perDay;
   final double spentToday;
   final int days;
@@ -415,7 +416,7 @@ DailyBudget calculateDailyBudget(
   final days = math.max(1, calc.daysUntilPayday);
   final pool = calc.isShort ? 0.0 : calc.amount + spentToday;
   return DailyBudget(
-    perDay: (pool / days).floorToDouble(),
+    perDay: floorCentavo(pool / days),
     spentToday: spentToday,
     days: days,
   );
@@ -467,7 +468,7 @@ class InstallmentComparison {
 }
 
 /// Monthly payment = (Price + Price × Monthly rate × Months) ÷ Months, in
-/// whole pesos: the interest is rounded to the peso and the monthly payment
+/// centavos: the interest is rounded to the centavo and the monthly payment
 /// rounded up, so the payments cover the total.
 InstallmentComparison calculateInstallmentComparison({
   required double purchaseAmount,
@@ -475,7 +476,7 @@ InstallmentComparison calculateInstallmentComparison({
   required double monthlyInterestRatePercent,
 }) {
   final monthlyInterest = purchaseAmount * (monthlyInterestRatePercent / 100.0);
-  final totalInterest = (monthlyInterest * tenureMonths).roundToDouble();
+  final totalInterest = roundCentavo(monthlyInterest * tenureMonths);
   final totalCost = purchaseAmount + totalInterest;
   return InstallmentComparison(
     purchaseAmount: purchaseAmount,
@@ -484,7 +485,7 @@ InstallmentComparison calculateInstallmentComparison({
     monthlyInterestAmount: monthlyInterest,
     totalInterest: totalInterest,
     totalCost: totalCost,
-    monthlyInstallment: _upToPeso(
+    monthlyInstallment: ceilCentavo(
       tenureMonths > 0 ? totalCost / tenureMonths : totalCost,
     ),
   );
@@ -511,7 +512,7 @@ class MonthlyRoom {
 
   double get goalSavings => goalSavingsPerPayday * lowestPaydays;
 
-  double get room => lowestMonthPay - monthlyBills - goalSavings;
+  double get room => roundCentavo(lowestMonthPay - monthlyBills - goalSavings);
 }
 
 /// Bills due in the month of [month], paid or not; cancelled ones are left out.

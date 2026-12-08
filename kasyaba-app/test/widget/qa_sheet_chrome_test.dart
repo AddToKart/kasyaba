@@ -13,7 +13,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/features/accounts/screens/accounts_screen.dart';
-import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/bills/screens/bills_screen.dart';
 import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
 import 'package:kasyaba/features/savings/widgets/goal_deposit_sheet.dart';
@@ -134,28 +133,6 @@ void main() {
 
     // The sheet did open; only its chrome is missing.
     expect(find.text('Transfer to'), findsOneWidget);
-    qaExpectAppSheetChrome(tester);
-  });
-
-  testWidgets('add-bill category picker uses the shared AppSheet chrome', (
-    tester,
-  ) async {
-    final harness = QaHarness();
-    await harness.pumpScreen(
-      tester,
-      const AddBillScreen(),
-      overrides: <Override>[
-        categoriesProvider.overrideWith(
-          (ref) async => defaultCategoriesList,
-        ),
-      ],
-    );
-
-    await qaTapVisible(tester, find.text('Select category'));
-    await qaSettle(tester);
-
-    // The sheet did open; only its chrome is missing.
-    expect(find.text('Select Category'), findsOneWidget);
     qaExpectAppSheetChrome(tester);
   });
 

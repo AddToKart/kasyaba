@@ -154,19 +154,15 @@ void main() {
     await tapIt(find.text('Close'));
     expect(find.text('Open and read both before ticking this box.'), findsOneWidget);
 
+    // Reading the terms opens the privacy policy by itself.
     await tapIt(box);
     await tapIt(find.text('I have read the Terms'));
-    expect(find.text('Terms read. Now read the privacy policy.'), findsOneWidget);
+    expect(find.text('I have read the Privacy Policy'), findsOneWidget);
     expect(isTicked(), isFalse);
 
-    // With only one read, tapping the box opens the other.
-    await tapIt(box);
+    // Reading that too closes it and ticks the box, with no more tapping.
     await tapIt(find.text('I have read the Privacy Policy'));
-    expect(find.textContaining('before ticking'), findsNothing);
-    expect(isTicked(), isFalse);
-
-    // Now it ticks, which clears the validation error.
-    await tapIt(box);
+    expect(find.text('I have read the Privacy Policy'), findsNothing);
     expect(isTicked(), isTrue);
     expect(
       find.text('You must accept the Terms & Conditions to proceed'),
@@ -174,7 +170,7 @@ void main() {
     );
   });
 
-  test('21 to 23: Weak, Good and Strong follow the rules', () {
+  test('21 to 23: Weak and Strong follow the rules', () {
     // 21: fails uppercase, number, special character and the name rule.
     expect(
       passwordStrength('juanpass', name: 'Juan', email: 'juan@example.com'),
@@ -191,10 +187,13 @@ void main() {
       'One special character (! @ # \$ % etc.)',
       'Must not contain your name',
     ]);
-    // All-lowercase no longer reads "Good".
+    // All-lowercase is still Weak.
     expect(passwordStrength('abcdefgh12'), PasswordStrength.weak);
     // 22 and 23.
-    expect(passwordStrength('Kasya#2026', name: 'Juan'), PasswordStrength.good);
+    expect(
+      passwordStrength('Kasya#2026', name: 'Juan'),
+      PasswordStrength.strong,
+    );
     expect(
       passwordStrength('Kasya#Budget26', name: 'Juan'),
       PasswordStrength.strong,
@@ -207,7 +206,7 @@ void main() {
     expect(passwordAvoidsName('Kasyaba#2026'), isFalse);
   });
 
-  testWidgets('sign-up shows a live checklist and stays disabled until Good', (
+  testWidgets('sign-up shows a live checklist and stays disabled until Strong', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 1600);
@@ -239,7 +238,7 @@ void main() {
 
     await tester.enterText(fields.at(2), 'Kasya#2026');
     await tester.pump();
-    expect(find.text('Good'), findsOneWidget);
+    expect(find.text('Strong'), findsOneWidget);
     expect(find.byIcon(Icons.circle_outlined), findsNothing);
     expect(continueEnabled(), isTrue);
 

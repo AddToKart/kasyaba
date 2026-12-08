@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/utils/kasya_verdict.dart';
 
 void main() {
-  // Juan: ₱11,700 money after bills until Dec 15 (revision plan, formula 7).
+  // Juan: ₱11,700.00 money after bills until Dec 15 (revision plan, formula 7).
   KasyaCheck check(double price, {double safe = 11700}) =>
       KasyaCheck(costToday: price, safeCash: safe);
 
@@ -27,7 +27,7 @@ void main() {
   });
 
   test(
-    'with the phone goal active a ₱13,000 item is Hindi kasya; paused, Medyo kasya',
+    'with the phone goal active a ₱13,000.00 item is Hindi kasya; paused, Medyo kasya',
     () {
       expect(check(13000).verdict, KasyaVerdict.hindiKasya);
       expect(check(13000).percentUsed, 111);
@@ -36,7 +36,7 @@ void main() {
     },
   );
 
-  test('15: a ₱2,360 installment uses 20% and fits the ₱8,900 room: Kasya', () {
+  test('15: a ₱2,360.00 installment uses 20% and fits the ₱8,900.00 room: Kasya', () {
     final first = check(2360);
     expect(first.percentUsed, 20);
     expect(
@@ -48,8 +48,8 @@ void main() {
   test(
     '16: a monthly payment uses the same limits against the free money each month',
     () {
-      // Free money each month: ₱8,900.
-      // Up to half (₱4,450) is Kasya.
+      // Free money each month: ₱8,900.00.
+      // Up to half (₱4,450.00) is Kasya.
       expect(roomVerdict(4450, 8900), KasyaVerdict.kasya);
       // Over half, up to all of it, is Medyo kasya: 5,000 ÷ 8,900 = 56%.
       expect(roomVerdict(5000, 8900), KasyaVerdict.medyoKasya);

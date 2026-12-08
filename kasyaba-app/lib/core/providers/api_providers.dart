@@ -8,6 +8,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:uuid/uuid.dart';
 import '../api/api_client.dart';
 import '../utils/calendar_day.dart';
+import '../utils/currency_formatter.dart';
 import '../api/category_resolver.dart';
 import '../auth/auth_provider.dart';
 import 'onboarding_provider.dart';
@@ -661,7 +662,8 @@ DashboardData applyPendingOfflineMutations(
       final dateStr =
           (payload['spentAt'] ??
                   payload['receivedAt'] ??
-                  payload['transferredAt'])
+                  payload['transferredAt'] ??
+                  payload['contributedAt'])
               ?.toString();
       final txDate = dateStr != null
           ? DateTime.tryParse(dateStr) ?? tx.createdAt
@@ -669,7 +671,11 @@ DashboardData applyPendingOfflineMutations(
       final txDay = DateTime(txDate.year, txDate.month, txDate.day);
       final isPosted = payload['status'] != 'planned' && !txDay.isAfter(today);
 
-      if (tx.type == 'expense') {
+      if (tx.type == 'goal_contribution') {
+        // A queued goal deposit leaves the wallet like any other spending, so
+        // the cash does not show money that is already set aside.
+        if (isPosted) balanceDelta -= amount;
+      } else if (tx.type == 'expense') {
         predictedExpenseDelta += amount;
         if (isPosted) {
           balanceDelta -= amount;
@@ -1317,8 +1323,11 @@ class SavingsGoal with _$SavingsGoal {
   double get progress =>
       targetAmount > 0 ? (currentAmount / targetAmount).clamp(0.0, 1.0) : 0.0;
 
-  double get remainingAmount =>
-      targetAmount - currentAmount > 0 ? targetAmount - currentAmount : 0.0;
+  /// Goal − Saved, to the centavo, never below zero.
+  double get remainingAmount {
+    final left = roundCentavo(targetAmount - currentAmount);
+    return left > 0 ? left : 0.0;
+  }
 
   static DateTime? _dayOf(String? raw) {
     final parsed = raw == null ? null : DateTime.tryParse(raw);
@@ -2102,7 +2111,7 @@ class UserProfile with _$UserProfile {
     /// A small square photo as a data URL, or null for the initial letter.
     String? avatarUrl,
 
-    /// Daily (arawan) pay: the rate and workdays per week behind the payout.
+    /// Daily pay: the rate and workdays per week behind the payout.
     double? dailyRate,
     int? workdaysPerWeek,
   }) = _UserProfile;

@@ -204,6 +204,22 @@ void main() {
       expect(result.income, 20000.00);
       expect(result.predictedMonthEnd, 17000.00); // 12000 + 5000
     });
+
+    test('a queued goal deposit leaves the cash like any other spending', () {
+      final ot = OfflineTransaction(
+        id: 'ot-4',
+        userId: 'user-1',
+        type: 'goal_contribution',
+        json: '{"goalId": "g1", "amount": "750.50", "contributedAt": "2026-10-01"}',
+        createdAt: DateTime.now(),
+        retryCount: 0,
+      );
+
+      final result = applyPendingOfflineMutations(baseDashboard, [ot]);
+      expect(result.totalBalance, 9249.50); // 10000 − 750.50
+      // It is savings, not spending: the month's expenses stay as they were.
+      expect(result.expenses, 8000.00);
+    });
   });
 }
 

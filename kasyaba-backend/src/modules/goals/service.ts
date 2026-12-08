@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
-import { toDecimalOrZero } from '../../lib/decimal';
+import { percentRoundedDown, toDecimalOrZero } from '../../lib/decimal';
 import { NotFoundError, ValidationError } from '../../lib/errors';
 import { ledgerDay } from '../../lib/ledger-time';
 import { lastPayday, nextPayday, paydaysLeftInMonth, type PaySettings } from '../../lib/paydays';
@@ -234,9 +234,7 @@ export async function getProgress(userId: string, goalId: string) {
   const described = describeGoal(goal, today, pay);
   const targetAmount = toDecimalOrZero(goal.targetAmount);
   const totalContributed = new Decimal(described.currentAmount);
-  const percentageComplete = targetAmount.gt(0)
-    ? totalContributed.div(targetAmount).times(1000).round().div(10).toNumber()
-    : 0;
+  const percentageComplete = percentRoundedDown(totalContributed, targetAmount);
 
   return {
     goalId: goal.id,

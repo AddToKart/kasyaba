@@ -439,7 +439,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       type: 'budget_overrun',
       severity,
       title: percentUsed > 100 ? 'Budget used up' : 'Budget almost used',
-      message: `You have spent ${pesos(spent)} of your ${pesos(budgetAmount)} budget so far this month (${percentUsed.toFixed(0)}%).`,
+      message: `You have spent ${pesos(spent)} of your ${pesos(budgetAmount)} budget so far this month (${Math.floor(percentUsed + 1e-9)}%).`,
       reasonData: {
         budgetAmount: budgetAmount.toNumber(),
         spent: spent.toNumber(),
@@ -652,7 +652,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       type: 'budget_overrun',
       severity,
       title: severity === 'critical' ? 'High expense spike warning' : 'Elevated spending rate',
-      message: `Your month-to-date expenses (${pesos(expensesMTD)}) reach ${expensesMTD.div(usualIncome).times(100).toFixed(0)}% of your ${incomeLabel} (${pesos(usualIncome)}).`,
+      message: `Your month-to-date expenses (${pesos(expensesMTD)}) reach ${expensesMTD.div(usualIncome).times(100).toFixed(0, Decimal.ROUND_DOWN)}% of your ${incomeLabel} (${pesos(usualIncome)}).`,
       reasonData: { expensesMTD: expensesMTD.toNumber(), incomeMTD: incomeMTD.toNumber() },
       effectiveDate: now,
       deduplicationKey: key,

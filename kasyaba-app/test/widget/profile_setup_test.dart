@@ -102,17 +102,17 @@ void main() {
           describeSalary(salary: pay, dailyRate: daily, frequency: f, schedule: s);
       expect(
         say(15000, 'semi-monthly', '15th & 30th'),
-        '₱15,000, 2 times a month (15th and 30th)',
+        '₱15,000.00, 2 times a month (15th and 30th)',
       );
-      expect(say(20000, 'monthly', '30th'), '₱20,000 once a month (30th)');
+      expect(say(20000, 'monthly', '30th'), '₱20,000.00 once a month (30th)');
       // Nov 17, 2026 is a Tuesday.
       expect(
         say(3000, 'weekly', 'from 2026-11-17'),
-        '₱3,000 every week (Tuesday)',
+        '₱3,000.00 every week (Tuesday)',
       );
       expect(
         say(3600, 'daily', 'from 2026-11-21', daily: 600),
-        '₱600 a day, paid every Saturday',
+        '₱600.00 a day, paid every Saturday',
       );
       expect(say(null, 'monthly', '30th'), isNull);
       expect(say(0, 'monthly', '30th'), isNull);
@@ -137,7 +137,7 @@ void main() {
             (type: 'ewallet', balance: 3000),
           ],
         ),
-        'Cash, Banks, E-wallets · ₱17,750',
+        'Cash, Banks, E-wallets · ₱17,750.00',
       );
       expect(describeMoney(accounts: const []), 'Nothing added yet');
     });
@@ -158,12 +158,12 @@ void main() {
       expect(find.text('Employee'), findsOneWidget);
       expect(find.text('Salary'), findsOneWidget);
       expect(
-        find.text('₱15,000, 2 times a month (15th and 30th)'),
+        find.text('₱15,000.00, 2 times a month (15th and 30th)'),
         findsOneWidget,
       );
       expect(find.textContaining('Next: '), findsOneWidget);
       expect(find.text('Where my money is'), findsOneWidget);
-      expect(find.text('Cash, Banks, E-wallets · ₱17,750'), findsOneWidget);
+      expect(find.text('Cash, Banks, E-wallets · ₱17,750.00'), findsOneWidget);
       // Nothing on this page calls it payday.
       expect(find.textContaining('payday'), findsNothing);
       expect(find.textContaining('Payday'), findsNothing);
@@ -244,10 +244,10 @@ void main() {
       await _tapKey(tester, 'setup-pay');
       expect(find.text('Edit: Salary'), findsOneWidget);
       for (final choice in [
-        'Daily (arawan)',
+        'Daily',
         'Weekly',
-        'Twice a month (kinsenas)',
         'Monthly',
+        'Twice a Month',
       ]) {
         expect(find.text(choice), findsOneWidget, reason: choice);
       }
@@ -255,7 +255,8 @@ void main() {
       expect(amount.controller!.text, '15000');
       expect(find.text('15th'), findsOneWidget);
       expect(find.text('30th'), findsOneWidget);
-      expect(find.textContaining('payday'), findsNothing);
+      expect(find.text('INCOME FREQUENCY'), findsOneWidget);
+      expect(find.text('A day past the end of a month becomes its last day.'), findsNothing);
     });
 
     testWidgets('a student sees Daily, Weekly and Monthly only', (tester) async {
@@ -273,9 +274,8 @@ void main() {
       for (final label in ['Daily', 'Weekly', 'Monthly']) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
-      expect(find.text('Twice a month (kinsenas)'), findsNothing);
-      expect(find.text('Twice a month'), findsNothing);
-      expect(find.text('DAY YOU GET IT'), findsOneWidget);
+      expect(find.text('Twice a Month'), findsNothing);
+      expect(find.text('PAYDAY'), findsOneWidget);
     });
 
     testWidgets('a student who had twice a month has to choose again', (
@@ -321,7 +321,7 @@ void main() {
     ) async {
       final harness = await _open(tester);
       await _tapKey(tester, 'setup-pay');
-      await _tapText(tester, 'Daily (arawan)');
+      await _tapText(tester, 'Daily');
       await tester.enterText(find.byKey(const ValueKey('pay-daily-rate')), '600');
       await qaSettle(tester);
       await _tapKey(tester, 'edit-sheet-save');
@@ -379,7 +379,7 @@ void main() {
       expect(find.text('Add a bank or e-wallet'), findsOneWidget);
       expect(find.text('Fix these if they do not match your real balance.'), findsOneWidget);
       expect(find.byKey(const ValueKey('money-total')), findsOneWidget);
-      expect(find.text('₱17,750'), findsWidgets);
+      expect(find.text('₱17,750.00'), findsWidgets);
     });
 
     testWidgets('a lower balance is logged as an adjustment, a higher one too', (
@@ -405,7 +405,7 @@ void main() {
       await qaSettle(tester);
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('money-total'))).data,
-        '₱19,000',
+        '₱19,000.00',
       );
       await _tapKey(tester, 'edit-sheet-save');
 
@@ -441,7 +441,7 @@ void main() {
       await qaSettle(tester);
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('money-total'))).data,
-        '₱22,750',
+        '₱22,750.00',
       );
       await _tapKey(tester, 'edit-sheet-save');
 

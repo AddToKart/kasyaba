@@ -97,7 +97,7 @@ void main() {
     // system is gone.
     expect(harness.adapter.calls('POST', '/forecasting/purchase-check'), isEmpty);
     expect(find.text('If you buy it'), findsNothing);
-    expect(find.textContaining('81% used'), findsOneWidget);
+    expect(find.textContaining('This costs'), findsOneWidget);
 
     // The tip switches to the shortest installment that becomes Kasya. A plan
     // has no date yet, so Try asks for one before checking it.
@@ -157,6 +157,6 @@ void main() {
     await qaSettle(tester);
 
     expect(find.text('Hindi Kasya.'), findsOneWidget);
-    expect(find.text('Short by ₱7,654'), findsOneWidget);
+    expect(find.text('Short by ₱7,654.33'), findsOneWidget);
   });
 }

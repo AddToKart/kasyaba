@@ -9,6 +9,7 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/category_icon_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/percent.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../../transactions/widgets/category_picker_sheet.dart';
@@ -262,7 +263,7 @@ class BudgetsScreen extends ConsumerWidget {
     final remaining = status.totalBudget - status.totalSpent;
     final percent = status.overallPercent;
     // The number shown and the red warning follow the same whole percent.
-    final shownPercent = percent.round();
+    final shownPercent = budgetPercentShown(percent);
     final muted = GoogleFonts.dmSans(fontSize: 13, color: colors.textSecondary);
 
     return Container(
@@ -347,9 +348,15 @@ class BudgetsScreen extends ConsumerWidget {
                 'Spent ${CurrencyFormatter.format(status.totalSpent)}',
                 style: muted,
               ),
-              Text(
-                'Budget ${CurrencyFormatter.format(status.totalBudget)}',
-                style: muted,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Budget ${CurrencyFormatter.format(status.totalBudget)}',
+                    style: muted,
+                  ),
+                  Formulas.budgetSpent,
+                ],
               ),
             ],
           ),

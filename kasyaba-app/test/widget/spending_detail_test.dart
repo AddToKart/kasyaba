@@ -80,8 +80,8 @@ void main() {
         viewport: const Size(800, 1600),
       );
 
-      expect(find.text('Spent this month'), findsOneWidget);
-      expect(find.text('₱1,750'), findsOneWidget);
+      expect(find.text('Spending Habits'), findsOneWidget);
+      expect(find.text('₱1,750.00'), findsOneWidget);
       expect(find.textContaining('spent in '), findsOneWidget);
       expect(
         find.text('Most of your money goes to food and groceries.'),
@@ -92,9 +92,9 @@ void main() {
       final phone = tester.getTopLeft(find.text('Phone load')).dy;
       final fare = tester.getTopLeft(find.text('Fare')).dy;
       expect(food < phone && phone < fare, isTrue);
-      expect(find.text('₱1,150'), findsOneWidget);
-      expect(find.text('₱500'), findsOneWidget);
-      expect(find.text('₱100'), findsOneWidget);
+      expect(find.text('₱1,150.00'), findsOneWidget);
+      expect(find.text('₱500.00'), findsOneWidget);
+      expect(find.text('₱100.00'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

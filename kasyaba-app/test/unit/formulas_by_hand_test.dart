@@ -68,6 +68,55 @@ void main() {
     expect(savePerPayday(goal, today: today), 1500);
   });
 
+  test('2. centavos: 11,500 ÷ 8 days is exactly 1,437.50, nothing is dropped', () {
+    final calc = SafeToSpendCalculation(
+      cash: 11500,
+      billsDue: 0,
+      billsCount: 0,
+      savings: 0,
+      plannedExpenses: 0,
+      nextPayday: DateTime(2026, 12, 16),
+      daysUntilPayday: 8,
+      paydayFrequency: 'semi-monthly',
+      paydaySchedule: '15th & 30th',
+    );
+    expect(calculateDailyBudget(calc).perDay, 1437.5);
+    // 10,000 ÷ 7 = 1,428.5714…, rounded down to the centavo.
+    final seven = SafeToSpendCalculation(
+      cash: 10000,
+      billsDue: 0,
+      billsCount: 0,
+      savings: 0,
+      plannedExpenses: 0,
+      nextPayday: DateTime(2026, 12, 14),
+      daysUntilPayday: 7,
+      paydayFrequency: 'semi-monthly',
+      paydaySchedule: '15th & 30th',
+    );
+    expect(calculateDailyBudget(seven).perDay, 1428.57);
+  });
+
+  test('3. goal: 10,000 ÷ 3 pays = 3,333.34 each pay, rounded up', () {
+    const goal = SavingsGoal(
+      id: 'g',
+      name: 'Phone',
+      targetAmount: 10000,
+      currentAmount: 0,
+      targetDate: '2027-01-15',
+    );
+    expect(savePerPayday(goal, today: today), 3333.34);
+  });
+
+  test('4. installment: 10,000 at 1% for 7 months is 1,528.58, rounded up', () {
+    final plan = calculateInstallmentComparison(
+      purchaseAmount: 10000,
+      tenureMonths: 7,
+      monthlyInterestRatePercent: 1,
+    );
+    expect(plan.totalInterest, 700);
+    expect(plan.monthlyInstallment, 1528.58);
+  });
+
   test('4. installment: 24,000 at 1.5% for 12 months is 2,360 a month', () {
     final plan = calculateInstallmentComparison(
       purchaseAmount: 24000,

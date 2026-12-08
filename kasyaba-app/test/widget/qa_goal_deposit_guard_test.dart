@@ -83,7 +83,7 @@ void main() {
       );
 
       expect(find.text('QA Wallet'), findsOneWidget);
-      expect(find.text('₱9,877'), findsOneWidget);
+      expect(find.text('₱9,876.54'), findsOneWidget);
 
       final amountField = tester.widget<TextField>(find.byType(TextField));
       expect(

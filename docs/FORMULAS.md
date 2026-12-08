@@ -4,7 +4,8 @@ Every number in the app is a sum, a difference, or one division of numbers you
 can see on screen. There is no guessing model. Each example below is also a
 test (`test/unit/`), so the app and this page cannot drift apart.
 
-Amounts are whole pesos. "Pay" is the salary or allowance you get each
+Amounts are shown to the centavo (₱1,437.50). Nothing is rounded to a whole
+peso; the only rounding is at the end of a division, at the centavo. "Pay" is the salary or allowance you get each
 time, exactly as you entered it. "Next pay" is the next day you get it.
 
 ## 1. Money after bills (until your next pay)
@@ -23,24 +24,32 @@ expense ₱500.
     Daily budget = (Money after bills + Spent today) ÷ Days until your next pay
     Left today   = Daily budget − Spent today
 
-Rounded down to a whole peso. Spending today is added back first, so spending
+Rounded down to the centavo, so it never promises more than you have.
+Spending today is added back first, so spending
 does not shrink the budget you started the day with.
 
 Example: money after bills ₱15,000 after spending ₱400 today, 8 days to your next pay.
 (₱15,000 + ₱400) ÷ 8 = **₱1,925** a day. Left today ₱1,925 − ₱400 = **₱1,525**.
+Another: ₱11,500 ÷ 8 days = **₱1,437.50** a day (8 × ₱1,437.50 = ₱11,500.00).
+₱10,000 ÷ 7 = ₱1,428.5714… is rounded down to **₱1,428.57**; 7 × ₱1,428.57 =
+₱9,999.99, so one centavo is left over, never more.
 
 ## 3. Saving for a goal
 
     Save each pay = (Goal − Saved so far) ÷ Pays left until the goal date
 
-Rounded up to a whole peso. A paused or "save when I can" goal is not counted.
+Rounded up to the centavo. A paused or "save when I can" goal is not counted.
 
 Example: ₱6,000 goal, ₱1,500 saved, 3 pays left.
-(₱6,000 − ₱1,500) ÷ 3 = **₱1,500** each pay.
+(₱6,000 − ₱1,500) ÷ 3 = **₱1,500** each pay. ₱10,000 ÷ 3 pays = ₱3,333.3333…
+is rounded up to **₱3,333.34**; the last pay asks for what is left, ₱3,333.32.
 
 ## 4. Installment
 
     Monthly payment = (Price + Price × Monthly rate × Months) ÷ Months
+
+Interest is rounded to the centavo and the monthly payment is rounded up to the
+centavo, so the payments cover the total.
 
 Example: ₱24,000 at 1.5% a month for 12 months.
 Interest ₱24,000 × 0.015 × 12 = ₱4,320. (₱24,000 + ₱4,320) ÷ 12 = **₱2,360**.
@@ -78,7 +87,11 @@ Example: pay ₱20,000 × 2 pays = ₱40,000. Bills ₱12,000. Goals ₱1,800 ×
 
 Pay coming is the pay times the pays still ahead this month. Extra money is
 income you planned (like a 13th month pay); a planned "Salary" is not counted
-twice. Bills are the unpaid ones due by the last day. Rounded down.
+twice. Bills are the unpaid ones due by the last day. Planned expenses are the
+ones planned up to the last day, including one whose date has passed but that
+you have not confirmed: it is not out of your money yet, so it still counts
+(money after bills counts it the same way). A day is rounded down to the
+centavo.
 
 Example (today Dec 7, month ends Dec 31):
 
@@ -123,8 +136,10 @@ Every percentage is one division, shown as a whole number:
   ₱15,030 of ₱15,000 is 100.2%, shown as 101% (Hindi kasya).
 * **Goal progress** is rounded **down**, so 100% means the goal is reached.
   ₱4,995 of ₱5,000 is 99.9%, shown as 99%.
-* **Budget used and spending shares** are rounded to the nearest whole percent.
-  The red warning follows the number shown.
+* **Budget used and spending shares** are rounded to the nearest whole percent,
+  but a budget never shows 100% before it is reached: ₱9,960 of ₱10,000 is
+  99.6%, shown as 99%. The red warning follows the number shown. The server
+  works to one decimal and cuts it off (99.9%), so it never reaches 100% early.
 
 ## 10. Financial health score (server, not shown in the app)
 
@@ -146,8 +161,9 @@ Each tip shows its own numbers and appears only when there is enough data:
 * **Biggest category:** that category's total ÷ all everyday spending.
 * **Busiest weekday:** average spent on that weekday, against the average day.
 * **Purchases:** how many in 30 days, and their total ÷ that count.
-* **Bills:** repeating bills converted to a month (weekly × 52 ÷ 12) and the
-  share of your monthly pay.
+* **Bills:** repeating bills converted to an average month (weekly × 52 ÷ 12,
+  worked as a whole-number fraction so nothing is rounded early) and the share
+  of your monthly pay.
 * **Income:** the average of recent months and their lowest and highest.
 
 Bill payments are left out of everyday spending, because bills are already

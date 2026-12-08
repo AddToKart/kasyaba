@@ -4,6 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../app/theme/app_motion.dart';
 import '../../app/theme/kasyaba_color_scheme.dart';
+import '../../core/utils/validated_input.dart';
+import '../../features/transactions/widgets/category_picker_sheet.dart';
 
 /// The popup used to add a bill, a budget or a goal: a panel over the dimmed
 /// screen with a handle, a title, a close button and a scrolling form. Show it
@@ -197,7 +199,7 @@ class PopupAmountCard extends StatelessWidget {
                       key: fieldKey,
                       controller: controller,
                       inputFormatters: inputFormatters,
-                      keyboardType: TextInputType.number,
+                      keyboardType: kAmountKeyboard,
                       onChanged: onChanged,
                       validator: validator,
                       style: style,
@@ -307,6 +309,126 @@ class PopupRowCard extends StatelessWidget {
           Expanded(child: child),
         ],
       ),
+    );
+  }
+}
+
+/// The small uppercase heading above a group of choices in a popup form.
+class PopupSectionLabel extends StatelessWidget {
+  final String text;
+
+  const PopupSectionLabel(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(
+      text,
+      style: GoogleFonts.dmSans(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1,
+        color: context.kColors.textSecondary,
+      ),
+    ),
+  );
+}
+
+/// A few common names to tap, then "Others" at the end. Tapping "Others" shows
+/// a box to type the name. [controller] always holds the name that will be
+/// saved.
+class PopupQuickPicks extends StatelessWidget {
+  final String label;
+  final List<String> options;
+  final TextEditingController controller;
+
+  /// True once "Others" is chosen, or the saved name is not one of [options].
+  final bool othersOpen;
+  final ValueChanged<String> onPick;
+  final VoidCallback onOthers;
+  final ValueChanged<String>? onTyped;
+  final Key? nameFieldKey;
+  final String nameLabel;
+  final String nameHint;
+  final int maxLength;
+
+  const PopupQuickPicks({
+    super.key,
+    required this.label,
+    required this.options,
+    required this.controller,
+    required this.othersOpen,
+    required this.onPick,
+    required this.onOthers,
+    required this.nameLabel,
+    required this.nameHint,
+    required this.maxLength,
+    this.onTyped,
+    this.nameFieldKey,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    final valueStyle = GoogleFonts.dmSans(
+      fontSize: 16,
+      fontWeight: FontWeight.bold,
+      color: colors.textPrimary,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        PopupSectionLabel(label),
+        Wrap(
+          spacing: 8,
+          runSpacing: 10,
+          children: [
+            for (final name in options)
+              CategoryChoicePill(
+                label: name,
+                isSelected: !othersOpen && controller.text.trim() == name,
+                onTap: () => onPick(name),
+              ),
+            CategoryChoicePill(
+              key: const ValueKey('quick-pick-others'),
+              label: 'Others',
+              isSelected: othersOpen,
+              onTap: onOthers,
+            ),
+          ],
+        ),
+        if (othersOpen) ...[
+          const SizedBox(height: 14),
+          PopupRowCard(
+            label: nameLabel,
+            child: TextField(
+              key: nameFieldKey,
+              controller: controller,
+              textCapitalization: TextCapitalization.sentences,
+              maxLength: maxLength,
+              onChanged: onTyped,
+              buildCounter:
+                  (
+                    context, {
+                    required currentLength,
+                    required isFocused,
+                    maxLength,
+                  }) => null,
+              style: valueStyle,
+              cursorColor: colors.textPrimary,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: nameHint,
+                hintStyle: GoogleFonts.dmSans(
+                  fontSize: 16,
+                  color: colors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

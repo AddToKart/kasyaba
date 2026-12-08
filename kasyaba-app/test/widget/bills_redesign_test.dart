@@ -130,10 +130,16 @@ void main() {
     expect(find.text('3 days before'), findsOneWidget);
     expect(find.text('1 week before'), findsOneWidget);
 
-    // Category is wired and "Pay from" was removed from the form
-    expect(find.text('Category'), findsOneWidget);
-    expect(find.text('Select category'), findsOneWidget);
+    // Five quick picks, then "Others"; no category and no "Pay from".
+    for (final name in ['Rent', 'Electricity', 'Water', 'Internet', 'Phone plan']) {
+      expect(find.text(name), findsOneWidget, reason: name);
+    }
+    expect(find.text('Others'), findsOneWidget);
+    expect(find.text('Category'), findsNothing);
+    expect(find.text('Select category'), findsNothing);
     expect(find.text('Pay from'), findsNothing);
+    // The name is no longer typed inside the amount card.
+    expect(find.text('Bill amount'), findsOneWidget);
 
     // Verify Save bill CTA
     expect(find.text('Save bill'), findsOneWidget);

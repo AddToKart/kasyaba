@@ -3,7 +3,7 @@ import 'package:kasyaba/core/utils/ph_salary_calculator.dart';
 
 void main() {
   group('PH net pay estimate (formula 3)', () {
-    test('17: ₱30,000 basic gives about ₱26,542 take-home pay', () {
+    test('17: ₱30,000.00 basic gives about ₱26,542.00 take-home pay', () {
       final res = PhSalaryCalculator.calculate(grossBasicSalary: 30000);
       expect(res.sssContribution, 1500);
       expect(res.philHealthContribution, 750);
@@ -14,12 +14,12 @@ void main() {
       expect(res.netMonthlyPay, 26542);
     });
 
-    test('18: ₱4,000 basic pays the minimum ₱250 SSS (₱5,000 credit)', () {
+    test('18: ₱4,000.00 basic pays the minimum ₱250.00 SSS (₱5,000.00 credit)', () {
       expect(PhSalaryCalculator.computeSss(4000), 250);
     });
 
     test(
-      'SSS uses the 2025 credits, rounded to ₱500 and capped at ₱35,000',
+      'SSS uses the 2025 credits, rounded to ₱500.00 and capped at ₱35,000.00',
       () {
         expect(PhSalaryCalculator.computeSss(4750), 250);
         expect(PhSalaryCalculator.computeSss(5249.99), 250);
@@ -28,7 +28,7 @@ void main() {
       },
     );
 
-    test('Pag-IBIG is 1% up to ₱1,500, else 2% of at most ₱10,000', () {
+    test('Pag-IBIG is 1% up to ₱1,500.00, else 2% of at most ₱10,000.00', () {
       expect(PhSalaryCalculator.computePagIbig(1500), 15);
       expect(PhSalaryCalculator.computePagIbig(8000), 160);
       expect(PhSalaryCalculator.computePagIbig(50000), 200);

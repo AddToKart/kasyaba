@@ -8,7 +8,6 @@ import '../widgets/profile_avatar.dart';
 import '../../../core/utils/profile_summary.dart';
 import '../../../core/providers/onboarding_provider.dart';
 import '../../tour/tour.dart';
-import '../../transactions/widgets/category_picker_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -500,25 +499,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   _divider(),
                   _SettingsRow(
-                    icon: Icons.account_balance_wallet_outlined,
-                    title: 'Accounts and wallets',
-                    subtitle: 'See, hide or remove a wallet',
-                    onTap: () => context.push('/accounts'),
-                  ),
-                  _divider(),
-                  _SettingsRow(
-                    icon: Icons.receipt_long_outlined,
-                    title: 'Categories',
-                    subtitle: 'Groups for your spending',
-                    onTap: () =>
-                        showCategoryPickerSheet(context, selectedName: null),
-                  ),
-                  _divider(),
-                  _SettingsRow(
                     title: 'Take the tour',
                     subtitle: 'A one-minute walk through the app',
                     onTap: () =>
                         ref.read(tourStepProvider.notifier).state = 0,
+                  ),
+                  _divider(),
+                  _SettingsRow(
+                    title: 'How we calculate',
+                    subtitle: 'The formula behind every number',
+                    onTap: () => context.push('/settings/formulas'),
                   ),
                 ]),
               ),

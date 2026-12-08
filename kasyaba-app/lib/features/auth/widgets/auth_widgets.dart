@@ -826,8 +826,7 @@ class AuthTrustFooter extends StatelessWidget {
 
 // ── Live password checklist and strength ──
 /// The password rules as a live checklist: each turns green with a check as
-/// soon as it passes. Weak if any rule fails, Good when all pass, Strong when
-/// all pass and the password is 12+ characters.
+/// soon as it passes. Weak if any rule fails, Strong when all pass.
 class PasswordStrengthBar extends StatelessWidget {
   final String password;
 
@@ -850,7 +849,6 @@ class PasswordStrengthBar extends StatelessWidget {
     final colors = context.kColors;
     final (color, label, filled) = switch (strength) {
       PasswordStrength.weak => (colors.danger, 'Weak', 1),
-      PasswordStrength.good => (colors.success, 'Good', 3),
       _ => (colors.success, 'Strong', 4),
     };
 

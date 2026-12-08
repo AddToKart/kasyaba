@@ -1,8 +1,7 @@
 /// Password rules, the same ones the server checks (revision plan, task 6).
 ///
-/// Weak: any rule fails. Good: every rule passes. Strong: every rule passes
-/// and the password is 12 or more characters. Sign-up stays disabled until the
-/// password is Good or Strong.
+/// Weak: any rule fails. Strong: every rule passes. Sign-up stays disabled
+/// until the password is Strong.
 class PasswordRule {
   final String label;
   final bool Function(String password) test;
@@ -70,7 +69,7 @@ bool passwordPassesAll(String password, {String? name, String? email}) =>
       email: email,
     ).every((item) => item.$2);
 
-enum PasswordStrength { empty, weak, good, strong }
+enum PasswordStrength { empty, weak, strong }
 
 PasswordStrength passwordStrength(
   String password, {
@@ -81,7 +80,5 @@ PasswordStrength passwordStrength(
   if (!passwordPassesAll(password, name: name, email: email)) {
     return PasswordStrength.weak;
   }
-  return password.length >= 12
-      ? PasswordStrength.strong
-      : PasswordStrength.good;
+  return PasswordStrength.strong;
 }

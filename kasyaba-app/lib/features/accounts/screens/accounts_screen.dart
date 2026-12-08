@@ -696,7 +696,7 @@ class _AddAccountSheetState extends ConsumerState<_AddAccountSheet> {
             child: TextField(
               controller: _balanceController,
               inputFormatters: [currencyAmountInputFormatter],
-              keyboardType: TextInputType.number,
+              keyboardType: kAmountKeyboard,
               style: GoogleFonts.dmSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,

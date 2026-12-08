@@ -187,11 +187,11 @@ void main() {
       expect(_option(qaAccountId), findsOneWidget);
       expect(_option(_newId('bank', 'Bank')), findsOneWidget);
       expect(_option(_newId('ewallet', 'E-wallet')), findsOneWidget);
-      expect(find.text('₱0'), findsNWidgets(2));
+      expect(find.text('₱0.00'), findsNWidgets(2));
 
       // Choosing one creates nothing yet.
       await _tap(tester, _option(_newId('bank', 'Bank')));
-      expect(find.textContaining('Balance after: ₱0'), findsOneWidget);
+      expect(find.textContaining('Balance after: ₱0.00'), findsOneWidget);
       expect(harness.adapter.calls('POST', '/accounts'), isEmpty);
     });
 

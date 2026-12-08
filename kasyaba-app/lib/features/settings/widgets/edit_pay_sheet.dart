@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/deterministic_math.dart';
@@ -51,9 +52,7 @@ class _EditPaySheetState extends ConsumerState<EditPaySheet> {
   bool get _isAllowance => widget.incomeType == 'allowance';
   bool get _isOther => widget.incomeType == 'other';
 
-  static String _plain(double value) => value == value.roundToDouble()
-      ? value.round().toString()
-      : value.toStringAsFixed(2);
+  static String _plain(double value) => plainAmount(value);
 
   @override
   void initState() {
@@ -189,7 +188,7 @@ class _EditPaySheetState extends ConsumerState<EditPaySheet> {
       key: ValueKey(key),
       controller: controller,
       inputFormatters: [currencyAmountInputFormatter],
-      keyboardType: TextInputType.number,
+      keyboardType: kAmountKeyboard,
       onChanged: (_) => setState(() {}),
       style: sheetStrong(context, 18),
       decoration: InputDecoration(
@@ -254,7 +253,7 @@ class _EditPaySheetState extends ConsumerState<EditPaySheet> {
         ];
       case PayFrequency.weekly:
         return [
-          _money('pay-amount', 'How much each time?', _amount),
+          _money('pay-amount', 'Amount', _amount),
           const SizedBox(height: 16),
           _heading('WHICH DAY'),
           Wrap(
@@ -276,9 +275,9 @@ class _EditPaySheetState extends ConsumerState<EditPaySheet> {
       case PayFrequency.monthly:
         final twice = _frequency == PayFrequency.twiceAMonth;
         return [
-          _money('pay-amount', 'How much each time?', _amount),
+          _money('pay-amount', 'Amount', _amount),
           const SizedBox(height: 16),
-          _heading(twice ? 'DAYS YOU GET IT' : 'DAY YOU GET IT'),
+          _heading(twice ? 'PAYDAYS' : 'PAYDAY'),
           Row(
             children: [
               Expanded(
@@ -310,11 +309,6 @@ class _EditPaySheetState extends ConsumerState<EditPaySheet> {
                 ),
               ),
             ),
-          const SizedBox(height: 8),
-          Text(
-            'A day past the end of a month becomes its last day.',
-            style: sheetMuted(context, 13),
-          ),
         ];
     }
   }
@@ -337,13 +331,7 @@ class _EditPaySheetState extends ConsumerState<EditPaySheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _heading(
-              _isAllowance
-                  ? 'HOW DO YOU GET YOUR ALLOWANCE?'
-                  : _isOther
-                  ? 'HOW DO YOU GET YOUR MONEY?'
-                  : 'HOW DO YOU GET PAID?',
-            ),
+            _heading('INCOME FREQUENCY'),
             Wrap(
               spacing: 8,
               runSpacing: 8,

@@ -12,6 +12,7 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/offline/offline_capabilities.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/deterministic_math.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
@@ -781,7 +782,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
   Widget _buildBillCard(BillItem bill, DateTime today) {
     final colors = context.kColors;
     final status = resolveBillDisplayStatus(bill, today);
-    final days = _dateOnly(bill.dueDate).difference(today).inDays;
+    final days = daysBetween(today, bill.dueDate);
     final repeats = _billRecurrenceLabel(bill.recurrence);
     final due = 'Due ${DateFormat('MMM d').format(bill.dueDate)}';
     final repeating = repeats == null || repeats == 'One-time'

@@ -193,8 +193,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     _selectedDate = transaction?.date ?? _dateOnly(DateTime.now());
 
     if (transaction != null) {
-      // Whole pesos, like every amount typed in the app.
-      _amountController.text = '${CurrencyFormatter.toPesos(transaction.amount)}';
+      _amountController.text = plainAmount(transaction.amount);
       _descriptionController.text = transaction.isUnnamed
           ? ''
           : transaction.title;
@@ -970,7 +969,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 controller: _amountController,
                 autofocus: autofocus,
                 inputFormatters: [currencyAmountInputFormatter],
-                keyboardType: TextInputType.number,
+                keyboardType: kAmountKeyboard,
                 textInputAction: TextInputAction.done,
                 style: style,
                 cursorColor: colors.textPrimary,
@@ -1418,7 +1417,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 setState(() {
                   _selectedFeePreset = preset['label'] as String;
                   _feeController.text = fee > 0
-                      ? '${CurrencyFormatter.toPesos(fee)}'
+                      ? plainAmount(fee)
                       : '';
                 });
               },
@@ -1580,7 +1579,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                       ? [currencyAmountInputFormatter]
                       : null,
                   keyboardType: field.isAmount
-                      ? TextInputType.number
+                      ? kAmountKeyboard
                       : TextInputType.text,
                   style: GoogleFonts.dmSans(color: colors.textPrimary),
                   decoration: InputDecoration(

@@ -63,9 +63,9 @@ void main() {
           onTapBreakdown: () {},
         ),
       );
-      // ₱11,700 over the 10 days until payday.
+      // ₱11,700.00 over the 10 days until payday.
       expect(find.text('DAILY BUDGET'), findsOneWidget);
-      expect(find.text('₱1,170'), findsOneWidget);
+      expect(find.text('₱1,170.00'), findsOneWidget);
       expect(find.text('/ day'), findsOneWidget);
       expect(
         find.text(
@@ -74,10 +74,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Spent today ₱0'), findsOneWidget);
-      expect(find.text('₱1,170 left'), findsOneWidget);
-      expect(find.text('All your money'), findsOneWidget);
-      expect(find.text('₱18,000'), findsOneWidget);
+      expect(find.text('Spent today ₱0.00'), findsOneWidget);
+      expect(find.text('₱1,170.00 left'), findsOneWidget);
+      expect(find.text('Total Balance'), findsOneWidget);
+      expect(find.text('₱18,000.00'), findsOneWidget);
       expect(find.text('How?'), findsOneWidget);
       // The breakdown lines live behind "How?".
       expect(find.text('Bills before your next pay'), findsNothing);
@@ -87,32 +87,32 @@ void main() {
     testWidgets('spending today does not shrink the budget, only what is left', (
       tester,
     ) async {
-      // The ₱250 is already out of the ₱18,000, so it is added back first.
+      // The ₱250.00 is already out of the ₱18,000.00, so it is added back first.
       await pump(tester, SafeToSpendCard(calc: _calc(), spentToday: 250));
-      expect(find.text('₱1,195'), findsOneWidget);
-      expect(find.text('Spent today ₱250'), findsOneWidget);
-      expect(find.text('₱945 left'), findsOneWidget);
+      expect(find.text('₱1,195.00'), findsOneWidget);
+      expect(find.text('Spent today ₱250.00'), findsOneWidget);
+      expect(find.text('₱945.00 left'), findsOneWidget);
     });
 
     testWidgets('going over the day budget shows how much over', (tester) async {
       await pump(tester, SafeToSpendCard(calc: _calc(), spentToday: 1500));
-      // (11,700 + 1,500) ÷ 10 = ₱1,320 a day; ₱180 over.
-      expect(find.text('₱1,320'), findsOneWidget);
-      expect(find.text('₱0 left'), findsNothing);
-      expect(find.text('₱180 over'), findsOneWidget);
+      // (11,700 + 1,500) ÷ 10 = ₱1,320.00 a day; ₱180.00 over.
+      expect(find.text('₱1,320.00'), findsOneWidget);
+      expect(find.text('₱0.00 left'), findsNothing);
+      expect(find.text('₱180.00 over'), findsOneWidget);
     });
 
-    testWidgets('short: ₱0 and how much more the bills and savings are', (
+    testWidgets('short: ₱0.00 and how much more the bills and savings are', (
       tester,
     ) async {
       await pump(
         tester,
         SafeToSpendCard(calc: _calc(cash: 3000, bills: 4000, savings: 0, planned: 0)),
       );
-      expect(find.text('₱0'), findsOneWidget);
+      expect(find.text('₱0.00'), findsOneWidget);
       expect(
         find.text(
-          'Your bills and savings are ₱1,000 more than your cash before your next pay.',
+          'Your bills and savings are ₱1,000.00 more than your cash before your next pay.',
         ),
         findsOneWidget,
       );
@@ -136,7 +136,7 @@ void main() {
         find.text('Add the amounts of your 8 bills to see your daily budget.'),
         findsOneWidget,
       );
-      expect(find.text('₱100,000'), findsNothing);
+      expect(find.text('₱100,000.00'), findsNothing);
       await tester.tap(find.text('Add bill amounts'));
       expect(opened, isTrue);
     });

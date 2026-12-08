@@ -67,11 +67,7 @@ class MoneyComing {
   int daysLeft(DateTime today) {
     final next = nextPay;
     if (next == null) return 0;
-    final days = DateTime(
-      next.year,
-      next.month,
-      next.day,
-    ).difference(DateTime(today.year, today.month, today.day)).inDays;
+    final days = daysBetween(today, next);
     return days < 1 ? 1 : days;
   }
 
@@ -80,13 +76,9 @@ class MoneyComing {
     final last = lastPay;
     final next = nextPay;
     if (last == null || next == null) return 0;
-    final span = next.difference(last).inDays;
+    final span = daysBetween(last, next);
     if (span <= 0) return 0;
-    final done = DateTime(
-      today.year,
-      today.month,
-      today.day,
-    ).difference(last).inDays;
+    final done = daysBetween(last, today);
     return (done / span).clamp(0.0, 1.0);
   }
 }

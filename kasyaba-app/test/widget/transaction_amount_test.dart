@@ -62,8 +62,8 @@ void main() {
     // No keypad of the app's own: the field takes the phone's keyboard.
     expect(find.text('7'), findsNothing);
     await _typeAmount(tester, '1250');
-    // ₱12,345.67 − ₱1,250 = ₱11,095.67, shown in whole pesos.
-    expect(find.textContaining('₱11,096'), findsOneWidget);
+    // ₱12,345.67 − ₱1,250.00 = ₱11,095.67, to the centavo.
+    expect(find.textContaining('₱11,095.67'), findsOneWidget);
 
     await tester.tap(find.text('More'));
     await qaSettle(tester);

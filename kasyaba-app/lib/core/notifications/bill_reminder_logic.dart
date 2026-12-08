@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart' show TimeOfDay;
 
+import '../utils/deterministic_math.dart';
+
 /// The action a bill sync should take for a single upcoming bill.
 enum BillReminderAction { cancel, schedule, showNow }
 
@@ -61,7 +63,7 @@ BillReminderDecision resolveBillReminder({
   }
 
   if (!dueDay.isBefore(today)) {
-    final daysUntilDue = dueDay.difference(today).inDays;
+    final daysUntilDue = daysBetween(today, dueDay);
     return BillReminderDecision(
       action: BillReminderAction.showNow,
       body: billReminderBody(daysUntilDue),

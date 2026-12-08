@@ -19,6 +19,22 @@ void main() {
     });
   });
 
+  group('budget percent is the nearest whole, never 100% before it is reached', () {
+    test('99.6% shows 99%, not a red 100% with money left', () {
+      expect(budgetPercentShown(99.6), 99);
+      expect(budgetPercentShown(99.9), 99);
+    });
+
+    test('everything else is the nearest whole percent', () {
+      expect(budgetPercentShown(0), 0);
+      expect(budgetPercentShown(95), 95);
+      expect(budgetPercentShown(42.4), 42);
+      expect(budgetPercentShown(42.5), 43);
+      expect(budgetPercentShown(100), 100);
+      expect(budgetPercentShown(120.4), 120);
+    });
+  });
+
   group('KasyaBa? percent is the nearest whole and never contradicts the answer', () {
     KasyaCheck check(double cost, double available) =>
         KasyaCheck(costToday: cost, safeCash: available);

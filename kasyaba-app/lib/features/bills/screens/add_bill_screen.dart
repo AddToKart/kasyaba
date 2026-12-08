@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,13 +13,11 @@ import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/onboarding_provider.dart';
 import '../../../core/utils/bill_schedule.dart';
 import '../../../core/utils/validated_input.dart';
-import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../../shared/widgets/popup_form.dart';
-import '../../transactions/widgets/category_picker_sheet.dart';
 
 DateTime _dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
 
@@ -48,9 +44,10 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
   DateTime _dueDate = _dateOnly(DateTime.now().add(const Duration(days: 7)));
   String _repeats = 'Monthly'; // One of [_repeatOptions].
   String _remindMe = '1 day before';
-  String? _selectedCategoryId;
-  String? _selectedCategoryName;
   bool _isSubmitting = false;
+
+  /// "Others" is chosen: the bill's name is typed instead of tapped.
+  bool _others = false;
 
   static const List<String> _commonBills = [
     'Rent',
@@ -59,8 +56,6 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
     'Internet',
     'Phone plan',
     'Tuition',
-    'Car loan',
-    'House loan',
   ];
 
   static const List<String> _repeatOptions = [
@@ -82,7 +77,8 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
     '1 week before': 7,
   };
 
-  /// The bills picked during setup come first, until each one has been added.
+  /// Five names to tap. The bills picked during setup come first, until each
+  /// one has been added.
   List<String> _nameSuggestions() {
     final added = {
       for (final bill
@@ -94,37 +90,28 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
           in ref.watch(onboardingBillsProvider).valueOrNull ?? const <String>[])
         if (!added.contains(name.toLowerCase())) name,
     ];
-    final others = _commonBills.where((name) => !picked.contains(name));
-    final everyday = [
+    return [
       ...picked,
-      ...others.where((n) => !_isAmortization(n)),
-    ].take(math.max(6, picked.length));
-    // Loans are always offered, after the everyday bills.
-    return [...everyday, ...others.where(_isAmortization)];
+      ..._commonBills.where((name) => !picked.contains(name)),
+    ].take(5).toList();
   }
 
-  /// A loan: "Car loan", "House loan", or an older "... amortization" name.
-  static bool _isAmortization(String name) {
-    final lower = name.toLowerCase();
-    return lower.contains('amortization') || lower.split(RegExp(r'[^a-z]+')).contains('loan');
-  }
-
-  /// Picking a loan's name also fills in the Amortization category.
-  Future<void> _useName(String name) async {
-    setState(() => _nameController.text = name);
-    if (!_isAmortization(name) || _selectedCategoryId != null) return;
-
-    final amortization = await findAmortizationCategory(ref);
-    // The user may have typed or picked something else while it loaded.
-    if (!mounted ||
-        amortization == null ||
-        _selectedCategoryId != null ||
-        _nameController.text != name) {
-      return;
-    }
+  void _pickName(String name) {
+    AppHaptics.selectionClick();
     setState(() {
-      _selectedCategoryId = amortization.id;
-      _selectedCategoryName = amortization.name;
+      _others = false;
+      _nameController.text = name;
+    });
+  }
+
+  void _chooseOthers() {
+    AppHaptics.selectionClick();
+    setState(() {
+      _others = true;
+      // A tapped name is not carried into the typed one.
+      if (_nameSuggestions().contains(_nameController.text.trim())) {
+        _nameController.clear();
+      }
     });
   }
 
@@ -149,7 +136,10 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.initialName ?? '');
+    final initial = (widget.initialName ?? '').trim();
+    _nameController = TextEditingController(text: initial);
+    // A name that is not one of the common ones is shown in the Others box.
+    _others = initial.isNotEmpty && !_commonBills.contains(initial);
   }
 
   @override
@@ -182,121 +172,6 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
     );
     if (picked != null && mounted) {
       setState(() => _dueDate = _dateOnly(picked));
-    }
-  }
-
-  Future<void> _showCategoryPicker() async {
-    AppHaptics.selectionClick();
-    final cached = ref.read(categoriesProvider).valueOrNull;
-    List<Category> categories;
-    if (cached != null && cached.isNotEmpty) {
-      categories = cached;
-    } else {
-      try {
-        categories = await ref.read(categoriesProvider.future);
-      } catch (_) {
-        categories = const [];
-      }
-    }
-    if (!mounted) return;
-
-    if (categories.isEmpty) {
-      KasyabaToast.showInfo(
-        context,
-        'Categories unavailable',
-        subtitle: 'You can still save this bill without a category.',
-      );
-      return;
-    }
-
-    final chosen = await showKasyabaSheet<Category>(
-      context: context,
-      builder: (sheetContext) {
-        final colors = sheetContext.kColors;
-        return AppSheet(
-          color: colors.card,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Select Category',
-                  style: GoogleFonts.bricolageGrotesque(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: categories.length + 1,
-                  separatorBuilder: (_, _) =>
-                      Divider(height: 1, color: colors.divider),
-                  itemBuilder: (ctx, idx) {
-                    if (idx == 0) {
-                      final isSelected = _selectedCategoryId == null;
-                      return ListTile(
-                        title: Text(
-                          'No category',
-                          style: GoogleFonts.dmSans(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: isSelected
-                                ? colors.success
-                                : colors.textPrimary,
-                          ),
-                        ),
-                        trailing: isSelected
-                            ? Icon(
-                                Icons.check_rounded,
-                                color: colors.success,
-                                size: 20,
-                              )
-                            : null,
-                        onTap: () => Navigator.of(
-                          sheetContext,
-                        ).pop(const Category(id: '', name: 'No category')),
-                      );
-                    }
-                    final category = categories[idx - 1];
-                    final isSelected = _selectedCategoryId == category.id;
-                    return ListTile(
-                      title: Text(
-                        category.name,
-                        style: GoogleFonts.dmSans(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: isSelected
-                              ? colors.success
-                              : colors.textPrimary,
-                        ),
-                      ),
-                      trailing: isSelected
-                          ? Icon(
-                              Icons.check_rounded,
-                              color: colors.success,
-                              size: 20,
-                            )
-                          : null,
-                      onTap: () => Navigator.of(sheetContext).pop(category),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-
-    if (chosen != null && mounted) {
-      setState(() {
-        _selectedCategoryId = chosen.id.isEmpty ? null : chosen.id;
-        _selectedCategoryName = chosen.id.isEmpty ? null : chosen.name;
-      });
     }
   }
 
@@ -335,7 +210,6 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
         startsOn: _dueDate,
         recurrence: _recurrence,
         endsOn: _lastPayment,
-        categoryId: _selectedCategoryId,
         reminderLeadDays: _remindLeadDays[_remindMe] ?? 1,
       );
 
@@ -374,33 +248,32 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
       onClose: _handleClose,
       formKey: _formKey,
       children: [
-        // The amount, with the bill's name beneath it.
         PopupAmountCard(
           fieldKey: const ValueKey('bill-amount'),
           controller: _amountController,
           inputFormatters: [currencyAmountInputFormatter],
-          below: PopupNameField(
-            fieldKey: const ValueKey('bill-name'),
-            controller: _nameController,
-            hint: 'Bill name, e.g. Internet',
-            maxLength: kMaxNameLength,
-            onChanged: (_) => setState(() {}),
+          below: Text(
+            'Bill amount',
+            style: GoogleFonts.dmSans(
+              fontSize: 13,
+              color: colors.textSecondary,
+            ),
           ),
         ),
         const SizedBox(height: 14),
 
-        // One tap fills in a common bill name.
-        Wrap(
-          spacing: 8,
-          runSpacing: 10,
-          children: [
-            for (final name in suggestions)
-              CategoryChoicePill(
-                label: name,
-                isSelected: _nameController.text.trim() == name,
-                onTap: () => _useName(name),
-              ),
-          ],
+        PopupQuickPicks(
+          label: 'BILL',
+          options: suggestions,
+          controller: _nameController,
+          othersOpen: _others,
+          onPick: _pickName,
+          onOthers: _chooseOthers,
+          onTyped: (_) => setState(() {}),
+          nameFieldKey: const ValueKey('bill-name'),
+          nameLabel: 'Name',
+          nameHint: 'e.g. Gym, Cable TV',
+          maxLength: kMaxNameLength,
         ),
         const SizedBox(height: 14),
 
@@ -515,18 +388,17 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-            child: Text(
-              _lastPayment == null
-                  ? 'For a loan or amortization, enter how many payments are left.'
-                  : 'Last payment: ${DateFormat('MMM d, yyyy').format(_lastPayment!)}.',
-              style: GoogleFonts.dmSans(
-                fontSize: 12.5,
-                color: colors.textSecondary,
+          if (_lastPayment != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+              child: Text(
+                'Last payment: ${DateFormat('MMM d, yyyy').format(_lastPayment!)}.',
+                style: GoogleFonts.dmSans(
+                  fontSize: 12.5,
+                  color: colors.textSecondary,
+                ),
               ),
             ),
-          ),
           const SizedBox(height: 14),
         ],
 
@@ -590,25 +462,7 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
         ),
         const SizedBox(height: 14),
 
-        // ── Category Card (Node 11:1564) ────────────────────────────
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _showCategoryPicker,
-          child: _buildInputRowCard(
-            label: 'Category',
-            child: Text(
-              _selectedCategoryName ?? 'Select category',
-              style: GoogleFonts.dmSans(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: _selectedCategoryName == null
-                    ? colors.textSecondary
-                    : colors.textPrimary,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 10),
 
         if (!isOnline) ...[
           const NeedsInternetNotice(

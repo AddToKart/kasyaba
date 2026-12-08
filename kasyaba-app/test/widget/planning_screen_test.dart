@@ -89,8 +89,8 @@ void main() {
     // Hero Card (Figma node 4:2054)
     expect(find.textContaining('MONEY AFTER BILLS UNTIL'), findsOneWidget);
     expect(find.textContaining('/ day'), findsNothing);
-    expect(find.text('of ₱825,150'), findsOneWidget);
-    expect(find.text('Bills  ₱0'), findsOneWidget);
+    expect(find.text('of ₱825,149.80'), findsOneWidget);
+    expect(find.text('Bills  ₱0.00'), findsOneWidget);
     expect(find.text('Test a purchase'), findsOneWidget);
 
     // There is no forecast to open: only what is scheduled.
@@ -101,8 +101,8 @@ void main() {
     await tester.tap(find.text('Planned transactions'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Next 31 days'), findsOneWidget);
-    expect(find.text('-₱6,300 (bills)'), findsOneWidget);
-    expect(find.text('-₱4,799'), findsOneWidget);
+    expect(find.text('-₱6,300.00 (bills)'), findsOneWidget);
+    expect(find.text('-₱4,799.00'), findsOneWidget);
   });
 
   testWidgets('tapping Test a purchase opens the KasyaBa check', (

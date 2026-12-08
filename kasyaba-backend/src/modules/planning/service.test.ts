@@ -36,6 +36,20 @@ describe('calculatePlanningOverview', () => {
   });
 });
 
+describe('safe to spend per day is rounded down', () => {
+  it('never promises a centavo more than there is', () => {
+    // ₱20 over 3 days is ₱6.666…: ₱6.66, not ₱6.67 (3 × ₱6.67 would be ₱20.01).
+    const result = calculatePlanningOverview({
+      from: '2026-08-29',
+      to: '2026-08-31',
+      currentBalance: '20.00',
+      minimumBalanceThreshold: '0.00',
+      events: [],
+    });
+    expect(result.safeToSpendPerDay).toBe('6.66');
+  });
+});
+
 describe('buildPlanningEvents (R1 regression tests)', () => {
   it('correctly clamps overdue bills to local today in Asia/Manila without dropping them', () => {
     // 2026-10-15 18:00:00 UTC = 2026-10-16 02:00:00 AM Asia/Manila (+08:00)

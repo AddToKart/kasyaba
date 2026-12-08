@@ -37,6 +37,41 @@ void main() {
   // Today is Dec 7, 2026. The month ends on Dec 31, so 24 days are left.
   final today = DateTime(2026, 12, 7);
 
+  test('the app and the server give the same answer for Juan (₱41,900.00)', () {
+    // The same scenario is in the server's forecast tests, with the same
+    // answer: paid ₱20,000 on the 15th and 30th, today Dec 5, 2026.
+    final result = computeMonthEnd(
+      today: DateTime(2026, 12, 5),
+      cash: 18000,
+      profile: const UserProfile(
+        id: 'juan',
+        email: 'j',
+        salaryAmount: 20000,
+        paydayFrequency: 'semi-monthly',
+        paydaySchedule: '15th & 30th',
+      ),
+      bills: [
+        _bill('Rent', 8000, DateTime(2026, 12, 10)),
+        _bill('Bills', 4000, DateTime(2026, 12, 20)),
+      ],
+      goals: [
+        // ₱9,000 left over 5 paydays (Dec 15, Dec 30, Jan 15, Jan 30, Feb 15)
+        // is ₱1,800 each; 2 of them fall in December.
+        const SavingsGoal(
+          id: 'phone',
+          name: 'Phone',
+          targetAmount: 12000,
+          currentAmount: 3000,
+          targetDate: '2027-02-15',
+        ),
+      ],
+      planned: [_planned('Gift', 500, DateTime(2026, 12, 12))],
+    );
+    expect(result.goalSavings, 3600);
+    // 18,000 + 40,000 − 12,000 − 3,600 − 500
+    expect(result.left, 41900);
+  });
+
   test('worked example: every line adds up by hand', () {
     final result = computeMonthEnd(
       today: today,
@@ -103,8 +138,8 @@ void main() {
     expect(result.perDay, 900);
   });
 
-  test('a per-day amount is rounded down to a whole peso', () {
-    // 1,000 ÷ 24 = 41.67, shown as 41.
+  test('a per-day amount is rounded down to the centavo', () {
+    // 1,000 ÷ 24 = 41.6666…, rounded down to ₱41.66.
     final result = computeMonthEnd(
       today: today,
       cash: 1000,
@@ -113,7 +148,7 @@ void main() {
       goals: const [],
       planned: const [],
     );
-    expect(result.perDay, 41);
+    expect(result.perDay, 41.66);
   });
 
   test('without pay set up nothing is counted as coming', () {
@@ -170,8 +205,8 @@ void main() {
   });
 
   test('a goal never takes more than it still needs', () {
-    // 2,000 needed by Dec 30: 1,000 on each of two paydays = 2,000.
-    // Only 1,500 needed would be 750 × 2 = 1,500, never above it.
+    // ₱1,000.01 needed by Dec 30, over two paydays: each asks ₱500.01 (rounded
+    // up), and 500.01 × 2 = 1,000.02 is more than the goal needs.
     final result = computeMonthEnd(
       today: today,
       cash: 0,
@@ -181,17 +216,18 @@ void main() {
         SavingsGoal(
           id: 'g',
           name: 'Trip',
-          targetAmount: 1500,
+          targetAmount: 1000.01,
           currentAmount: 0,
           targetDate: '2026-12-30',
         ),
       ],
       planned: const [],
     );
-    expect(result.goalSavings, 1500);
+    expect(result.goalSavings, 1000.01);
   });
 
-  test('planned items on an excluded wallet, or outside the month, are left out', () {
+  test('planned items on an excluded wallet, or after the month, are left out; '
+      'one whose date passed but is not confirmed yet still counts', () {
     final result = computeMonthEnd(
       today: today,
       cash: 0,
@@ -201,11 +237,12 @@ void main() {
       planned: [
         _planned('On hidden wallet', 800, DateTime(2026, 12, 12), accountId: 'hidden'),
         _planned('Next month', 900, DateTime(2027, 1, 3)),
+        // Not confirmed yet, so it is not in the cash: it is still to pay.
         _planned('Yesterday', 600, DateTime(2026, 12, 6)),
         _planned('Counted', 100, DateTime(2026, 12, 8)),
       ],
       excludedAccountIds: {'hidden'},
     );
-    expect(result.plannedExpenses, 100);
+    expect(result.plannedExpenses, 700);
   });
 }

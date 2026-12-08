@@ -248,7 +248,7 @@ void main() {
       );
     });
 
-    test('9: ₱20,000 twice a month is ₱40,000 in December', () {
+    test('9: ₱20,000.00 twice a month is ₱40,000.00 in December', () {
       expect(
         payInMonth(
           20000,
@@ -270,7 +270,7 @@ void main() {
 
   group('money after bills until your next pay (formula 4)', () {
     test(
-      '2: the screen the panel flagged is ₱89,500 until Dec 6, one total',
+      '2: the screen the panel flagged is ₱89,500.00 until Dec 6, one total',
       () {
         final calc = calculateSafeToSpend(
           cash: 100000,
@@ -293,7 +293,7 @@ void main() {
       },
     );
 
-    test('3: Juan has ₱11,700 money after bills until Dec 15', () {
+    test('3: Juan has ₱11,700.00 money after bills until Dec 15', () {
       final calc = calculateSafeToSpend(
         cash: 18000,
         bills: [
@@ -319,7 +319,7 @@ void main() {
       expect(calc.daysUntilPayday, 10);
     });
 
-    test('with the phone goal paused, Juan has ₱13,500', () {
+    test('with the phone goal paused, Juan has ₱13,500.00', () {
       final calc = calculateSafeToSpend(
         cash: 18000,
         bills: [
@@ -337,7 +337,7 @@ void main() {
     });
 
     test(
-      '4: ₱3,000 cash and ₱4,000 of bills shows ₱0, short by ₱1,000',
+      '4: ₱3,000.00 cash and ₱4,000.00 of bills shows ₱0.00, short by ₱1,000.00',
       () {
         final calc = calculateSafeToSpend(
           cash: 3000,
@@ -369,7 +369,7 @@ void main() {
   });
 
   group('savings goals (formula 5)', () {
-    test('10: ₱9,000 left over 5 pays is ₱1,800 each pay', () {
+    test('10: ₱9,000.00 left over 5 pays is ₱1,800.00 each pay', () {
       expect(
         paydaysLeftForGoal(
           phone,
@@ -390,8 +390,28 @@ void main() {
       );
     });
 
+    test('saving each pay is rounded up to the centavo', () {
+      // ₱9,000.00 left over 7 paydays is ₱1,285.7142…, asked as ₱1,285.72.
+      const goal = SavingsGoal(
+        id: 'g',
+        name: 'Trip',
+        targetAmount: 12000,
+        currentAmount: 3000,
+        targetDate: '2027-03-15',
+      );
+      expect(
+        savePerPayday(
+          goal,
+          today: dec5,
+          frequency: 'semi-monthly',
+          schedule: '15th & 30th',
+        ),
+        1285.72,
+      );
+    });
+
     test(
-      'resuming in January: keep Feb 15 is ₱3,000, move to Mar 15 is ₱1,800',
+      'resuming in January: keep Feb 15 is ₱3,000.00, move to Mar 15 is ₱1,800.00',
       () {
         final jan14 = DateTime(2027, 1, 14);
         double perPayday(SavingsGoal goal) => savePerPayday(
@@ -443,7 +463,27 @@ void main() {
   });
 
   group('installments (formula 7)', () {
-    test('15: a ₱24,000 laptop at 1.5% for 12 months is ₱2,360 a month', () {
+    test('centavos: interest to the centavo, the payment rounded up', () {
+      // ₱1,234.56 at 2% for 3 months: 74.0736 interest, so ₱74.07.
+      // (1,234.56 + 74.07) ÷ 3 = 436.21 exactly.
+      final exact = calculateInstallmentComparison(
+        purchaseAmount: 1234.56,
+        tenureMonths: 3,
+        monthlyInterestRatePercent: 2,
+      );
+      expect(exact.totalInterest, 74.07);
+      expect(exact.totalCost, closeTo(1308.63, 1e-9));
+      expect(exact.monthlyInstallment, 436.21);
+      // ₱10,000 at 1.5% for 6 months: 10,900 ÷ 6 = 1,816.666…, so ₱1,816.67.
+      final rounded = calculateInstallmentComparison(
+        purchaseAmount: 10000,
+        tenureMonths: 6,
+        monthlyInterestRatePercent: 1.5,
+      );
+      expect(rounded.monthlyInstallment, 1816.67);
+    });
+
+    test('15: a ₱24,000.00 laptop at 1.5% for 12 months is ₱2,360.00 a month', () {
       final plan = calculateInstallmentComparison(
         purchaseAmount: 24000,
         tenureMonths: 12,
@@ -453,7 +493,7 @@ void main() {
       expect(plan.monthlyInstallment, closeTo(2360, 0.001));
     });
 
-    test('15: Juan free money each month is ₱24,400', () {
+    test('15: Juan free money each month is ₱24,400.00', () {
       const room = MonthlyRoom(
         payPerPayout: 20000,
         lowestPaydays: 2,
@@ -560,17 +600,43 @@ void main() {
           paydaySchedule: '15th & 30th',
         );
 
-    test('is money after bills over the days until your next pay, in whole pesos', () {
+    test('is money after bills over the days until your next pay, to the centavo', () {
       final budget = calculateDailyBudget(calc());
       expect(budget.perDay, 1170); // 11,700 ÷ 10
       expect(budget.days, 10);
       expect(budget.left, 1170);
-      // 11,701 ÷ 10 = 1,170.1 is not rounded up into a promise.
-      expect(calculateDailyBudget(calc(cash: 18001)).perDay, 1170);
+      // 11,701 ÷ 10 = 1,170.10, exactly, with no peso rounded away.
+      expect(calculateDailyBudget(calc(cash: 18001)).perDay, 1170.1);
+      // 10,000 ÷ 7 = 1,428.5714…, rounded down to the centavo, never up.
+      final sevenDays = SafeToSpendCalculation(
+        cash: 10000,
+        billsDue: 0,
+        billsCount: 0,
+        savings: 0,
+        plannedExpenses: 0,
+        nextPayday: DateTime(2026, 12, 15),
+        daysUntilPayday: 7,
+        paydayFrequency: 'semi-monthly',
+        paydaySchedule: '15th & 30th',
+      );
+      expect(calculateDailyBudget(sevenDays).perDay, 1428.57);
+      // ₱11,500 ÷ 8 days = ₱1,437.50: all of it is spent by payday, to the centavo.
+      final eightDays = SafeToSpendCalculation(
+        cash: 11500,
+        billsDue: 0,
+        billsCount: 0,
+        savings: 0,
+        plannedExpenses: 0,
+        nextPayday: DateTime(2026, 12, 16),
+        daysUntilPayday: 8,
+        paydayFrequency: 'semi-monthly',
+        paydaySchedule: '15th & 30th',
+      );
+      expect(calculateDailyBudget(eightDays).perDay * 8, 11500);
     });
 
     test('spending today lowers what is left, not the budget', () {
-      // The ₱250 is already out of the cash, so it is added back.
+      // The ₱250.00 is already out of the cash, so it is added back.
       final budget = calculateDailyBudget(calc(cash: 17750), spentToday: 250);
       expect(budget.perDay, 1170);
       expect(budget.left, 920);
@@ -585,7 +651,7 @@ void main() {
       expect(budget.usedShare, 1);
     });
 
-    test('is ₱0 when bills and savings are more than the cash', () {
+    test('is ₱0.00 when bills and savings are more than the cash', () {
       final budget = calculateDailyBudget(
         calc(cash: 3000, bills: 4000),
         spentToday: 300,
@@ -647,6 +713,55 @@ void main() {
         spentOnDay(entries, day, excludedAccountIds: {'left-out'}),
         150,
       );
+    });
+  });
+
+  group('exact to the centavo', () {
+    test('calendar days are counted whole, even across a clock change', () {
+      // A 23-hour or 25-hour day is still one day.
+      expect(daysBetween(DateTime(2026, 3, 7), DateTime(2026, 3, 9)), 2);
+      expect(daysBetween(DateTime(2026, 10, 30), DateTime(2026, 11, 2)), 3);
+      expect(daysBetween(DateTime(2026, 12, 8), DateTime(2026, 12, 16)), 8);
+      expect(daysBetween(DateTime(2026, 12, 16), DateTime(2026, 12, 8)), -8);
+    });
+
+    test('a goal left to save is Goal − Saved to the centavo', () {
+      // 1000.10 − 500.05 is 500.04999999999995 in a double.
+      const goal = SavingsGoal(
+        id: 'g',
+        name: 'Fan',
+        targetAmount: 1000.10,
+        currentAmount: 500.05,
+        targetDate: '2027-02-15',
+      );
+      expect(goal.remainingAmount, 500.05);
+      expect(
+        const SavingsGoal(
+          id: 'g2',
+          name: 'Done',
+          targetAmount: 100,
+          currentAmount: 150,
+        ).remainingAmount,
+        0,
+      );
+    });
+
+    test('money after bills is the exact sum of its lines', () {
+      // 0.1 + 0.2 style noise never reaches the screen.
+      final calc = SafeToSpendCalculation(
+        cash: 100.10,
+        billsDue: 50.05,
+        billsCount: 1,
+        savings: 0.10,
+        plannedExpenses: 0.20,
+        nextPayday: DateTime(2026, 12, 16),
+        daysUntilPayday: 5,
+        paydayFrequency: 'semi-monthly',
+        paydaySchedule: '15th & 30th',
+      );
+      expect(calc.total, 49.75);
+      expect(calculateDailyBudget(calc).perDay, 9.95); // 49.75 ÷ 5
+      expect(calculateDailyBudget(calc).perDay * 5, calc.total);
     });
   });
 }

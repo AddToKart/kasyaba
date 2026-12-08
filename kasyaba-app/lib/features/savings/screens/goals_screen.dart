@@ -12,7 +12,7 @@ import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/percent.dart';
+import '../../../shared/widgets/formula_help.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_card.dart';
@@ -215,12 +215,18 @@ class GoalsScreen extends ConsumerWidget {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      'Total saved',
-                                      style: GoogleFonts.dmSans(
-                                        fontSize: 14,
-                                        color: context.kColors.textSecondary,
-                                      ),
+                                    Row(
+                                      children: [
+                                        Text(
+                                          'Total saved',
+                                          style: GoogleFonts.dmSans(
+                                            fontSize: 14,
+                                            color:
+                                                context.kColors.textSecondary,
+                                          ),
+                                        ),
+                                        Formulas.totalSaved,
+                                      ],
                                     ),
                                     const SizedBox(height: 4),
                                     Row(
@@ -298,7 +304,6 @@ class GoalsScreen extends ConsumerWidget {
                             final i = entry.key;
                             final goal = entry.value;
                             final progress = goal.progress;
-                            final percent = percentDone(goal.currentAmount, goal.targetAmount);
                             final dateText = goal.isFlexible
                                 ? 'No deadline'
                                 : _formatTargetDate(goal.targetDate);
@@ -363,7 +368,7 @@ class GoalsScreen extends ConsumerWidget {
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  '${CurrencyFormatter.format(goal.currentAmount)} of ${CurrencyFormatter.format(goal.targetAmount)}',
+                                                  'Target ${CurrencyFormatter.format(goal.targetAmount)}',
                                                   style: GoogleFonts.dmSans(
                                                     fontSize: 14,
                                                     color: context
@@ -373,17 +378,6 @@ class GoalsScreen extends ConsumerWidget {
                                                 ),
                                               ],
                                             ),
-                                          ),
-                                          Text(
-                                            '$percent%',
-                                            style:
-                                                GoogleFonts.bricolageGrotesque(
-                                                  fontSize: 20,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: context
-                                                      .kColors
-                                                      .textPrimary,
-                                                ),
                                           ),
                                         ],
                                       ),

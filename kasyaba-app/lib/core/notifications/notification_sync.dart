@@ -7,6 +7,7 @@ import '../auth/auth_provider.dart';
 import '../providers/api_providers.dart';
 import '../providers/onboarding_provider.dart';
 import '../storage/secure_storage_service.dart';
+import '../utils/percent.dart';
 import 'notification_preferences.dart';
 import 'notification_service.dart';
 
@@ -150,7 +151,7 @@ final goalMilestoneSyncProvider = Provider<void>((ref) {
   var queue = Future<void>.value();
 
   int bucketFor(SavingsGoal goal) {
-    final percent = (goal.progress * 100).floor();
+    final percent = percentDone(goal.currentAmount, goal.targetAmount);
     if (percent >= 100) return 100;
     if (percent >= 75) return 75;
     if (percent >= 50) return 50;

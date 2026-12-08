@@ -1,4 +1,4 @@
-// The amount fields take whole pesos only: up to 12 digits, with no centavos,
+// The amount fields take up to 12 digits and up to 2 centavo digits, with no
 // signs, separators or spaces. An edit that would break that keeps the old
 // value. The empty field is allowed; the forms require a positive amount.
 
@@ -19,8 +19,19 @@ TextEditingValue _edit(TextEditingValue oldValue, TextEditingValue newValue) {
 }
 
 void main() {
-  group('currencyAmountInputFormatter accepts whole pesos', () {
-    for (final text in ['', '0', '12', '123456789012', '000000000000']) {
+  group('currencyAmountInputFormatter accepts pesos and centavos', () {
+    for (final text in [
+      '',
+      '0',
+      '12',
+      '123456789012',
+      '000000000000',
+      '12.5',
+      '12.50',
+      '12.', // while typing
+      '.5',
+      '0.07',
+    ]) {
       test("accepts '$text'", () {
         final newValue = _value(text);
         expect(_edit(_value('7'), newValue), same(newValue));
@@ -31,17 +42,16 @@ void main() {
   group('currencyAmountInputFormatter rejects everything else', () {
     const rejected = <String>[
       '1234567890123', // 13 digits
-      '12.5', // centavos
-      '12.', // a decimal point
-      '.5',
-      '.',
+      '12.505', // three centavo digits
+      '12.5.5', // two decimal points
+      '..',
       '1,000', // thousands separator
       '-5', // negative sign
       'abc',
       '1e5',
       ' 12',
       '12 ',
-      '₱12', // currency symbol
+      '₱12.00', // currency symbol
     ];
 
     for (final text in rejected) {
@@ -65,9 +75,10 @@ void main() {
       expect(_edit(_value('1250'), newValue), same(newValue));
     });
 
-    test('ignores the decimal point key', () {
-      final oldValue = _value('12');
-      expect(_edit(oldValue, _value('12.')).text, '12');
+    test('takes the decimal point and two centavo digits, not a third', () {
+      expect(_edit(_value('12'), _value('12.')).text, '12.');
+      expect(_edit(_value('12.5'), _value('12.50')).text, '12.50');
+      expect(_edit(_value('12.50'), _value('12.509')).text, '12.50');
     });
   });
 }

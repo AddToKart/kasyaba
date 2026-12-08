@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/auth/auth_provider.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/features/dashboard/screens/dashboard_screen.dart';
+import 'package:kasyaba/shared/widgets/formula_help.dart';
 
 class FakeAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier {
   FakeAuthNotifier(super.state);
@@ -135,10 +136,18 @@ void main() {
       expect(find.text('How?'), findsOneWidget);
       expect(find.text('/ day'), findsOneWidget);
       expect(find.textContaining('shared over each day until your next pay'), findsOneWidget);
-      expect(find.text('Spent today ₱0'), findsOneWidget);
+      expect(find.text('Spent today ₱0.00'), findsOneWidget);
       expect(find.textContaining(' left'), findsOneWidget);
-      expect(find.text('All your money'), findsOneWidget);
-      expect(find.text('₱825,150'), findsOneWidget);
+      expect(find.text('Total Balance'), findsOneWidget);
+      // A (?) next to each computed figure explains how it is worked out.
+      for (final title in ['Daily budget', 'Total Balance', 'Spending Habits']) {
+        expect(
+          find.byWidgetPredicate((w) => w is FormulaHelp && w.title == title),
+          findsOneWidget,
+          reason: title,
+        );
+      }
+      expect(find.text('₱825,149.80'), findsOneWidget);
 
       // The home card has no Expense or Income buttons; those are in Activity.
       expect(find.text('Expense'), findsNothing);
@@ -162,7 +171,7 @@ void main() {
       expect(find.text('Shopping'), findsOneWidget);
       expect(find.text('Entertainment'), findsOneWidget);
       expect(find.text('Education'), findsOneWidget);
-      expect(find.text('₱51,000'), findsOneWidget);
+      expect(find.text('₱51,000.00'), findsOneWidget);
     });
   });
 }

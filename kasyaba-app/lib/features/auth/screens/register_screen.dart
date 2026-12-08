@@ -51,12 +51,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   bool _termsRead = false;
   bool _privacyRead = false;
 
+  // Reading one document opens the other straight away. Once both are read,
+  // the box is ticked, so nobody has to go back and forth.
   Future<void> _readTerms() async {
     final read = await AboutScreen.showTermsSheet(
       context,
       confirmReading: true,
     );
-    if (read && mounted) setState(() => _termsRead = true);
+    if (!read || !mounted) return;
+    setState(() => _termsRead = true);
+    if (_privacyRead) {
+      _tickAgreement();
+    } else {
+      await _readPrivacyPolicy();
+    }
   }
 
   Future<void> _readPrivacyPolicy() async {
@@ -64,7 +72,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       context,
       confirmReading: true,
     );
-    if (read && mounted) setState(() => _privacyRead = true);
+    if (!read || !mounted) return;
+    setState(() => _privacyRead = true);
+    if (_termsRead) {
+      _tickAgreement();
+    } else {
+      await _readTerms();
+    }
+  }
+
+  void _tickAgreement() {
+    final box = formGroup.control('agreeToTerms');
+    box.value = true;
+    box.markAsTouched();
   }
 
   late final AnimationController _bgController;

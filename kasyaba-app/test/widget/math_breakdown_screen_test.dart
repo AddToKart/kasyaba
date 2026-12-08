@@ -8,7 +8,7 @@ void main() {
   testWidgets(
     '"How we calculate" shows one total until your next pay, never a daily amount',
     (tester) async {
-      // Juan (revision plan): ₱18,000 − ₱4,000 − ₱1,800 − ₱500 = ₱11,700.
+      // Juan (revision plan): ₱18,000.00 − ₱4,000.00 − ₱1,800.00 − ₱500.00 = ₱11,700.00.
       final calc = SafeToSpendCalculation(
         cash: 18000,
         billsDue: 4000,
@@ -49,20 +49,20 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('It is not divided by days'), findsOneWidget);
-      expect(find.text('₱18,000'), findsOneWidget);
+      expect(find.text('₱18,000.00'), findsOneWidget);
       expect(find.text('Bills due by your next pay (2)'), findsOneWidget);
       expect(
         find.text('Savings for this pay (1 goal) · 1 paused'),
         findsOneWidget,
       );
       expect(
-        find.text('Phone: ₱1,800 each pay (left to save ÷ 5 pays)'),
+        find.text('Phone: ₱1,800.00 each pay (left to save ÷ 5 pays)'),
         findsOneWidget,
       );
       expect(find.text('Paid every 15th and 30th'), findsOneWidget);
       expect(find.text('Dec 15, 2026'), findsOneWidget);
       expect(find.text('MONEY AFTER BILLS UNTIL DEC 15'), findsOneWidget);
-      expect(find.text('₱11,700'), findsNWidgets(2));
+      expect(find.text('₱11,700.00'), findsNWidgets(2));
       expect(find.textContaining('/ day'), findsNothing);
       expect(find.textContaining('a day'), findsNothing);
     },

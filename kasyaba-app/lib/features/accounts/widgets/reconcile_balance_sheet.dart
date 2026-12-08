@@ -65,7 +65,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
     double discrepancy,
   ) async {
     if (!_formKey.currentState!.validate()) return;
-    if (CurrencyFormatter.toPesos(discrepancy) == 0) return;
+    if (CurrencyFormatter.isZero(discrepancy)) return;
 
     setState(() => _isSubmitting = true);
     final now = DateTime.now();
@@ -414,7 +414,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                     const SizedBox(height: 6),
                     TextFormField(
                       controller: _actualBalanceController,
-                      keyboardType: TextInputType.number,
+                      keyboardType: kAmountKeyboard,
                       inputFormatters: [currencyAmountInputFormatter],
                       autofocus: true,
                       style: GoogleFonts.bricolageGrotesque(
@@ -501,7 +501,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                             'Type how much you really have, and we will show the difference.',
                         messageColor: context.kColors.textSecondary,
                       )
-                    else if (CurrencyFormatter.toPesos(discrepancy) == 0)
+                    else if (CurrencyFormatter.isZero(discrepancy))
                       _InfoCard(
                         background: context.kColors.successTint,
                         border: context.kColors.success,
@@ -574,7 +574,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                       ),
                     const SizedBox(height: 18),
                     PillButton(
-                      label: discrepancy != null && CurrencyFormatter.toPesos(discrepancy) == 0
+                      label: discrepancy != null && CurrencyFormatter.isZero(discrepancy)
                           ? 'Balances Already Match'
                           : 'Fix my balance',
                       isLoading: _isSubmitting,

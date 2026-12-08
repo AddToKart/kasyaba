@@ -43,7 +43,10 @@ void main() {
     expect(find.text('Total saved'), findsOneWidget);
     expect(find.text('New Gadget'), findsOneWidget);
     expect(find.text('Vacation Trip'), findsOneWidget);
-    expect(find.text('20%'), findsOneWidget);
+    // A goal card shows only its target: no saved amount and no percent.
+    expect(find.textContaining('Target ₱'), findsNWidgets(2));
+    expect(find.text('20%'), findsNothing);
+    expect(find.textContaining('of ₱'), findsOneWidget); // the Total saved card
     expect(find.text('Deposit'), findsNWidgets(2));
     // KasyaBa? is reached from Home and Forecast, as in Figma.
     expect(find.text('Can I afford it?'), findsNothing);
@@ -97,7 +100,8 @@ void main() {
 
     expect(find.text('New goal'), findsOneWidget);
     expect(find.byTooltip('Close'), findsOneWidget);
-    expect(find.text('Goal name, e.g. New phone'), findsOneWidget);
+    expect(find.text('GOAL'), findsOneWidget);
+    expect(find.text('Others'), findsOneWidget);
     expect(find.text('Target amount'), findsOneWidget);
     expect(find.text('Target date'), findsOneWidget);
     expect(find.text('Create Goal'), findsOneWidget);
@@ -140,6 +144,15 @@ void main() {
     expect(find.text('Deposit to Vacation Trip'), findsOneWidget);
     expect(find.text('Save deposit'), findsOneWidget);
     expect(find.text('From'), findsOneWidget);
+    // "To" says which goal the money goes into.
+    expect(find.text('To'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('deposit-to')),
+        matching: find.text('Vacation Trip'),
+      ),
+      findsOneWidget,
+    );
   });
 }
 

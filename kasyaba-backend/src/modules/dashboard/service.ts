@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import { prisma } from '../../config/database';
 import { logger } from '../../lib/logger';
-import { toDecimalOrZero } from '../../lib/decimal';
+import { percentRoundedDown, toDecimalOrZero } from '../../lib/decimal';
 import { withUserResponseCache } from '../../lib/user-cache';
 import {
   endOfZonedMonth,
@@ -128,9 +128,7 @@ async function buildDashboard(userId: string, _period = 'month') {
         (sum, budget) => sum.plus(categoryTotals.get(budget.categoryId!) ?? 0),
         new Decimal(0),
       );
-  const budgetUsedPercent = totalBudgetAmount.gt(0)
-    ? budgetedSpend.div(totalBudgetAmount).times(1000).round().div(10).toNumber()
-    : 0;
+  const budgetUsedPercent = percentRoundedDown(budgetedSpend, totalBudgetAmount);
 
   const catMap = new Map(categories.map((c) => [c.id, c]));
 

@@ -4,9 +4,11 @@ import 'package:intl/intl.dart';
 
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/money_coming.dart';
+import '../../../shared/widgets/formula_help.dart';
 
-/// "Coming in" on Home: the next money expected, the one after it, and a link
+/// "Future Earnings" on Home: the next money expected, the one after it, and a link
 /// to the full list.
 class ComingInCard extends StatelessWidget {
   final MoneyComing coming;
@@ -25,9 +27,7 @@ class ComingInCard extends StatelessWidget {
     final colors = context.kColors;
     final first = coming.items.first;
     final second = coming.after(first);
-    final days = DateTime(first.date.year, first.date.month, first.date.day)
-        .difference(DateTime(today.year, today.month, today.day))
-        .inDays;
+    final days = daysBetween(today, first.date);
     final when = days <= 0
         ? 'Today'
         : days == 1
@@ -56,16 +56,21 @@ class ComingInCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'COMING IN',
-              style: GoogleFonts.dmSans(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.0,
-                color: colors.textSecondary,
-              ),
+            Row(
+              children: [
+                Text(
+                  'FUTURE EARNINGS',
+                  style: GoogleFonts.dmSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.0,
+                    color: colors.textSecondary,
+                  ),
+                ),
+                Formulas.futureEarnings,
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 4),
             Row(
               children: [
                 Icon(
@@ -137,7 +142,7 @@ class ComingInCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'See money coming in',
+                      'See Future Earnings',
                       style: GoogleFonts.dmSans(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,

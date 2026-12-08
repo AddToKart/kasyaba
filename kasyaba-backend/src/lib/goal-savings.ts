@@ -42,7 +42,7 @@ export function paydaysLeftForGoal(goal: GoalForSavings, today: Date, pay: PaySe
 }
 
 /**
- * What to put aside on each payday, rounded up to a whole peso so the goal is
+ * What to put aside on each payday, rounded up to the centavo so the goal is
  * reached; the last payday then asks only for what is left. When no payday is
  * left before the goal date, the whole remaining amount is due. A funded goal,
  * and a goal with no deadline, needs nothing.
@@ -52,7 +52,7 @@ export function savePerPayday(goal: GoalForSavings, today: Date, pay: PaySetting
   if (remaining.lte(0) || !goal.targetDate || goal.status === 'flexible') return new Decimal(0);
   const left = paydaysLeftForGoal(goal, today, pay);
   const perPayday = left === 0 ? remaining : remaining.div(left);
-  return perPayday.toDecimalPlaces(0, Decimal.ROUND_UP);
+  return perPayday.toDecimalPlaces(2, Decimal.ROUND_UP);
 }
 
 /** Whether the goal is set aside in money after bills, the forecast and Kasya Ba?. */

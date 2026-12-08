@@ -68,7 +68,7 @@ void main() {
         expect(find.text('My setup'), findsOneWidget);
         expect(find.text('Edit'), findsNWidgets(4));
         expect(
-          find.text('₱50,000, 2 times a month (15th and 30th)'),
+          find.text('₱50,000.00, 2 times a month (15th and 30th)'),
           findsOneWidget,
         );
         expect(find.textContaining('Next: '), findsOneWidget);
@@ -76,8 +76,10 @@ void main() {
         expect(find.text('NOTIFICATIONS'), findsOneWidget);
         expect(find.text('Notifications'), findsOneWidget);
         expect(find.text('MORE'), findsOneWidget);
-        expect(find.text('Accounts and wallets'), findsOneWidget);
-        expect(find.text('Categories'), findsOneWidget);
+        // Accounts and categories are no longer on the Profile: wallets are edited
+        // in My setup.
+        expect(find.text('Accounts and wallets'), findsNothing);
+        expect(find.text('Categories'), findsNothing);
 
         expect(find.text('ACCOUNT'), findsOneWidget);
         expect(find.text('Download my data'), findsOneWidget);

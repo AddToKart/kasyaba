@@ -15,6 +15,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/percent.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
+import '../../../shared/widgets/formula_help.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_card.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
@@ -245,7 +246,6 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
                   Text(
                     CurrencyFormatter.format(
                       goal.currentAmount,
-                      decimalDigits: 0,
                     ),
                     style: GoogleFonts.bricolageGrotesque(
                       color: context.kColors.textPrimary,
@@ -265,7 +265,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
               ),
               const SizedBox(height: 2),
               Text(
-                'of ${CurrencyFormatter.format(goal.targetAmount, decimalDigits: 0)} target',
+                'of ${CurrencyFormatter.format(goal.targetAmount)} target',
                 style: GoogleFonts.dmSans(
                   color: context.kColors.textSecondary,
                   fontSize: 14,
@@ -342,13 +342,15 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
             children: [
               _DetailRow(
                 label: 'Remaining',
-                value: CurrencyFormatter.format(remaining, decimalDigits: 0),
+                help: Formulas.goalRemaining,
+                value: CurrencyFormatter.format(remaining),
               ),
               Divider(color: context.kColors.divider, height: 16),
               _DetailRow(label: 'Target date', value: targetDateStr),
               Divider(color: context.kColors.divider, height: 16),
               _DetailRow(
                 label: 'Save each pay',
+                help: goal.isFlexible ? null : Formulas.goalPerPayday,
                 value: goal.isFlexible
                     ? 'When you can'
                     : CurrencyFormatter.format(perPayday),
@@ -357,6 +359,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
                 Divider(color: context.kColors.divider, height: 16),
                 _DetailRow(
                   label: 'Pays left',
+                  help: Formulas.paysLeft,
                   value: '$paydaysLeft',
                 ),
               ],
@@ -520,8 +523,9 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
 class _DetailRow extends StatelessWidget {
   final String label;
   final String value;
+  final Widget? help;
 
-  const _DetailRow({required this.label, required this.value});
+  const _DetailRow({required this.label, required this.value, this.help});
 
   @override
   Widget build(BuildContext context) {
@@ -530,12 +534,18 @@ class _DetailRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: GoogleFonts.dmSans(
-              color: context.kColors.textSecondary,
-              fontSize: 15,
-            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: GoogleFonts.dmSans(
+                  color: context.kColors.textSecondary,
+                  fontSize: 15,
+                ),
+              ),
+              ?help,
+            ],
           ),
           Text(
             value,

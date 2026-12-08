@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import { prisma } from '../../config/database';
 import { NotFoundError, ValidationError } from '../../lib/errors';
+import { percentRoundedDown } from '../../lib/decimal';
 import { ledgerNow } from '../../lib/ledger-time';
 import { endOfZonedMonth, startOfZonedMonth } from '../../lib/zoned-dates';
 import type { CreateBudgetInput, UpdateBudgetInput } from './validation';
@@ -130,9 +131,7 @@ export async function getBudgetStatus(userId: string, month: string) {
       ? (categoryTotals.get(budget.categoryId) ?? new Decimal(0))
       : totalExpenses;
     const budgetAmount = new Decimal(budget.amount.toString());
-    const percentUsed = budgetAmount.gt(0)
-      ? spent.div(budgetAmount).mul(100).toDecimalPlaces(1).toNumber()
-      : 0;
+    const percentUsed = percentRoundedDown(spent, budgetAmount);
     const remaining = budgetAmount.minus(spent);
 
     return {
@@ -165,9 +164,7 @@ export async function getBudgetStatus(userId: string, month: string) {
     month,
     totalBudget: totalBudget.toFixed(2),
     totalSpent: totalSpent.toFixed(2),
-    overallPercent: totalBudget.gt(0)
-      ? totalSpent.div(totalBudget).mul(100).toDecimalPlaces(1).toNumber()
-      : 0,
+    overallPercent: percentRoundedDown(totalSpent, totalBudget),
     budgetCount: budgets.length,
     budgets: statuses,
   };

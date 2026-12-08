@@ -31,8 +31,8 @@ void main() {
     // The harness fails on any overflow; the amounts are also inside the page.
     expect(tester.takeException(), isNull);
     for (final finder in [
-      find.text('- ₱1,234,568').first,
-      find.text('₱8,641,975').first,
+      find.text('- ₱1,234,567.89').first,
+      find.text('₱8,641,975.23').first,
     ]) {
       expect(tester.getTopRight(finder).dx, lessThanOrEqualTo(360));
     }

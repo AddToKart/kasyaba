@@ -153,9 +153,9 @@ void main() {
       expect(find.text('Fix balance'), findsOneWidget);
       expect(find.text('BDO Checking'), findsWidgets);
 
-      // Recorded app balance: ₱9,172
+      // Recorded app balance: ₱9,172.00
       expect(find.text('RECORDED APP BALANCE'), findsOneWidget);
-      expect(find.text('₱9,172'), findsWidgets);
+      expect(find.text('₱9,172.00'), findsWidgets);
 
       // Real-World Balance prompt
       expect(find.text('ACTUAL REAL-WORLD BALANCE'), findsOneWidget);
@@ -168,13 +168,13 @@ void main() {
         findsOneWidget,
       );
 
-      // Find input field for actual balance and enter 8850 (deficit / negative discrepancy of -₱322)
+      // Find input field for actual balance and enter 8850 (deficit / negative discrepancy of -₱322.00)
       final inputField = find.byType(TextField).first;
       await tester.enterText(inputField, '8850');
       await tester.pumpAndSettle();
 
-      // Should show -₱322 discrepancy
-      expect(find.text('Difference: -₱322'), findsOneWidget);
+      // Should show -₱322.00 discrepancy
+      expect(find.text('Difference: -₱322.00'), findsOneWidget);
       expect(find.text('Fix my balance'), findsOneWidget);
 
       // Enter matching balance 9172.00 (perfect sync)
@@ -184,11 +184,11 @@ void main() {
       expect(find.text('Already matches (no difference)'), findsOneWidget);
       expect(find.text('Balances Already Match'), findsOneWidget);
 
-      // Enter surplus balance 10000.00 (+₱828 surplus)
+      // Enter surplus balance 10000.00 (+₱828.00 surplus)
       await tester.enterText(inputField, '10000');
       await tester.pumpAndSettle();
 
-      expect(find.text('Difference: +₱828'), findsOneWidget);
+      expect(find.text('Difference: +₱828.00'), findsOneWidget);
       expect(find.text('Fix my balance'), findsOneWidget);
     });
   });

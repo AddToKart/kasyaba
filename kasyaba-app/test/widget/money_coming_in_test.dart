@@ -7,6 +7,7 @@ import 'package:kasyaba/core/utils/month_end.dart';
 import 'package:kasyaba/features/dashboard/screens/dashboard_screen.dart';
 import 'package:kasyaba/features/dashboard/screens/money_coming_in_screen.dart';
 import 'package:kasyaba/features/dashboard/widgets/coming_in_card.dart';
+import 'package:kasyaba/shared/widgets/formula_help.dart';
 
 import 'support/qa_harness.dart';
 
@@ -48,17 +49,17 @@ void main() {
       viewport: const Size(800, 1800),
     );
 
-    expect(find.text('Money coming in'), findsOneWidget);
+    expect(find.text('Future Earnings'), findsOneWidget);
     expect(find.text('NEXT PAY'), findsOneWidget);
     expect(find.byKey(const ValueKey('next-pay-amount')), findsOneWidget);
-    expect(find.text('+₱15,000'), findsWidgets);
+    expect(find.text('+₱15,000.00'), findsWidgets);
     expect(find.textContaining(' left'), findsWidgets);
     expect(find.textContaining('Last pay, '), findsOneWidget);
 
-    expect(find.text('NEXT PAYS'), findsOneWidget);
-    expect(find.text('13th month pay'), findsOneWidget);
-    expect(find.textContaining('Extra · By '), findsOneWidget);
-    expect(find.text('Salary'), findsWidgets);
+    // The long "Next pays" list is gone; the next pay and the month end stay.
+    expect(find.text('NEXT PAYS'), findsNothing);
+    expect(find.text('13th month pay'), findsNothing);
+    expect(find.textContaining('Expecting extra money'), findsNothing);
 
     // The month-end card is plain adding and taking away. The figures are
     // checked by hand in month_end_test.dart; here the card must show them.
@@ -76,7 +77,7 @@ void main() {
       CurrencyFormatter.format(expected.left),
     );
     expect(find.text('Your money now'), findsOneWidget);
-    expect(find.text('₱12,346'), findsOneWidget);
+    expect(find.text('₱12,345.67'), findsOneWidget);
     expect(find.byKey(const ValueKey('month-end-per-day')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -139,12 +140,16 @@ void main() {
       overrides: qaDefaultDataOverrides(),
       viewport: const Size(800, 1000),
     );
-    expect(find.text('COMING IN'), findsOneWidget);
+    expect(find.text('FUTURE EARNINGS'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((w) => w is FormulaHelp && w.title == 'Future Earnings'),
+      findsOneWidget,
+    );
     expect(find.text('Next pay: Dec 15'), findsOneWidget);
     expect(find.text('In 8 days · Salary'), findsOneWidget);
     expect(find.text('After that: Dec 30'), findsOneWidget);
-    expect(find.text('+₱15,000'), findsNWidgets(2));
-    await tester.tap(find.text('See money coming in'));
+    expect(find.text('+₱15,000.00'), findsNWidgets(2));
+    await tester.tap(find.text('See Future Earnings'));
     expect(opened, 1);
   });
 
@@ -159,8 +164,8 @@ void main() {
       ),
       viewport: const Size(800, 2400),
     );
-    expect(find.text('COMING IN'), findsOneWidget);
-    expect(find.text('See money coming in'), findsOneWidget);
+    expect(find.text('FUTURE EARNINGS'), findsOneWidget);
+    expect(find.text('See Future Earnings'), findsOneWidget);
   });
 
   testWidgets('Home has no coming-in card before a pay is set up', (
@@ -172,6 +177,6 @@ void main() {
       overrides: qaDefaultDataOverrides(),
       viewport: const Size(800, 2400),
     );
-    expect(find.text('COMING IN'), findsNothing);
+    expect(find.text('FUTURE EARNINGS'), findsNothing);
   });
 }

@@ -10,6 +10,7 @@ import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/category_groups.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
+import '../../../shared/widgets/formula_help.dart';
 import '../../transactions/widgets/category_picker_sheet.dart';
 import '../widgets/dashboard_tokens.dart';
 
@@ -100,7 +101,7 @@ class SpendingDetailScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Spent this month',
+                            'Spending Habits',
                             style: GoogleFonts.bricolageGrotesque(
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
@@ -166,18 +167,26 @@ class _Body extends StatelessWidget {
       children: [
         const SizedBox(height: 8),
         Center(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              CurrencyFormatter.format(total),
-              key: const ValueKey('spending-total'),
-              style: GoogleFonts.bricolageGrotesque(
-                fontSize: 46,
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary,
-                fontFeatures: const [FontFeature.tabularFigures()],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    CurrencyFormatter.format(total),
+                    key: const ValueKey('spending-total'),
+                    style: GoogleFonts.bricolageGrotesque(
+                      fontSize: 46,
+                      fontWeight: FontWeight.bold,
+                      color: colors.textPrimary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
               ),
-            ),
+              Formulas.spentThisMonth,
+            ],
           ),
         ),
         const SizedBox(height: 4),
@@ -208,6 +217,7 @@ class _Body extends StatelessWidget {
                     ),
                   ),
                 ),
+                Formulas.categoryShare,
               ],
             ),
           ),

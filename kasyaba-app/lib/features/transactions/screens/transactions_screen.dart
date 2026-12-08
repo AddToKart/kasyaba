@@ -20,6 +20,7 @@ import '../../../core/utils/category_icon_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
+import '../../../shared/widgets/formula_help.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
@@ -768,6 +769,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   children: [
                     Text('Net ', style: _muted(13)),
                     Text(_signedMoney(income - spent), style: _strong(13)),
+                    Formulas.netThisMonth,
                   ],
                 ),
               ),
@@ -778,9 +780,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       const SizedBox(height: 10),
       Row(
         children: [
-          Expanded(child: _totalCard('Income', income, colors.success)),
+          Expanded(child: _totalCard('Income', income, colors.success, Formulas.incomeThisMonth)),
           const SizedBox(width: 10),
-          Expanded(child: _totalCard('Spent', spent, colors.danger)),
+          Expanded(child: _totalCard('Spent', spent, colors.danger, Formulas.spentThisMonthTotal)),
         ],
       ),
       // Says where transfers went, since they are in neither total.
@@ -822,7 +824,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     ];
   }
 
-  Widget _totalCard(String label, double amount, Color color) {
+  Widget _totalCard(String label, double amount, Color color, Widget help) {
     final colors = context.kColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
@@ -834,7 +836,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: _muted(12.5)),
+          Row(
+            children: [
+              Flexible(child: Text(label, style: _muted(12.5))),
+              help,
+            ],
+          ),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(

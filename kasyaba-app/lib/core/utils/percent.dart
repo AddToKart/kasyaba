@@ -10,3 +10,11 @@ int percentDone(num part, num whole) {
   final value = (part * 100 / whole + 1e-9).floor();
   return value > 100 ? 100 : value;
 }
+
+/// A budget's percent used for display: the nearest whole percent, but never
+/// 100% before the budget is really reached, so 99.6% shows as 99%, not as a
+/// red 100% with money still left.
+int budgetPercentShown(num percent) {
+  final nearest = percent.round();
+  return percent < 100 && nearest >= 100 ? 99 : nearest;
+}

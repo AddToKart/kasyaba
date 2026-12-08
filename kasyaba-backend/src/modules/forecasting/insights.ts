@@ -175,11 +175,12 @@ export function computeSpendingInsights(input: InsightInput): Insight[] {
   }
 
   // 5. What repeating bills cost in an average month.
-  const perMonth: Record<string, number> = { weekly: 52 / 12, biweekly: 26 / 12, monthly: 1 };
+  // Weeks in a year over 12 months, kept as whole numbers so nothing is rounded early.
+  const perMonth: Record<string, [number, number]> = { weekly: [52, 12], biweekly: [26, 12], monthly: [1, 1] };
   const repeating = input.billTemplates.filter((bill) => perMonth[bill.recurrence] !== undefined);
   if (repeating.length > 0) {
     const monthly = sum(
-      repeating.map((bill) => toDecimalOrZero(bill.defaultAmount).times(perMonth[bill.recurrence]!)),
+      repeating.map((bill) => toDecimalOrZero(bill.defaultAmount).times(perMonth[bill.recurrence]![0]).div(perMonth[bill.recurrence]![1])),
     ).toDecimalPlaces(2);
     const salary = toDecimalOrZero(input.monthlySalary);
     const share = salary.gt(0) ? monthly.div(salary).times(100).toDecimalPlaces(0).toNumber() : null;

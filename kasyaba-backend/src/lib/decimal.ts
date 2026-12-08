@@ -25,14 +25,25 @@ export function toString(value: DecimalValue): string {
 }
 
 /**
- * A whole-peso amount for messages the server writes itself, rounded half up
- * and grouped by thousands: ₱8,000. The app shows whole pesos everywhere.
+ * An amount for messages the server writes itself, to the centavo (half up)
+ * and grouped by thousands: ₱8,000.00. The app shows the same format.
  */
 export function pesos(value: DecimalValue): string {
-  const rounded = toDecimal(value).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
-  const grouped = rounded.abs().toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  // A tiny negative rounds to -0; show it as plain ₱0, never "-₱0".
-  return `${rounded.isNegative() && !rounded.isZero() ? '-' : ''}₱${grouped}`;
+  const rounded = toDecimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  const [whole, cents] = rounded.abs().toFixed(2).split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  // A tiny negative rounds to -0.00; show it as plain ₱0.00, never "-₱0.00".
+  return `${rounded.isNegative() && !rounded.isZero() ? '-' : ''}₱${grouped}.${cents}`;
+}
+
+/**
+ * Part ÷ whole × 100 to one decimal, rounded down, so 100 is shown only when
+ * the whole is really reached: ₱9,996 of ₱10,000 is 99.9%, never 100%.
+ */
+export function percentRoundedDown(part: DecimalValue, whole: DecimalValue): number {
+  const total = toDecimal(whole);
+  if (!total.gt(0)) return 0;
+  return toDecimal(part).div(total).times(100).toDecimalPlaces(1, Decimal.ROUND_DOWN).toNumber();
 }
 
 export function sumDecimals(values: DecimalValue[]): Decimal {

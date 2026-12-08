@@ -158,9 +158,9 @@ void main() {
           '1',
         );
       }
-      expect(find.text('Rice cooker · ₱1,800'), findsOneWidget);
-      expect(find.text('Phone · ₱9,000'), findsOneWidget);
-      expect(find.text('Laptop · ₱30,000'), findsOneWidget);
+      expect(find.text('Rice cooker · ₱1,800.00'), findsOneWidget);
+      expect(find.text('Phone · ₱9,000.00'), findsOneWidget);
+      expect(find.text('Laptop · ₱30,000.00'), findsOneWidget);
       expect(find.text('Kasya'), findsNWidgets(2));
       expect(find.text('Medyo kasya'), findsNWidgets(2));
       expect(find.text('Hindi kasya'), findsNWidgets(2));
@@ -195,9 +195,9 @@ void main() {
       expect(find.text('23 checks'), findsOneWidget);
       expect(find.text('Page 1 of 3'), findsOneWidget);
       // Newest first.
-      expect(find.text('Item 22 · ₱122'), findsOneWidget);
-      expect(find.text('Item 13 · ₱113'), findsOneWidget);
-      expect(find.text('Item 12 · ₱112'), findsNothing);
+      expect(find.text('Item 22 · ₱122.00'), findsOneWidget);
+      expect(find.text('Item 13 · ₱113.00'), findsOneWidget);
+      expect(find.text('Item 12 · ₱112.00'), findsNothing);
       expect(
         tester.widget<IconButton>(find.byKey(const ValueKey('history-prev'))).onPressed,
         isNull,
@@ -206,13 +206,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('history-next')));
       await qaSettle(tester);
       expect(find.text('Page 2 of 3'), findsOneWidget);
-      expect(find.text('Item 12 · ₱112'), findsOneWidget);
-      expect(find.text('Item 22 · ₱122'), findsNothing);
+      expect(find.text('Item 12 · ₱112.00'), findsOneWidget);
+      expect(find.text('Item 22 · ₱122.00'), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('history-next')));
       await qaSettle(tester);
       expect(find.text('Page 3 of 3'), findsOneWidget);
-      expect(find.text('Item 0 · ₱100'), findsOneWidget);
+      expect(find.text('Item 0 · ₱100.00'), findsOneWidget);
       expect(
         tester.widget<IconButton>(find.byKey(const ValueKey('history-next'))).onPressed,
         isNull,
@@ -235,14 +235,14 @@ void main() {
         _entry('November thing', 700, KasyaVerdict.hindiKasya, checkedAt: DateTime(2026, 11, 20)),
       ]);
       expect(find.text('DECEMBER 2026'), findsOneWidget);
-      expect(find.text('December thing · ₱500'), findsOneWidget);
-      expect(find.text('November thing · ₱700'), findsNothing);
+      expect(find.text('December thing · ₱500.00'), findsOneWidget);
+      expect(find.text('November thing · ₱700.00'), findsNothing);
 
       await tester.tap(find.byTooltip('Older month'));
       await qaSettle(tester);
       expect(find.text('NOVEMBER 2026'), findsOneWidget);
-      expect(find.text('November thing · ₱700'), findsOneWidget);
-      expect(find.text('December thing · ₱500'), findsNothing);
+      expect(find.text('November thing · ₱700.00'), findsOneWidget);
+      expect(find.text('December thing · ₱500.00'), findsNothing);
 
       await tester.tap(find.byTooltip('Newer month'));
       await qaSettle(tester);

@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
@@ -62,15 +63,80 @@ void main() {
     expect(find.text('Every 2 weeks'), findsOneWidget);
   });
 
-  testWidgets('a new goal offers optional categories', (tester) async {
+  testWidgets('a new goal offers five quick names and Others', (tester) async {
     await QaHarness().pumpScreen(
       tester,
       const CreateGoalScreen(),
       overrides: qaDefaultDataOverrides(),
     );
 
-    expect(find.text('CATEGORY (OPTIONAL)'), findsOneWidget);
-    expect(find.text('Shopping'), findsOneWidget);
-    expect(find.text('More'), findsOneWidget);
+    expect(find.text('GOAL'), findsOneWidget);
+    for (final name in [
+      'Emergency fund',
+      'New phone',
+      'Laptop',
+      'Travel',
+      'Tuition',
+    ]) {
+      expect(find.text(name), findsOneWidget, reason: name);
+    }
+    expect(find.text('Others'), findsOneWidget);
+    expect(find.text('CATEGORY (OPTIONAL)'), findsNothing);
+
+    // The name box only shows once "Others" is chosen.
+    expect(find.byKey(const ValueKey('goal-name')), findsNothing);
+    await tester.tap(find.text('Others'));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('goal-name')), findsOneWidget);
   });
+
+  for (final typed in [false, true]) {
+    testWidgets(
+      typed
+          ? 'a goal named under Others is saved with that name'
+          : 'a tapped quick pick is the saved goal name',
+      (tester) async {
+        final harness = QaHarness();
+        await harness.pumpScreen(
+          tester,
+          const CreateGoalScreen(),
+          overrides: qaDefaultDataOverrides(),
+          viewport: const Size(400, 2400),
+        );
+        harness.adapter.responder = (request) =>
+            QaHttpResponse.ok(<String, dynamic>{
+              'data': request.isPost
+                  ? <String, dynamic>{
+                      'id': 'g1',
+                      'name': 'x',
+                      'targetAmount': '5000',
+                      'currentAmount': '0',
+                    }
+                  : <dynamic>[],
+            });
+
+        await tester.enterText(find.byKey(const ValueKey('goal-amount')), '5000');
+        if (typed) {
+          await tester.tap(find.text('Others'));
+          await qaSettle(tester);
+          await tester.enterText(
+            find.byKey(const ValueKey('goal-name')),
+            'Wedding gift',
+          );
+        } else {
+          await tester.tap(find.text('Travel'));
+        }
+        await qaSettle(tester);
+        await tester.tap(find.text('Save when I can'));
+        await qaSettle(tester);
+        await tester.ensureVisible(find.text('Create Goal'));
+        await tester.tap(find.text('Create Goal'));
+        await tester.pumpAndSettle(const Duration(seconds: 2));
+
+        final sent = harness.adapter.calls('POST', '/goals').single.jsonBody!;
+        expect(sent['name'], typed ? 'Wedding gift' : 'Travel');
+        expect(sent['targetAmount'], '5000.00');
+      },
+    );
+  }
 }

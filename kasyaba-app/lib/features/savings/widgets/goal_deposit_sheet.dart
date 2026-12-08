@@ -232,7 +232,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
                       constraints: const BoxConstraints(minWidth: 96),
                       child: TextField(
                         controller: _amountController,
-                        keyboardType: TextInputType.number,
+                        keyboardType: kAmountKeyboard,
                         inputFormatters: [currencyAmountInputFormatter],
                         textAlign: TextAlign.center,
                         autofocus: true,
@@ -273,11 +273,11 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
                   children: [
                     TextSpan(
                       text:
-                          '${widget.goal.name}: ${CurrencyFormatter.format(widget.goal.currentAmount, decimalDigits: 0)} → ',
+                          '${widget.goal.name}: ${CurrencyFormatter.format(widget.goal.currentAmount)} → ',
                     ),
                     TextSpan(
                       text:
-                          '${CurrencyFormatter.format(projectedCurrent, decimalDigits: 0)} ($projectedPercent%)',
+                          '${CurrencyFormatter.format(projectedCurrent)} ($projectedPercent%)',
                       style: GoogleFonts.dmSans(
                         color: context.kColors.success,
                         fontWeight: FontWeight.bold,
@@ -349,6 +349,52 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
                         fontSize: 14,
                       ),
                     ),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // ── To: the goal the money goes into ─────────────────
+            Container(
+              key: const ValueKey('deposit-to'),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 21,
+                vertical: 18.5,
+              ),
+              decoration: BoxDecoration(
+                color: context.kColors.inputFill,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: context.kColors.cardBorder),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 72,
+                    child: Text(
+                      'To',
+                      style: GoogleFonts.dmSans(
+                        color: context.kColors.textSecondary,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      widget.goal.name,
+                      style: GoogleFonts.dmSans(
+                        color: context.kColors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'Goal',
+                    style: GoogleFonts.dmSans(
+                      color: context.kColors.textSecondary,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),

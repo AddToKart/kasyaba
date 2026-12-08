@@ -8,6 +8,7 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/forecast_guidance.dart';
+import '../../../shared/widgets/formula_help.dart';
 import '../../../shared/widgets/motion_components.dart';
 
 /// The daily budget: what to spend today so the money lasts until payday.
@@ -120,7 +121,7 @@ class SafeToSpendCard extends StatelessWidget {
                 const SizedBox(height: 14),
                 Container(height: 1, color: colors.cardBorder),
                 const SizedBox(height: 10),
-                _row(context, 'All your money', _money(calc.cash)),
+                _row(context, 'Total Balance', _money(calc.cash), help: Formulas.totalBalance),
               ],
             ],
           ),
@@ -149,6 +150,7 @@ class SafeToSpendCard extends StatelessWidget {
                   ),
                 ),
               ),
+              Formulas.dailyLimit,
               if (onToggleVisibility != null)
                 SpringTouch(
                   scaleDown: 0.85,
@@ -275,19 +277,25 @@ class SafeToSpendCard extends StatelessWidget {
               key: const ValueKey('safe-to-spend-left-today'),
               style: style.copyWith(color: over ? colors.danger : null),
             ),
+            Formulas.leftToday,
           ],
         ),
       ],
     );
   }
 
-  Widget _row(BuildContext context, String label, String value) {
+  Widget _row(
+    BuildContext context,
+    String label,
+    String value, {
+    Widget? help,
+  }) {
     final colors = context.kColors;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
-          Expanded(
+          Flexible(
             child: Text(
               label,
               style: GoogleFonts.dmSans(
@@ -296,14 +304,21 @@ class SafeToSpendCard extends StatelessWidget {
               ),
             ),
           ),
+          ?help,
           const SizedBox(width: 12),
-          Text(
-            value,
-            style: GoogleFonts.dmSans(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: colors.textPrimary,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                value,
+                style: GoogleFonts.dmSans(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: colors.textPrimary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ),
           ),
         ],
@@ -348,7 +363,7 @@ class SafeToSpendCard extends StatelessWidget {
       const SizedBox(height: 14),
       Container(height: 1, color: colors.cardBorder),
       const SizedBox(height: 10),
-      _row(context, 'All your money', _money(calc.cash)),
+      _row(context, 'Total Balance', _money(calc.cash), help: Formulas.totalBalance),
     ];
   }
 

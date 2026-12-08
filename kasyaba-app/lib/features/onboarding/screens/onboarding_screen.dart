@@ -18,7 +18,6 @@ import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/pill_button.dart';
-import '../../dashboard/widgets/safe_to_spend_card.dart';
 import '../../transactions/widgets/wallet_picker_sheet.dart';
 
 /// The bill chips follow the expense groups of the PSA Family Income and
@@ -234,10 +233,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   double get _billsTotal =>
       _billRows.fold(0.0, (sum, row) => sum + row.value);
 
+  /// Something typed in cash, a bank or an e-wallet (0 counts).
+  bool get _balanceAnswered =>
+      _cash.text.trim().isNotEmpty ||
+      [..._banks, ..._ewallets].any((row) => row.amount.text.trim().isNotEmpty);
+
   bool get _canContinue => switch (_step) {
     0 => _incomeType != null,
     1 => _payAnswered,
     // A half-filled row blocks Continue; a row left empty is ignored.
+    // The money question needs an answer, even if it is 0.
+    2 => _balanceAnswered,
     _billStepIndex =>
       _completeBills.isNotEmpty && _billRows.every((r) => !r.isStarted || r.isComplete),
     _ => true,
@@ -353,50 +359,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         },
       ),
     );
-  }
-
-  /// Leaves setup from any page. Whatever is already answered is kept; the
-  /// rest can be added later in Profile and Plan.
-  Future<void> _skipSetup() async {
-    FocusScope.of(context).unfocus();
-    final skip = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final colors = dialogContext.kColors;
-        return AlertDialog(
-          key: const ValueKey('skip-setup-dialog'),
-          backgroundColor: colors.card,
-          title: Text(
-            'Skip the setup?',
-            style: GoogleFonts.bricolageGrotesque(
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: colors.textPrimary,
-            ),
-          ),
-          content: Text(
-            'You can add your pay, balance and bills later in Profile and '
-            'Plan. Your daily budget shows once your pay is added.',
-            style: GoogleFonts.dmSans(
-              fontSize: 15,
-              height: 1.45,
-              color: colors.textSecondary,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Keep going'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Skip setup'),
-            ),
-          ],
-        );
-      },
-    );
-    if (skip == true && mounted) await _finish();
   }
 
   /// Moves past this page without answering it.
@@ -589,16 +551,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       label: 'Continue',
                       onPressed: _canContinue ? _next : null,
                     ),
-                    TextButton(
-                      key: const ValueKey('onboarding-skip-step'),
-                      onPressed: _isSaving ? null : _skipStep,
-                      child: Text(
-                        _step == _billStepIndex
-                            ? 'I am not currently paying bills'
-                            : 'Skip this step',
-                        style: _strong(14),
+                    if (_step == _billStepIndex)
+                      TextButton(
+                        key: const ValueKey('onboarding-skip-step'),
+                        onPressed: _isSaving ? null : _skipStep,
+                        child: Text('Skip this for now', style: _strong(14)),
                       ),
-                    ),
                   ],
                   const SizedBox(height: 8),
                   Text(
@@ -774,12 +732,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   ),
                 ),
               const Spacer(),
-              if (_step != _summaryStep)
-                TextButton(
-                  key: const ValueKey('onboarding-skip-setup'),
-                  onPressed: _isSaving ? null : _skipSetup,
-                  child: Text('Skip setup', style: _strong(14)),
-                ),
             ],
           ),
         ),
@@ -919,24 +871,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   // ── Question 2 ─────────────────────────────────────────────────────
 
   List<Widget> _payStep() {
-    final word = _isAllowance
-        ? 'Allowance'
-        : _isOther
-        ? 'Money received'
-        : 'Take-home pay';
     return [
       ..._title(
         'QUESTION 2 OF 4',
+        'Income Frequency',
         _isAllowance
-            ? 'How do you usually get your allowance?'
+            ? 'How do you usually get your allowance? From family, a '
+                  'scholarship, or a part-time job. Use the usual amount.'
             : _isOther
-            ? 'How do you usually get your money?'
-            : 'How do you usually get paid?',
-        _isAllowance
-            ? 'From family, a scholarship, or a part-time job. Use the usual amount.'
-            : _isOther
-            ? 'Use the usual amount that lands in your account or hand.'
-            : 'Use the amount you really receive, after tax.',
+            ? 'How do you usually get your money? Use the usual amount that '
+                  'lands in your account or hand.'
+            : 'How do you usually get paid? Use the amount you really '
+                  'receive, after tax.',
       ),
       _panel([
         Wrap(
@@ -952,7 +898,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ],
         ),
         const SizedBox(height: 16),
-        ..._payFields(word),
+        ..._payFields(),
       ]),
       if (_payAnswered) ...[
         const SizedBox(height: 12),
@@ -966,10 +912,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     ];
   }
 
-  String _amountLabel(String word) =>
-      _isAllowance ? 'How much allowance each time?' : '$word each time';
-
-  List<Widget> _payFields(String word) {
+  List<Widget> _payFields() {
     switch (_frequency) {
       case null:
         return [
@@ -1001,7 +944,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ];
       case PayFrequency.weekly:
         return [
-          _moneyField('onboarding-amount', _amountLabel(word), _amount),
+          _moneyField('onboarding-amount', 'Amount', _amount),
           const SizedBox(height: 16),
           _label(_isAllowance ? 'GET IT EVERY' : 'PAID EVERY'),
           _weekdayPicker(),
@@ -1013,13 +956,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       case PayFrequency.monthly:
         final twice = _frequency == PayFrequency.twiceAMonth;
         return [
-          _moneyField('onboarding-amount', _amountLabel(word), _amount),
+          _moneyField('onboarding-amount', 'Amount', _amount),
           const SizedBox(height: 16),
-          _label(
-            _isAllowance
-                ? 'DAY YOU GET IT'
-                : (twice ? 'DAYS YOU GET PAID' : 'DAY YOU GET PAID'),
-          ),
+          _label(twice ? 'PAYDAYS' : 'PAYDAY'),
           Row(
             children: [
               Expanded(
@@ -1046,11 +985,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               'Choose two different days.',
               style: _muted(13).copyWith(color: context.kColors.danger),
             ),
-          const SizedBox(height: 8),
-          Text(
-            'A day past the end of a month becomes its last day.',
-            style: _muted(13),
-          ),
         ];
     }
   }
@@ -1093,12 +1027,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     ..._title(
       'QUESTION 3 OF 4',
       'Where is your money?',
-      'Type how much is in each. Leave it blank if you have none.',
+      'Type how much is in each. Type 0 if you have none.',
     ),
     _panel([
       Row(
         children: [
-          _walletHeader('cash', 'Cash', 'In your wallet'),
+          _walletHeader('cash', 'Cash', 'Money you hold in hand.'),
           SizedBox(
             width: 140,
             child: _moneyField('onboarding-cash', 'Amount', _cash),
@@ -1111,7 +1045,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       kind: 'bank',
       type: 'bank',
       title: 'Bank',
-      subtitle: 'Your bank accounts',
+      subtitle: 'Money in your bank accounts.',
       rows: _banks,
       listed: kBankChoices,
       otherLabel: 'Other bank',
@@ -1124,7 +1058,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       kind: 'ewallet',
       type: 'ewallet',
       title: 'E-wallet',
-      subtitle: 'Like GCash or Maya',
+      subtitle: 'Money in apps like GCash or Maya.',
       rows: _ewallets,
       listed: kEwalletChoices,
       otherLabel: 'Other e-wallet',
@@ -1142,15 +1076,25 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         children: [
           Icon(walletIcon(type), color: context.kColors.textPrimary),
           const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: _strong(16)),
-                Text(subtitle, style: _muted(13)),
-              ],
+          Flexible(child: Text(title, style: _strong(16))),
+          // A very short explanation: tap (or hover) the "!".
+          Tooltip(
+            message: subtitle,
+            triggerMode: TooltipTriggerMode.tap,
+            showDuration: const Duration(seconds: 4),
+            child: Semantics(
+              label: '$title: $subtitle',
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: context.kColors.textSecondary,
+                ),
+              ),
             ),
           ),
+          const Spacer(),
         ],
       ),
     );
@@ -1203,7 +1147,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       key: ValueKey('$kind-amount-$i'),
                       controller: rows[i].amount,
                       inputFormatters: [currencyAmountInputFormatter],
-                      keyboardType: TextInputType.number,
+                      keyboardType: kAmountKeyboard,
                       onChanged: (_) => setState(() {}),
                       style: _strong(16),
                       decoration: InputDecoration(
@@ -1436,48 +1380,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   List<Widget> _summary() {
     final displayName = ref.watch(authProvider).displayName ?? '';
     final firstName = displayName.trim().split(' ').first;
-    final profile = UserProfile(
-      id: '',
-      email: '',
-      salaryAmount: _payPerPayout,
-      paydayFrequency: _frequency?.value,
-      paydaySchedule: _savedSchedule,
-    );
-    final bills = [
-      for (final bill in _completeBills)
-        BillItem(
-          id: 'setup-${bill.name}',
-          name: bill.name,
-          amount: bill.value,
-          dueDate: _nextDueDate(bill.dueDay!),
-        ),
-    ];
-    final calc = calculateSafeToSpend(
-      cash: _total,
-      bills: bills,
-      goals: const [],
-      profile: profile,
-    );
-
     return [
       ..._title(
         'ALL DONE',
         firstName.isEmpty ? "You're all set." : "You're all set, $firstName.",
-        'Here is what KasyaBa? worked out for you.',
+        'You can change your pay, money and bills any time in Profile and Plan.',
       ),
-      if (_payAnswered)
-        SafeToSpendCard(calc: calc)
-      else
-        _panel([
-          Text('Your pay is not added yet', style: _strong(16)),
-          const SizedBox(height: 6),
-          Text(
-            'Your daily budget needs your pay and when you get it. Add them any time '
-            'in Profile.',
-            key: const ValueKey('onboarding-summary-no-pay'),
-            style: _muted(14),
-          ),
-        ]),
     ];
   }
 
@@ -1569,7 +1477,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       key: ValueKey(key),
       controller: controller,
       inputFormatters: [currencyAmountInputFormatter],
-      keyboardType: TextInputType.number,
+      keyboardType: kAmountKeyboard,
       onChanged: (_) => setState(() {}),
       style: _strong(18),
       decoration: InputDecoration(

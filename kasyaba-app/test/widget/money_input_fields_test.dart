@@ -108,10 +108,10 @@ void main() {
     );
 
     await _expectTypable(tester, 42, typed: '1250');
-    // The phone's number keyboard, whole pesos only.
+    // The phone keyboard with a decimal point: pesos and centavos.
     expect(
       tester.widget<TextField>(_moneyField(42)).keyboardType,
-      TextInputType.number,
+      const TextInputType.numberWithOptions(decimal: true),
     );
   });
 

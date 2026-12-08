@@ -11,11 +11,11 @@ String incomeWord(String? incomeType) =>
 
 /// How the user is paid. [value] is what the server stores.
 ///
-/// "Twice a month (kinsenas)" is one choice on screen, then asks whether pay
+/// "Twice a month" is one choice on screen, then asks whether pay
 /// comes on fixed dates or every 2 weeks: every 2 weeks gives 26 paydays a
 /// year, not 24, so the two are kept apart underneath.
 enum PayFrequency {
-  daily('daily', 'Daily (arawan)'),
+  daily('daily', 'Daily'),
   weekly('weekly', 'Weekly'),
   twiceAMonth('semi-monthly', 'Fixed dates (15 & 30)'),
   every2Weeks('bi-weekly', 'Every 2 weeks (same weekday)'),
@@ -29,7 +29,7 @@ enum PayFrequency {
   /// Counted from a date rather than from days of the month.
   bool get usesDate => this == daily || this == weekly || this == every2Weeks;
 
-  /// Shown under "Twice a month (kinsenas)".
+  /// Shown under "Twice a month".
   bool get isTwiceAMonth => this == twiceAMonth || this == every2Weeks;
 
   static PayFrequency? parse(String? value) {
@@ -44,10 +44,10 @@ enum PayFrequency {
 
 /// The four answers to "How do you usually get paid?", in this order.
 enum PaySchedule {
-  daily('Daily (arawan)'),
+  daily('Daily'),
   weekly('Weekly'),
-  twiceAMonth('Twice a month (kinsenas)'),
-  monthly('Monthly');
+  monthly('Monthly'),
+  twiceAMonth('Twice a Month');
 
   const PaySchedule(this.label);
 
@@ -64,7 +64,7 @@ enum PaySchedule {
 
 /// The ways to get money that a person can choose from. A student gets an
 /// allowance every day, every week or every month, so there is no twice a
-/// month (kinsenas) for them.
+/// month for them.
 List<PaySchedule> paySchedulesFor(String? incomeType) => incomeType == 'allowance'
     ? const [PaySchedule.daily, PaySchedule.weekly, PaySchedule.monthly]
     : PaySchedule.values;
@@ -75,7 +75,7 @@ String payScheduleLabel(PaySchedule schedule, {required bool isStudent}) =>
     ? switch (schedule) {
         PaySchedule.daily => 'Daily',
         PaySchedule.weekly => 'Weekly',
-        PaySchedule.twiceAMonth => 'Twice a month',
+        PaySchedule.twiceAMonth => 'Twice a Month',
         PaySchedule.monthly => 'Monthly',
       }
     : schedule.label;
@@ -111,15 +111,15 @@ DateTime nextWeekday(DateTime today, int weekday) {
   return DateTime(day.year, day.month, day.day + (ahead == 0 ? 7 : ahead));
 }
 
-/// Daily (arawan) pay asks only for the rate. It is counted as 6 working days
+/// Daily pay asks only for the rate. It is counted as 6 working days
 /// a week, paid every Saturday.
 const int kDailyWorkdays = 6;
 const int kDailyPayoutWeekday = DateTime.saturday;
 
-/// Pay per payout for daily (arawan) work: daily rate × workdays per week,
+/// Pay per payout for daily work: daily rate × workdays per week,
 /// paid once a week.
 double dailyPayPerPayout(double dailyRate, int workdaysPerWeek) =>
-    (dailyRate * workdaysPerWeek).roundToDouble();
+    roundCentavo(dailyRate * workdaysPerWeek);
 
 /// The `paydaySchedule` string saved to the profile.
 ///

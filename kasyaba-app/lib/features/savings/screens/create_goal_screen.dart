@@ -50,6 +50,17 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
   bool _hasDeadline = true;
   String? _category;
   bool _isSubmitting = false;
+
+  /// "Others" is chosen: the goal's name is typed instead of tapped.
+  bool _others = false;
+
+  static const List<String> _commonGoals = [
+    'Emergency fund',
+    'New phone',
+    'Laptop',
+    'Travel',
+    'Tuition',
+  ];
   String? _errorMessage;
 
   @override
@@ -57,13 +68,15 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
     super.initState();
     final g = widget.existingGoal;
     final draft = widget.draft;
-    _nameController = TextEditingController(text: g?.name ?? draft?.name ?? '');
+    final initialName = (g?.name ?? draft?.name ?? '').trim();
+    _nameController = TextEditingController(text: initialName);
+    _others = initialName.isNotEmpty && !_commonGoals.contains(initialName);
     final target = g?.targetAmount ?? draft?.amount;
     _amountController = TextEditingController(
-      text: target != null ? target.toStringAsFixed(0) : '',
+      text: target != null ? plainAmount(target) : '',
     );
     _alreadySavedController = TextEditingController(
-      text: g != null ? g.currentAmount.toStringAsFixed(0) : '',
+      text: g != null ? plainAmount(g.currentAmount) : '',
     );
     _category = g?.category;
     if (g?.targetDate != null) {
@@ -145,66 +158,22 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
     }
   }
 
-  /// Optional category pills. Tapping the chosen one again clears it.
-  Widget _buildCategoryPicker() {
-    final fetched = ref.watch(categoriesProvider).valueOrNull;
-    final categories = (fetched == null || fetched.isEmpty)
-        ? defaultCategoriesList
-        : fetched;
-    final names = [
-      for (final category
-          in categories.where((c) => c.name != 'Amortization').take(8))
-        category.name,
-    ];
-    // A category chosen from "More" stays visible.
-    final chosen = _category;
-    if (chosen != null && !names.contains(chosen)) names.insert(0, chosen);
+  void _pickName(String name) {
+    AppHaptics.selectionClick();
+    setState(() {
+      _others = false;
+      _nameController.text = name;
+    });
+  }
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'CATEGORY (OPTIONAL)',
-            style: GoogleFonts.dmSans(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1,
-              color: context.kColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 10,
-            children: [
-              for (final name in names)
-                CategoryChoicePill(
-                  label: name,
-                  isSelected: name == _category,
-                  onTap: () => setState(
-                    () => _category = name == _category ? null : name,
-                  ),
-                ),
-              CategoryChoicePill(
-                label: 'More',
-                isSelected: false,
-                onTap: () async {
-                  final picked = await showCategoryPickerSheet(
-                    context,
-                    selectedName: _category,
-                  );
-                  if (picked != null && mounted) {
-                    setState(() => _category = picked.name);
-                  }
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+  void _chooseOthers() {
+    AppHaptics.selectionClick();
+    setState(() {
+      _others = true;
+      if (_commonGoals.contains(_nameController.text.trim())) {
+        _nameController.clear();
+      }
+    });
   }
 
   Future<void> _handleSubmit() async {
@@ -319,34 +288,35 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
       title: isEditing ? 'Edit goal' : 'New goal',
       onClose: _close,
       children: [
-        // The target amount, with the goal's name beneath it.
         PopupAmountCard(
           fieldKey: const ValueKey('goal-amount'),
           controller: _amountController,
           inputFormatters: [currencyAmountInputFormatter],
           onChanged: (_) => setState(() {}),
-          below: Column(
-            children: [
-              Text(
-                'Target amount',
-                style: GoogleFonts.dmSans(
-                  color: colors.textSecondary,
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 8),
-              PopupNameField(
-                fieldKey: const ValueKey('goal-name'),
-                controller: _nameController,
-                hint: 'Goal name, e.g. New phone',
-                maxLength: kMaxNameLength,
-              ),
-            ],
+          below: Text(
+            'Target amount',
+            style: GoogleFonts.dmSans(
+              color: colors.textSecondary,
+              fontSize: 13,
+            ),
           ),
         ),
         const SizedBox(height: 14),
 
-        _buildCategoryPicker(),
+        PopupQuickPicks(
+          label: 'GOAL',
+          options: _commonGoals,
+          controller: _nameController,
+          othersOpen: _others,
+          onPick: _pickName,
+          onOthers: _chooseOthers,
+          onTyped: (_) => setState(() {}),
+          nameFieldKey: const ValueKey('goal-name'),
+          nameLabel: 'Name',
+          nameHint: 'e.g. Wedding gift',
+          maxLength: kMaxNameLength,
+        ),
+        const SizedBox(height: 14),
 
         Wrap(
           spacing: 8,
@@ -398,7 +368,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                   key: const ValueKey('goal-saved'),
                   controller: _alreadySavedController,
                   inputFormatters: [currencyAmountInputFormatter],
-                  keyboardType: TextInputType.number,
+                  keyboardType: kAmountKeyboard,
                   onChanged: (_) => setState(() {}),
                   style: valueStyle,
                   decoration: InputDecoration(

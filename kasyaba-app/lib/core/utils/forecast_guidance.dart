@@ -78,7 +78,7 @@ List<RecoveryStep> buildRecoverySteps(SafeToSpendCalculation calc) {
         ),
       );
     }
-  } else if (CurrencyFormatter.toPesos(calc.amount) == 0) {
+  } else if (CurrencyFormatter.isZero(calc.amount)) {
     steps.add(
       RecoveryStep(
         'Nothing left after bills',

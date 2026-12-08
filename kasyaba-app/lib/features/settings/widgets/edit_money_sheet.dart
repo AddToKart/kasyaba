@@ -85,7 +85,7 @@ class _EditMoneySheetState extends ConsumerState<EditMoneySheet> {
       _balances.putIfAbsent(
         account.id,
         () => TextEditingController(
-          text: _plain(CurrencyFormatter.toPesos(balances[account.id] ?? 0).toDouble()),
+          text: _plain(roundCentavo(balances[account.id] ?? 0)),
         ),
       );
     }
@@ -135,10 +135,10 @@ class _EditMoneySheetState extends ConsumerState<EditMoneySheet> {
       final mutator = ref.read(transactionMutatorProvider);
       final now = DateTime.now();
       for (final account in accounts) {
-        final recorded = CurrencyFormatter.toPesos(balances[account.id] ?? 0);
-        final actual = CurrencyFormatter.toPesos(_read(_balances[account.id]!));
-        final difference = actual - recorded;
-        if (difference == 0) continue;
+        final recorded = roundCentavo(balances[account.id] ?? 0);
+        final actual = roundCentavo(_read(_balances[account.id]!));
+        final difference = roundCentavo(actual - recorded);
+        if (CurrencyFormatter.isZero(difference)) continue;
         final note =
             'Changed from ${CurrencyFormatter.format(recorded)} to ${CurrencyFormatter.format(actual)}';
         if (difference < 0) {
@@ -146,7 +146,7 @@ class _EditMoneySheetState extends ConsumerState<EditMoneySheet> {
             accountId: account.id,
             categoryId: 'cat_other',
             categoryName: 'Balance Adjustment',
-            amount: difference.abs().toDouble(),
+            amount: difference.abs(),
             description: 'Balance Adjustment (Unaccounted)',
             spentAt: now,
             notes: note,
@@ -154,7 +154,7 @@ class _EditMoneySheetState extends ConsumerState<EditMoneySheet> {
         } else {
           await mutator.addIncome(
             accountId: account.id,
-            amount: difference.toDouble(),
+            amount: difference,
             source: 'Balance Adjustment (Unaccounted)',
             receivedAt: now,
             notes: note,
@@ -294,7 +294,7 @@ class _EditMoneySheetState extends ConsumerState<EditMoneySheet> {
       key: ValueKey(key),
       controller: controller,
       inputFormatters: [currencyAmountInputFormatter],
-      keyboardType: TextInputType.number,
+      keyboardType: kAmountKeyboard,
       textAlign: TextAlign.end,
       onChanged: (_) => setState(() {}),
       style: sheetStrong(context, 17),

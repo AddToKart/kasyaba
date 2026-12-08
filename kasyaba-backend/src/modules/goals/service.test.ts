@@ -56,7 +56,7 @@ describe('goals use one rule: save per payday', () => {
     vi.clearAllMocks();
   });
 
-  it('lists ₱1,800 per payday for ₱9,000 left over 5 paydays', async () => {
+  it('lists ₱1,800.00 per payday for ₱9,000.00 left over 5 paydays', async () => {
     vi.mocked(prisma.savingsGoal.findMany).mockResolvedValue([makeGoal()] as never);
     const [goal] = await goalService.listGoals(userId);
     expect(goal).toMatchObject({

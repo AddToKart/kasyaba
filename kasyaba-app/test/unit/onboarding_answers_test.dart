@@ -66,19 +66,19 @@ void main() {
     );
   });
 
-  test('9: the Profile reads "₱20,000 every 15th and 30th"', () {
+  test('9: the Profile reads "₱20,000.00 every 15th and 30th"', () {
     expect(
       describePay(20000, 'semi-monthly', '15th & 30th'),
-      '₱20,000 every 15th and 30th',
+      '₱20,000.00 every 15th and 30th',
     );
     expect(
       describePay(100000, 'bi-weekly', 'from 2026-12-06'),
-      '₱100,000 every other Sunday',
+      '₱100,000.00 every other Sunday',
     );
-    expect(describePay(30000, 'monthly', '30th'), '₱30,000 every 30th');
+    expect(describePay(30000, 'monthly', '30th'), '₱30,000.00 every 30th');
     expect(
       describePay(3600, 'daily', 'from 2026-12-12'),
-      '₱3,600 every Saturday',
+      '₱3,600.00 every Saturday',
     );
   });
 
@@ -109,10 +109,10 @@ void main() {
     );
     expect(PayFrequency.parse('biweekly'), PayFrequency.every2Weeks);
     expect(PaySchedule.values.map((s) => s.label), [
-      'Daily (arawan)',
+      'Daily',
       'Weekly',
-      'Twice a month (kinsenas)',
       'Monthly',
+      'Twice a Month',
     ]);
   });
 
@@ -134,7 +134,7 @@ void main() {
     }
     expect(
       payScheduleLabel(PaySchedule.twiceAMonth, isStudent: false),
-      'Twice a month (kinsenas)',
+      'Twice a Month',
     );
   });
 }

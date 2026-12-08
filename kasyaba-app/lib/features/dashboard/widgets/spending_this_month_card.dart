@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../shared/widgets/formula_help.dart';
 import '../screens/spending_detail_screen.dart';
 
 class SpendingThisMonthCard extends StatelessWidget {
@@ -47,13 +48,31 @@ class SpendingThisMonthCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header Row: Amount + Subtitle
                 Row(
+                  children: [
+                    Text(
+                      'SPENDING HABITS',
+                      style: GoogleFonts.dmSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.0,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    Formulas.spentThisMonth,
+                  ],
+                ),
+                const SizedBox(height: 4),
+                // Header Row: Amount + Subtitle
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
                   children: [
-                    Flexible(
-                      child: Text(
+                    Text(
                       CurrencyFormatter.format(displaySpent),
                       style: GoogleFonts.bricolageGrotesque(
                         fontSize: 26,
@@ -62,10 +81,11 @@ class SpendingThisMonthCard extends StatelessWidget {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    ),
                     const SizedBox(width: 4),
                     Text(
                       ' spent this month',
+                      maxLines: 1,
+                      softWrap: false,
                       style: GoogleFonts.dmSans(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
@@ -73,6 +93,7 @@ class SpendingThisMonthCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                  ),
                 ),
                 const SizedBox(height: 14),
 

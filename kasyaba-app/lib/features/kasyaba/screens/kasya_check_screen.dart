@@ -655,7 +655,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 key: const ValueKey('kasya-amount'),
                 controller: _amountController,
                 inputFormatters: [currencyAmountInputFormatter],
-                keyboardType: TextInputType.number,
+                keyboardType: kAmountKeyboard,
                 textInputAction: TextInputAction.done,
                 onChanged: (_) => setState(() {}),
                 style: style,
@@ -1021,9 +1021,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 runSpacing: 4,
                 children: [
                   Text(
-                    check.percentUsed == null
-                        ? 'This costs ${CurrencyFormatter.format(check.costToday)}'
-                        : 'This costs ${CurrencyFormatter.format(check.costToday)} · ${check.percentUsed}% used',
+                    'This costs ${CurrencyFormatter.format(check.costToday)}',
                     key: const ValueKey('kasya-percent-used'),
                     style: _muted(12.5),
                   ),
@@ -1085,13 +1083,26 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 _textLine(
                   'Then each month',
                   '${CurrencyFormatter.format(plan.monthlyInstallment)} × ${_tenureMonths - 1}',
+                  help: Formulas.installmentMonthly,
                 ),
                 if (plan.totalInterest > 0)
-                  _line('Total interest', plan.totalInterest),
+                  _line(
+                    'Total interest',
+                    plan.totalInterest,
+                    help: Formulas.totalInterest,
+                  ),
                 if (room != null)
-                  _line('Free money each month', room.room),
+                  _line(
+                    'Free money each month',
+                    room.room,
+                    help: Formulas.freeMoneyEachMonth,
+                  ),
               ],
-              _line('Left after buying', check.safeCashLeft),
+              _line(
+                'Left after buying',
+                check.safeCashLeft,
+                help: Formulas.leftAfterBuying,
+              ),
             ],
           ),
         ),
@@ -1379,7 +1390,11 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
           _line('Goal savings', -estimate.goalSavings),
           if (estimate.shortfall > 0)
             _line('Shortfall before your next pay', -estimate.shortfall),
-          _line('Estimated money after bills', estimate.safeCash),
+          _line(
+            'Estimated money after bills',
+            estimate.safeCash,
+            help: Formulas.estimatedAfterBills,
+          ),
           const SizedBox(height: 4),
           Text(
             'This assumes you are paid as expected. Money left over from before your next pay is not counted, and your spending can still change.',
@@ -1395,15 +1410,16 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     );
   }
 
-  Widget _line(String label, double amount) =>
-      _textLine(label, CurrencyFormatter.format(amount));
+  Widget _line(String label, double amount, {Widget? help}) =>
+      _textLine(label, CurrencyFormatter.format(amount), help: help);
 
-  Widget _textLine(String label, String value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
+  Widget _textLine(String label, String value, {Widget? help}) => Padding(
+    padding: EdgeInsets.symmetric(vertical: help == null ? 7 : 0),
     child: Row(
       children: [
         // A long label wraps; the amount keeps its place on the right.
         Expanded(child: Text(label, style: _muted(13.5))),
+        ?help,
         const SizedBox(width: 12),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 170),

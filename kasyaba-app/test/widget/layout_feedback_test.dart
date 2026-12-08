@@ -83,10 +83,10 @@ void main() {
       );
 
       // The transfer is in neither total.
-      expect(find.text('₱800'), findsOneWidget);
-      expect(find.text('₱150'), findsOneWidget);
+      expect(find.text('₱800.00'), findsOneWidget);
+      expect(find.text('₱150.00'), findsOneWidget);
       expect(
-        find.textContaining('₱500 moved between your wallets'),
+        find.textContaining('₱500.00 moved between your wallets'),
         hasTransfer ? findsOneWidget : findsNothing,
       );
     });
