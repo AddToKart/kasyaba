@@ -15,7 +15,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/percent.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
-import '../../../shared/widgets/formula_help.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_card.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
@@ -342,7 +342,10 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
             children: [
               _DetailRow(
                 label: 'Remaining',
-                help: Formulas.goalRemaining,
+                help: FormulaExamples.goalRemaining(
+                  goal.targetAmount,
+                  goal.currentAmount,
+                ),
                 value: CurrencyFormatter.format(remaining),
               ),
               Divider(color: context.kColors.divider, height: 16),
@@ -350,7 +353,13 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
               Divider(color: context.kColors.divider, height: 16),
               _DetailRow(
                 label: 'Save each pay',
-                help: goal.isFlexible ? null : Formulas.goalPerPayday,
+                help: goal.isFlexible
+                    ? null
+                    : FormulaExamples.goalPerPayday(
+                        remaining: remaining,
+                        paysLeft: paydaysLeft,
+                        perPayday: perPayday,
+                      ),
                 value: goal.isFlexible
                     ? 'When you can'
                     : CurrencyFormatter.format(perPayday),
@@ -359,7 +368,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
                 Divider(color: context.kColors.divider, height: 16),
                 _DetailRow(
                   label: 'Pays left',
-                  help: Formulas.paysLeft,
+                  help: FormulaExamples.paysLeft(paydaysLeft, targetDateTime),
                   value: '$paydaysLeft',
                 ),
               ],
@@ -485,6 +494,10 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
               double.tryParse(item['amount']?.toString() ?? '0') ?? 0.0;
           final dateRaw = item['contributedAt']?.toString();
           final dt = calendarDay(dateRaw);
+          final account = item['account'];
+          final fromName = account is Map
+              ? account['name']?.toString()
+              : null;
           final dateFmt = dt != null
               ? DateFormat('MMM d, yyyy').format(dt)
               : 'Unknown date';
@@ -495,11 +508,27 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    dateFmt,
-                    style: GoogleFonts.dmSans(
-                      color: context.kColors.textSecondary,
-                      fontSize: 15,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          dateFmt,
+                          style: GoogleFonts.dmSans(
+                            color: context.kColors.textSecondary,
+                            fontSize: 15,
+                          ),
+                        ),
+                        if (fromName != null)
+                          Text(
+                            'From $fromName',
+                            key: const ValueKey('deposit-from'),
+                            style: GoogleFonts.dmSans(
+                              color: context.kColors.textSecondary,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   Text(

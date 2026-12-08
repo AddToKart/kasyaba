@@ -22,7 +22,7 @@ import '../../../core/utils/kasya_verdict.dart';
 import '../../../core/utils/next_payday_estimate.dart';
 import '../../../shared/widgets/account_picker_sheet.dart';
 import '../../../core/utils/validated_input.dart';
-import '../../../shared/widgets/formula_help.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
@@ -956,7 +956,12 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                       style: _display(28).copyWith(color: verdictColor),
                     ),
                   ),
-                  Formulas.kasyaVerdict,
+                  FormulaExamples.kasyaVerdict(
+                    check,
+                    subject: plan == null
+                        ? 'price of $_itemName'
+                        : 'first payment for $_itemName',
+                  ),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -1083,25 +1088,28 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 _textLine(
                   'Then each month',
                   '${CurrencyFormatter.format(plan.monthlyInstallment)} × ${_tenureMonths - 1}',
-                  help: Formulas.installmentMonthly,
+                  help: FormulaExamples.installmentMonthly(plan),
                 ),
                 if (plan.totalInterest > 0)
                   _line(
                     'Total interest',
                     plan.totalInterest,
-                    help: Formulas.totalInterest,
+                    help: FormulaExamples.totalInterest(plan),
                   ),
                 if (room != null)
                   _line(
                     'Free money each month',
                     room.room,
-                    help: Formulas.freeMoneyEachMonth,
+                    help: FormulaExamples.freeMoney(
+                      room,
+                      monthlyInstallment: plan.monthlyInstallment,
+                    ),
                   ),
               ],
               _line(
                 'Left after buying',
                 check.safeCashLeft,
-                help: Formulas.leftAfterBuying,
+                help: FormulaExamples.leftAfterBuying(check),
               ),
             ],
           ),
@@ -1393,7 +1401,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
           _line(
             'Estimated money after bills',
             estimate.safeCash,
-            help: Formulas.estimatedAfterBills,
+            help: FormulaExamples.estimatedAfterBills(estimate),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1550,8 +1558,7 @@ class _Segments extends StatelessWidget {
                   AppHaptics.selectionClick();
                   onSelected(i);
                 },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
+                child: Container(
                   height: 40,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(

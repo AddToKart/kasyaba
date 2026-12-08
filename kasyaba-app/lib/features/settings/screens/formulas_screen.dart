@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/theme/kasyaba_color_scheme.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/formula_help.dart';
 
 /// "How we calculate": every formula the app uses in one searchable list, so
@@ -16,12 +17,14 @@ class FormulasScreen extends StatefulWidget {
 
 class _FormulasScreenState extends State<FormulasScreen> {
   String _query = '';
+  final Map<String, List<String>> _samples = FormulaExamples.samples();
 
   bool _matches(FormulaHelp item) {
     final text = [
       item.title,
       item.meaning,
       ...item.formula,
+      ...?_samples[item.title],
       ?item.note,
     ].join(' ').toLowerCase();
     return _query
@@ -101,7 +104,10 @@ class _FormulasScreenState extends State<FormulasScreen> {
                         itemCount: items.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (context, index) =>
-                            _FormulaCard(item: items[index]),
+                            _FormulaCard(
+                              item: items[index],
+                              sample: _samples[items[index].title],
+                            ),
                       ),
               ),
             ],
@@ -114,8 +120,9 @@ class _FormulasScreenState extends State<FormulasScreen> {
 
 class _FormulaCard extends StatelessWidget {
   final FormulaHelp item;
+  final List<String>? sample;
 
-  const _FormulaCard({required this.item});
+  const _FormulaCard({required this.item, this.sample});
 
   @override
   Widget build(BuildContext context) {
@@ -173,6 +180,48 @@ class _FormulaCard extends StatelessWidget {
               ],
             ),
           ),
+          if (sample != null && sample!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              'EXAMPLE',
+              style: GoogleFonts.dmSans(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1,
+                color: colors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              key: ValueKey('formula-sample-${item.title}'),
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colors.cardHero,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: colors.cardBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final line in sample!)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Text(
+                        line,
+                        style: GoogleFonts.dmSans(
+                          fontSize: 14,
+                          fontWeight: line.startsWith('=')
+                              ? FontWeight.w800
+                              : FontWeight.w500,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
           if (item.note != null) ...[
             const SizedBox(height: 8),
             Text(

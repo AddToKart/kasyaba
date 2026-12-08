@@ -13,7 +13,7 @@ import '../../../core/utils/percent.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../../transactions/widgets/category_picker_sheet.dart';
-import '../../../shared/widgets/formula_help.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
@@ -290,7 +290,7 @@ class BudgetsScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              Formulas.budgetLeft,
+              FormulaExamples.budgetLeft(status.totalBudget, status.totalSpent),
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -355,7 +355,11 @@ class BudgetsScreen extends ConsumerWidget {
                     'Budget ${CurrencyFormatter.format(status.totalBudget)}',
                     style: muted,
                   ),
-                  Formulas.budgetSpent,
+                  FormulaExamples.budgetSpent(
+                    status.totalSpent,
+                    status.totalBudget,
+                    shownPercent: shownPercent,
+                  ),
                 ],
               ),
             ],

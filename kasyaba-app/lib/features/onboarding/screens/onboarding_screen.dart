@@ -18,6 +18,7 @@ import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/pill_button.dart';
+import '../../transactions/widgets/category_picker_sheet.dart' show CategoryChoicePill;
 import '../../transactions/widgets/wallet_picker_sheet.dart';
 
 /// The bill chips follow the expense groups of the PSA Family Income and
@@ -1448,23 +1449,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   );
 
   Widget _chip(String label, bool selected, VoidCallback onTap) {
-    final colors = context.kColors;
-    return FilterChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) {
+    // The same pill as every other choice in the app: it changes at once and
+    // never changes size, so the others do not move or flicker.
+    return CategoryChoicePill(
+      label: label,
+      isSelected: selected,
+      onTap: () {
         AppHaptics.selectionClick();
         onTap();
       },
-      showCheckmark: true,
-      checkmarkColor: colors.onPrimaryButton,
-      selectedColor: colors.primaryButton,
-      backgroundColor: colors.canvas,
-      side: BorderSide(color: colors.cardBorderStrong),
-      shape: const StadiumBorder(),
-      labelStyle: _strong(
-        14,
-      ).copyWith(color: selected ? colors.onPrimaryButton : colors.textPrimary),
     );
   }
 

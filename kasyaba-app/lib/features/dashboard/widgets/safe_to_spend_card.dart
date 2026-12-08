@@ -8,7 +8,7 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/forecast_guidance.dart';
-import '../../../shared/widgets/formula_help.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/motion_components.dart';
 
 /// The daily budget: what to spend today so the money lasts until payday.
@@ -121,7 +121,7 @@ class SafeToSpendCard extends StatelessWidget {
                 const SizedBox(height: 14),
                 Container(height: 1, color: colors.cardBorder),
                 const SizedBox(height: 10),
-                _row(context, 'Total Balance', _money(calc.cash), help: Formulas.totalBalance),
+                _row(context, 'Total Balance', _money(calc.cash), help: FormulaExamples.totalBalance(calc.cash)),
               ],
             ],
           ),
@@ -150,7 +150,10 @@ class SafeToSpendCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Formulas.dailyLimit,
+              FormulaExamples.dailyBudget(
+                calc,
+                calculateDailyBudget(calc, spentToday: spentToday),
+              ),
               if (onToggleVisibility != null)
                 SpringTouch(
                   scaleDown: 0.85,
@@ -277,7 +280,7 @@ class SafeToSpendCard extends StatelessWidget {
               key: const ValueKey('safe-to-spend-left-today'),
               style: style.copyWith(color: over ? colors.danger : null),
             ),
-            Formulas.leftToday,
+            FormulaExamples.leftToday(budget),
           ],
         ),
       ],
@@ -363,7 +366,7 @@ class SafeToSpendCard extends StatelessWidget {
       const SizedBox(height: 14),
       Container(height: 1, color: colors.cardBorder),
       const SizedBox(height: 10),
-      _row(context, 'Total Balance', _money(calc.cash), help: Formulas.totalBalance),
+      _row(context, 'Total Balance', _money(calc.cash), help: FormulaExamples.totalBalance(calc.cash)),
     ];
   }
 

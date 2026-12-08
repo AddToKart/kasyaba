@@ -829,6 +829,23 @@ extension TransactionEntryStatus on TransactionEntry {
 
   bool get isTransfer => type == 'transfer';
 
+  /// Money set aside for a goal. It leaves the account it came from.
+  bool get isGoalDeposit => type == 'goal_deposit';
+
+  /// Money moved from one place to another: a transfer or a goal deposit.
+  bool get isMovement => isTransfer || isGoalDeposit;
+
+  /// Where the money went, for a transfer or a goal deposit. The server
+  /// titles them "Transfer to (wallet)" and "Deposit to (goal)".
+  String? get destinationName {
+    for (final prefix in const ['Transfer to ', 'Deposit to ']) {
+      if (isMovement && title.startsWith(prefix)) {
+        return title.substring(prefix.length);
+      }
+    }
+    return null;
+  }
+
   /// An expense saved without a name; it is stored as "Expense".
   bool get isUnnamed =>
       isExpense &&

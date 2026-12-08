@@ -237,9 +237,7 @@ class _PlanSegments extends StatelessWidget {
                     AppHaptics.selectionClick();
                     context.go(item.path);
                   },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
+                  child: Container(
                     height: 44,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(

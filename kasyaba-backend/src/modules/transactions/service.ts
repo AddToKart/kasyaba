@@ -13,7 +13,7 @@ export interface UnifiedTransaction {
   amount: string;
   title: string;
   date: Date;
-  type: 'expense' | 'income' | 'transfer';
+  type: 'expense' | 'income' | 'transfer' | 'goal_deposit';
   status: 'planned' | 'posted' | 'cancelled';
   categoryName: string;
   notes: string | null;
@@ -31,6 +31,7 @@ function buildConditions(
   dateColumn: string,
   query: TransactionQuery,
   userId: string,
+  accountColumn: string | null = 'accountId',
 ): Prisma.Sql[] {
   const conditions: Prisma.Sql[] = [Prisma.sql`${Prisma.raw(`${alias}."userId"`)} = ${userId}`];
   if (query.from) {
@@ -39,8 +40,8 @@ function buildConditions(
   if (query.to) {
     conditions.push(Prisma.sql`${Prisma.raw(`${alias}."${dateColumn}"`)} <= ${parseDateOnlyEnd(query.to)}`);
   }
-  if (query.accountId) {
-    conditions.push(Prisma.sql`${Prisma.raw(`${alias}."accountId"`)} = ${query.accountId}`);
+  if (query.accountId && accountColumn) {
+    conditions.push(Prisma.sql`${Prisma.raw(`${alias}."${accountColumn}"`)} = ${query.accountId}`);
   }
   if (query.status) {
     conditions.push(Prisma.sql`${Prisma.raw(`${alias}."status"`)} = ${query.status}::"TransactionStatus"`);
@@ -66,12 +67,31 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
     incomeConditions.push(Prisma.sql`(i."source" ILIKE ${like} OR i."notes" ILIKE ${like})`);
   }
 
-  const transferConditions = buildConditions('t', 'transferredAt', query, userId);
+  // A transfer belongs to both of its wallets.
+  const transferConditions = buildConditions('t', 'transferredAt', query, userId, null);
+  if (query.accountId) {
+    transferConditions.push(
+      Prisma.sql`(t."fromAccountId" = ${query.accountId} OR t."toAccountId" = ${query.accountId})`,
+    );
+  }
   if (query.search) {
     const like = `%${escapeLike(query.search)}%`;
     transferConditions.push(
       Prisma.sql`(t."notes" ILIKE ${like} OR to_account."name" ILIKE ${like})`,
     );
+  }
+
+  // A deposit toward a goal: money leaves the account it came from. Deposits
+  // are always posted, so they only appear when posted entries are wanted.
+  const depositConditions: Prisma.Sql[] = [Prisma.sql`d."userId" = ${userId}`, Prisma.sql`d."accountId" IS NOT NULL`];
+  if (query.from) depositConditions.push(Prisma.sql`d."contributedAt" >= ${parseDateOnlyStart(query.from)}`);
+  if (query.to) depositConditions.push(Prisma.sql`d."contributedAt" <= ${parseDateOnlyEnd(query.to)}`);
+  if (query.accountId) depositConditions.push(Prisma.sql`d."accountId" = ${query.accountId}`);
+  if (query.status && query.status !== 'posted') depositConditions.push(Prisma.sql`FALSE`);
+  if (query.categoryId) depositConditions.push(Prisma.sql`FALSE`);
+  if (query.search) {
+    const like = `%${escapeLike(query.search)}%`;
+    depositConditions.push(Prisma.sql`(d."notes" ILIKE ${like} OR g."name" ILIKE ${like})`);
   }
 
   return Prisma.sql`
@@ -131,6 +151,25 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
     FROM "account_transfers" t
     JOIN "financial_accounts" to_account ON to_account."id" = t."toAccountId"
     WHERE ${Prisma.join(transferConditions, ' AND ')}
+
+    UNION ALL
+
+    SELECT
+      d."id",
+      d."accountId",
+      NULL::text AS "categoryId",
+      d."amount"::text AS "amount",
+      CONCAT('Deposit to ', g."name") AS "title",
+      d."contributedAt" AS "date",
+      'goal_deposit'::text AS "type",
+      'posted'::text AS "status",
+      'Goal deposit'::text AS "categoryName",
+      d."notes",
+      FALSE AS "isBill",
+      d."createdAt"
+    FROM "savings_contributions" d
+    JOIN "savings_goals" g ON g."id" = d."goalId"
+    WHERE ${Prisma.join(depositConditions, ' AND ')}
   `;
 }
 
@@ -264,7 +303,7 @@ export async function getBalanceAfter(userId: string, id: string) {
       SELECT "id", "toAccountId", "amount", "transferredAt", "createdAt", "status"::text, FALSE
         FROM "account_transfers" WHERE "userId" = ${userId}
       UNION ALL
-      SELECT "id", "accountId", -"amount", "contributedAt", "createdAt", 'posted', FALSE
+      SELECT "id", "accountId", -"amount", "contributedAt", "createdAt", 'posted', TRUE
         FROM "savings_contributions" WHERE "userId" = ${userId} AND "accountId" IS NOT NULL
     ),
     target AS (

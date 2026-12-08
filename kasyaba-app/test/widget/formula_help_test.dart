@@ -64,6 +64,16 @@ void main() {
     expect(find.text('Total interest'), findsOneWidget);
     expect(find.text('Daily budget'), findsNothing);
 
+    // Each card can show a worked example, e.g. a ₱50,000 phone.
+    await tester.enterText(find.byKey(const ValueKey('formulas-search')), 'phone');
+    await qaSettle(tester);
+    expect(
+      find.byKey(const ValueKey('formula-sample-Kasya, Medyo kasya, Hindi kasya')),
+      findsOneWidget,
+    );
+    expect(find.text('× 100 = 156.25%'), findsOneWidget);
+    expect(find.text('= Hindi kasya (over 100%)'), findsOneWidget);
+
     await tester.enterText(find.byKey(const ValueKey('formulas-search')), 'zzzz');
     await qaSettle(tester);
     expect(find.byKey(const ValueKey('formulas-empty')), findsOneWidget);

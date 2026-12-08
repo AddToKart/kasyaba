@@ -11,7 +11,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/money_coming.dart';
 import '../../../core/utils/month_end.dart';
-import '../../../shared/widgets/formula_help.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../widgets/dashboard_tokens.dart';
 
 /// "Money coming in": the next pay, the paydays and extra money after it, and
@@ -334,7 +334,7 @@ class _MonthEndCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Formulas.byMonthEnd,
+              FormulaExamples.byMonthEnd(m),
             ],
           ),
           const SizedBox(height: 6),
@@ -398,7 +398,7 @@ class _MonthEndCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Formulas.monthEndPerDay,
+                FormulaExamples.monthEndPerDay(m),
               ],
             ),
           ],

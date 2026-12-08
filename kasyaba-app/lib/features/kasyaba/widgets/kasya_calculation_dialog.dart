@@ -104,6 +104,11 @@ class _KasyaCalculationDialog extends StatelessWidget {
               valueColor: colors.danger,
               detail: goalNames.isEmpty ? null : goalNames,
             ),
+            _note(
+              context,
+              '${_money(calc.cash)} − ${_money(calc.billsDue)} − '
+              '${_money(calc.savings)} − ${_money(calc.plannedExpenses)}',
+            ),
             _row(
               context,
               'Planned expenses before your next pay',
@@ -142,7 +147,10 @@ class _KasyaCalculationDialog extends StatelessWidget {
                     ? 'Nothing left after bills'
                     : '${check.percentUsed}%',
                 bold: true,
-                detail: 'Price ÷ money after bills × 100',
+                detail: check.percentUsed == null
+                    ? 'Nothing is left after bills.'
+                    : '${_money(check.costToday)} ÷ ${_money(calc.amount)} × 100 = '
+                          '${(CurrencyFormatter.toCentavos(check.costToday) * 100 / CurrencyFormatter.toCentavos(calc.amount)).toStringAsFixed(2)}%',
               ),
               _note(
                 context,
@@ -173,7 +181,14 @@ class _KasyaCalculationDialog extends StatelessWidget {
                 valueColor: colors.danger,
               ),
               Divider(color: colors.divider),
-              _row(context, 'Free money each month', _money(room.room), bold: true),
+              _row(
+                context,
+                'Free money each month',
+                _money(room.room),
+                bold: true,
+                detail:
+                    '${_money(room.lowestMonthPay)} − ${_money(room.monthlyBills)} − ${_money(room.goalSavings)}',
+              ),
               _note(
                 context,
                 'The monthly payment ÷ free money each month works like the first check: 50% or less is Kasya, up to 100% is Medyo kasya, over 100% is Hindi kasya. The final answer is the lower of the two checks.',

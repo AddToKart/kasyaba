@@ -12,6 +12,7 @@ import '../../../core/utils/onboarding_answers.dart';
 import '../../../core/utils/profile_summary.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/app_sheet.dart';
+import '../../transactions/widgets/category_picker_sheet.dart' show CategoryChoicePill;
 import 'edit_sheet.dart';
 
 /// "Edit: Salary". The same questions as the quick setup, so the pay can be
@@ -163,23 +164,15 @@ class _EditPaySheetState extends ConsumerState<EditPaySheet> {
   }
 
   Widget _chip(String label, bool selected, VoidCallback onTap) {
-    final colors = context.kColors;
-    return FilterChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) {
+    // The same pill as every other choice in the app: it changes at once and
+    // never changes size, so the others do not move or flicker.
+    return CategoryChoicePill(
+      label: label,
+      isSelected: selected,
+      onTap: () {
         AppHaptics.selectionClick();
         onTap();
       },
-      showCheckmark: true,
-      checkmarkColor: colors.onPrimaryButton,
-      selectedColor: colors.primaryButton,
-      backgroundColor: colors.canvas,
-      side: BorderSide(color: colors.cardBorderStrong),
-      shape: const StadiumBorder(),
-      labelStyle: sheetStrong(context, 14).copyWith(
-        color: selected ? colors.onPrimaryButton : colors.textPrimary,
-      ),
     );
   }
 

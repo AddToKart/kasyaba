@@ -10,7 +10,7 @@ import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/category_groups.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
-import '../../../shared/widgets/formula_help.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../transactions/widgets/category_picker_sheet.dart';
 import '../widgets/dashboard_tokens.dart';
 
@@ -185,7 +185,9 @@ class _Body extends StatelessWidget {
                   ),
                 ),
               ),
-              Formulas.spentThisMonth,
+              FormulaExamples.spentByCategory([
+                for (final c in sorted) MapEntry(c.categoryName, c.total),
+              ], total),
             ],
           ),
         ),
@@ -217,7 +219,11 @@ class _Body extends StatelessWidget {
                     ),
                   ),
                 ),
-                Formulas.categoryShare,
+                FormulaExamples.categoryShare(
+                  category: sorted.first.categoryName,
+                  spent: sorted.first.total,
+                  total: categoryTotal,
+                ),
               ],
             ),
           ),

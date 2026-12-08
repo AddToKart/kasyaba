@@ -7,6 +7,7 @@ import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/app/router/router.dart';
 import 'package:kasyaba/features/onboarding/screens/onboarding_screen.dart';
 import 'package:kasyaba/features/tour/tour.dart';
+import 'package:kasyaba/features/transactions/widgets/category_picker_sheet.dart';
 import 'package:kasyaba/shared/widgets/pill_button.dart';
 
 import 'support/qa_harness.dart';
@@ -25,8 +26,8 @@ Future<void> _tap(WidgetTester tester, String text) async {
 }
 
 bool _anyChipSelected(WidgetTester tester) => tester
-    .widgetList<FilterChip>(find.byType(FilterChip))
-    .any((chip) => chip.selected);
+    .widgetList<CategoryChoicePill>(find.byType(CategoryChoicePill))
+    .any((chip) => chip.isSelected);
 
 Future<void> _enter(WidgetTester tester, String key, String value) async {
   await tester.enterText(find.byKey(ValueKey(key)), value);
@@ -483,6 +484,50 @@ void main() {
     await tester.tap(find.text('Daily'));
     await qaSettle(tester);
     expect(find.text('Daily allowance'), findsOneWidget);
+  });
+
+  testWidgets('picking a way to get paid changes only that choice: no flicker, no jump', (
+    tester,
+  ) async {
+    await _open(tester);
+    await _tap(tester, 'Employee');
+    await _continue(tester);
+
+    final labels = ['Daily', 'Weekly', 'Monthly', 'Twice a Month'];
+    Map<String, Rect> rects() => {
+      for (final l in labels) l: tester.getRect(find.text(l)),
+    };
+    final before = rects();
+
+    for (final label in labels) {
+      await tester.tap(find.text(label));
+      // One frame after the tap: nothing is half way between two looks.
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(rects(), before, reason: 'choices moved when $label was picked');
+
+      // Only the tapped choice is selected.
+      final selected = tester
+          .widgetList<CategoryChoicePill>(find.byType(CategoryChoicePill))
+          .where((pill) => pill.isSelected)
+          .map((pill) => pill.label)
+          .toList();
+      expect(selected, [label]);
+      // The tapped one looks selected on that very frame, not a few later.
+      final box = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.widgetWithText(CategoryChoicePill, label),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final decoration = box.decoration! as BoxDecoration;
+      expect(decoration.color, isNot(Colors.transparent));
+      await qaSettle(tester);
+    }
+    // No Material chip is left, since its checkmark changed the width.
+    expect(find.byType(FilterChip), findsNothing);
   });
 
   testWidgets('an employee still has all four ways to get paid', (

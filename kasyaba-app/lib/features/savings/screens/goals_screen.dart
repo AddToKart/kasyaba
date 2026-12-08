@@ -12,7 +12,7 @@ import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../shared/widgets/formula_help.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_card.dart';
@@ -225,7 +225,10 @@ class GoalsScreen extends ConsumerWidget {
                                                 context.kColors.textSecondary,
                                           ),
                                         ),
-                                        Formulas.totalSaved,
+                                        FormulaExamples.totalSaved(
+                                          [for (final g in goals) g.currentAmount],
+                                          totalSaved,
+                                        ),
                                       ],
                                     ),
                                     const SizedBox(height: 4),

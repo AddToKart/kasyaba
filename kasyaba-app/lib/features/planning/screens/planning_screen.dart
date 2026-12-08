@@ -9,7 +9,7 @@ import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
-import '../../../shared/widgets/formula_help.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/motion_components.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
@@ -306,7 +306,7 @@ class _SafeSpendHeroCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (missingBills == 0) Formulas.safeToSpend,
+                  if (missingBills == 0) FormulaExamples.moneyAfterBills(safeSpendCalc),
                   if (missingBills == 0) ...[
                     const SizedBox(width: 8),
                     _StatusPill(status: status),

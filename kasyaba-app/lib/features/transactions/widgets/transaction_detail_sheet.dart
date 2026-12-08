@@ -21,7 +21,8 @@ Future<String?> showTransactionDetailSheet(
     builder: (sheetContext) {
       final colors = sheetContext.kColors;
       final t = transaction;
-      final sign = t.isTransfer ? '' : (t.isExpense ? '−' : '+');
+      final sign = t.isMovement ? '' : (t.isExpense ? '−' : '+');
+      final destination = t.destinationName;
       final isToday = DateUtils.isSameDay(t.date, DateTime.now());
       final date = isToday
           ? 'Today, ${DateFormat('MMM d').format(t.date)}'
@@ -39,8 +40,13 @@ Future<String?> showTransactionDetailSheet(
       );
 
       final rows = [
-        if (accountName != null) ('Account', accountName),
-        ('Category', t.categoryName),
+        // A transfer or a goal deposit says where the money came from and
+        // where it went.
+        if (t.isMovement && accountName != null) ('From', accountName),
+        if (t.isMovement && destination != null)
+          ('To', t.isGoalDeposit ? '$destination (goal)' : destination),
+        if (!t.isMovement && accountName != null) ('Account', accountName),
+        if (!t.isMovement) ('Category', t.categoryName),
         ('Date', date),
         if (notes.isNotEmpty) ('Note', notes),
         if (t.isAwaitingConfirmation)
@@ -65,7 +71,9 @@ Future<String?> showTransactionDetailSheet(
                     border: Border.all(color: colors.cardBorderStrong),
                   ),
                   child: Icon(
-                    t.isTransfer
+                    t.isGoalDeposit
+                        ? Icons.savings_outlined
+                        : t.isTransfer
                         ? Icons.swap_horiz_rounded
                         : CategoryIconHelper.getIcon(t.categoryName),
                     color: colors.textPrimary,
@@ -97,7 +105,7 @@ Future<String?> showTransactionDetailSheet(
               style: GoogleFonts.bricolageGrotesque(
                 fontSize: 34,
                 fontWeight: FontWeight.w700,
-                color: t.isTransfer
+                color: t.isMovement
                     ? colors.textPrimary
                     : (t.isExpense ? colors.danger : colors.success),
               ),
@@ -164,9 +172,16 @@ Future<String?> showTransactionDetailSheet(
               ),
             ),
             const SizedBox(height: 14),
+            if (t.isGoalDeposit)
+              Text(
+                'This deposit is part of your goal. Open the goal to see it '
+                'with the other deposits.',
+                style: muted,
+              )
+            else
             Row(
               children: [
-                if (!t.isTransfer) ...[
+                if (!t.isMovement) ...[
                   Expanded(
                     child: PillButton(
                       label: 'Edit',

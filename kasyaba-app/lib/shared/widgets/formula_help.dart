@@ -19,6 +19,13 @@ class FormulaHelp extends StatelessWidget {
   /// An optional note under the formula.
   final String? note;
 
+  /// The same formula worked out with real numbers, one line each. A line that
+  /// starts with "=" is the answer. Empty when there are no numbers to show.
+  final List<String> example;
+
+  /// The small heading above [example].
+  final String exampleLabel;
+
   final double size;
 
   const FormulaHelp({
@@ -27,8 +34,27 @@ class FormulaHelp extends StatelessWidget {
     required this.meaning,
     required this.formula,
     this.note,
+    this.example = const [],
+    this.exampleLabel = 'With your numbers',
     this.size = 18,
   });
+
+  /// This formula with [lines] worked out under it.
+  FormulaHelp withExample(
+    List<String> lines, {
+    String label = 'With your numbers',
+    String? extraNote,
+  }) => FormulaHelp(
+    title: title,
+    meaning: meaning,
+    formula: formula,
+    note: extraNote == null
+        ? note
+        : (note == null ? extraNote : '$note $extraNote'),
+    example: lines,
+    exampleLabel: label,
+    size: size,
+  );
 
   Future<void> _open(BuildContext context) {
     return showKasyabaSheet<void>(
@@ -94,6 +120,47 @@ class FormulaHelp extends StatelessWidget {
                   ],
                 ),
               ),
+              if (example.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  exampleLabel.toUpperCase(),
+                  style: GoogleFonts.dmSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1,
+                    color: colors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  key: const ValueKey('formula-example'),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: colors.cardHero,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: colors.cardBorderStrong),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final line in example)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Text(
+                            line,
+                            style: GoogleFonts.dmSans(
+                              fontSize: 15,
+                              fontWeight: line.startsWith('=')
+                                  ? FontWeight.w800
+                                  : FontWeight.w500,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               if (note != null) ...[
                 const SizedBox(height: 12),
                 Text(

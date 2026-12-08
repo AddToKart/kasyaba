@@ -14,6 +14,7 @@ import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
+import '../../../shared/widgets/popup_form.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../../../core/utils/validated_input.dart';
 
@@ -79,6 +80,18 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
     final accountId = _effectiveAccountId(accounts);
     if (accountId == null) {
       setState(() => _errorMessage = 'No wallets available yet');
+      return;
+    }
+
+    // The money has to be in the wallet it comes from.
+    final balance = ref.read(accountBalancesProvider).valueOrNull?[accountId];
+    if (balance != null && amount > balance) {
+      final name = accounts.firstWhere((a) => a.id == accountId).name;
+      setState(
+        () => _errorMessage =
+            '$name only has ${CurrencyFormatter.format(balance < 0 ? 0 : balance)}. '
+            'Pick a wallet with enough money.',
+      );
       return;
     }
 
@@ -211,64 +224,18 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
             ),
             const SizedBox(height: 16),
 
-            // ── Amount Display & Seamless Input ──────────────────
-            Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    '₱',
-                    style: GoogleFonts.bricolageGrotesque(
-                      color: context.kColors.textSecondary,
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  IntrinsicWidth(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 96),
-                      child: TextField(
-                        controller: _amountController,
-                        keyboardType: kAmountKeyboard,
-                        inputFormatters: [currencyAmountInputFormatter],
-                        textAlign: TextAlign.center,
-                        autofocus: true,
-                        onChanged: (_) => setState(() {}),
-                        style: GoogleFonts.bricolageGrotesque(
-                          color: context.kColors.textPrimary,
-                          fontSize: 44,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          filled: false,
-                          fillColor: Colors.transparent,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          errorBorder: InputBorder.none,
-                          disabledBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // ── Projected Impact Subtitle ────────────────────────
-            Center(
-              child: RichText(
+            // ── Amount, the same card the other add forms use ────
+            PopupAmountCard(
+              fieldKey: const ValueKey('deposit-amount'),
+              controller: _amountController,
+              inputFormatters: [currencyAmountInputFormatter],
+              onChanged: (_) => setState(() {}),
+              below: RichText(
                 textAlign: TextAlign.center,
                 text: TextSpan(
                   style: GoogleFonts.dmSans(
                     color: context.kColors.textSecondary,
-                    fontSize: 14,
+                    fontSize: 13,
                   ),
                   children: [
                     TextSpan(
@@ -287,99 +254,82 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
                 ),
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
 
-            // ── From Wallet Card (Node 11:1881) — tappable wallet picker ──
+            // ── From: the wallet the money comes out of ──────────
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: accounts.isEmpty
                   ? null
                   : () => _pickWallet(accounts, balances),
-              child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 21,
-                vertical: 18.5,
-              ),
-              decoration: BoxDecoration(
-                color: context.kColors.inputFill,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: context.kColors.cardBorder),
-              ),
               child: selectedAccount != null
-                  ? Row(
-                      children: [
-                        SizedBox(
-                          width: 72,
-                          child: Text(
-                            'From',
-                            style: GoogleFonts.dmSans(
-                              color: context.kColors.textSecondary,
-                              fontSize: 14,
+                  ? PopupRowCard(
+                      label: 'From',
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  selectedAccount.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.dmSans(
+                                    color: context.kColors.textPrimary,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  selectedBalance != null
+                                      ? CurrencyFormatter.format(
+                                          selectedBalance,
+                                        )
+                                      : '—',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.dmSans(
+                                    color: context.kColors.textSecondary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            selectedAccount.name,
-                            style: GoogleFonts.dmSans(
-                              color: context.kColors.textPrimary,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          selectedBalance != null
-                              ? CurrencyFormatter.format(selectedBalance)
-                              : '—',
-                          style: GoogleFonts.dmSans(
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
                             color: context.kColors.textSecondary,
-                            fontSize: 14,
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     )
-                  : Text(
-                      walletUnavailableMessage,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.dmSans(
-                        color: accountsAsync.hasError
-                            ? context.kColors.danger
-                            : context.kColors.textSecondary,
-                        fontSize: 14,
+                  : PopupRowCard(
+                      label: 'From',
+                      child: Text(
+                        walletUnavailableMessage,
+                        style: GoogleFonts.dmSans(
+                          color: accountsAsync.hasError
+                              ? context.kColors.danger
+                              : context.kColors.textSecondary,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
-              ),
             ),
             const SizedBox(height: 10),
 
             // ── To: the goal the money goes into ─────────────────
-            Container(
+            PopupRowCard(
               key: const ValueKey('deposit-to'),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 21,
-                vertical: 18.5,
-              ),
-              decoration: BoxDecoration(
-                color: context.kColors.inputFill,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: context.kColors.cardBorder),
-              ),
+              label: 'To',
               child: Row(
                 children: [
-                  SizedBox(
-                    width: 72,
-                    child: Text(
-                      'To',
-                      style: GoogleFonts.dmSans(
-                        color: context.kColors.textSecondary,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
                   Expanded(
                     child: Text(
                       widget.goal.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: context.kColors.textPrimary,
                         fontSize: 16,

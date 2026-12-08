@@ -20,7 +20,7 @@ import '../../../core/utils/category_icon_helper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
-import '../../../shared/widgets/formula_help.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
@@ -177,6 +177,20 @@ Future<void> _showTransactionActions(
       'Stored locally',
       subtitle: 'Will automatically sync once connected.',
       icon: Icons.cloud_queue_rounded,
+    );
+    return;
+  }
+
+  // A goal deposit is looked at here and managed on its goal.
+  if (transaction.isGoalDeposit) {
+    final accounts = ref.read(accountsProvider).valueOrNull ?? const [];
+    await showTransactionDetailSheet(
+      context,
+      transaction: transaction,
+      accountName: accounts
+          .where((account) => account.id == transaction.accountId)
+          .firstOrNull
+          ?.name,
     );
     return;
   }
@@ -488,8 +502,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   bool _matchesType(TransactionEntry t) => switch (_activeFilter) {
     'Expenses' => t.isExpense,
-    'Income' => !t.isExpense && !t.isTransfer,
-    'Transfers' => t.isTransfer,
+    'Income' => !t.isExpense && !t.isMovement,
+    'Transfers' => t.isMovement,
     _ => true,
   };
 
@@ -513,7 +527,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   /// Income adds, spending subtracts, and transfers move nothing in or out.
   static double _signed(TransactionEntry t) =>
-      t.isTransfer ? 0 : (t.isExpense ? -t.amount : t.amount);
+      t.isMovement ? 0 : (t.isExpense ? -t.amount : t.amount);
 
   static String _signedMoney(double value) {
     return CurrencyFormatter.withSign(value > 0 ? '+' : '−', value);
@@ -676,6 +690,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final today = DateUtils.dateOnly(DateTime.now());
     var income = 0.0;
     var spent = 0.0;
+    var incomeCount = 0;
+    var spentCount = 0;
     var moved = 0.0;
     for (final t in transactions) {
       if (!DateUtils.isSameMonth(t.date, _currentMonth)) continue;
@@ -683,12 +699,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           DateUtils.dateOnly(t.date).isAfter(today)) {
         continue;
       }
-      if (t.isTransfer) {
+      if (t.isGoalDeposit) {
+        continue;
+      } else if (t.isTransfer) {
         moved += t.amount;
       } else if (t.isExpense) {
         spent += t.amount;
+        spentCount++;
       } else {
         income += t.amount;
+        incomeCount++;
       }
     }
 
@@ -769,7 +789,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   children: [
                     Text('Net ', style: _muted(13)),
                     Text(_signedMoney(income - spent), style: _strong(13)),
-                    Formulas.netThisMonth,
+                    FormulaExamples.netThisMonth(income, spent),
                   ],
                 ),
               ),
@@ -780,9 +800,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       const SizedBox(height: 10),
       Row(
         children: [
-          Expanded(child: _totalCard('Income', income, colors.success, Formulas.incomeThisMonth)),
+          Expanded(child: _totalCard('Income', income, colors.success, FormulaExamples.incomeThisMonth(income, incomeCount))),
           const SizedBox(width: 10),
-          Expanded(child: _totalCard('Spent', spent, colors.danger, Formulas.spentThisMonthTotal)),
+          Expanded(child: _totalCard('Spent', spent, colors.danger, FormulaExamples.spentThisMonthTotal(spent, spentCount))),
         ],
       ),
       // Says where transfers went, since they are in neither total.
@@ -943,8 +963,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   Widget _row(TransactionEntry t, String? accountName, bool showDate) {
     final colors = context.kColors;
-    final sign = t.isTransfer ? '' : (t.isExpense ? '−' : '+');
-    final color = t.isTransfer
+    final sign = t.isMovement ? '' : (t.isExpense ? '−' : '+');
+    final color = t.isMovement
         ? colors.textPrimary
         : (t.isExpense ? colors.danger : colors.success);
     final tag = t.isSyncFailed
@@ -963,11 +983,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         : tag == 'Bill'
         ? colors.textSecondary
         : colors.warning;
-    // The server titles a transfer "Transfer to <wallet>".
-    const toPrefix = 'Transfer to ';
-    final destination = t.isTransfer && t.title.startsWith(toPrefix)
-        ? t.title.substring(toPrefix.length)
-        : null;
+    final destination = t.destinationName;
     final subtitle = [
       ?t.categoryUnderTitle,
       if (showDate) DateFormat('MMM d').format(t.date),
@@ -991,7 +1007,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 border: Border.all(color: colors.cardBorderStrong),
               ),
               child: Icon(
-                t.isTransfer
+                t.isGoalDeposit
+                    ? Icons.savings_outlined
+                    : t.isTransfer
                     ? Icons.swap_horiz_rounded
                     : CategoryIconHelper.getIcon(t.categoryName),
                 size: 20,

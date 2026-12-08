@@ -7,7 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
-import '../../../shared/widgets/formula_help.dart';
+import '../../../shared/widgets/formula_examples.dart';
 
 /// What the popup's footer links ask Home to do next.
 enum SafeSpendAction { fullFormula }
@@ -215,7 +215,7 @@ class _SafeSpendDialog extends StatelessWidget {
                       key: const ValueKey('safe-spend-dialog-daily'),
                       style: strong(14.5),
                     ),
-                    Formulas.dailyLimit,
+                    FormulaExamples.dailyBudget(calc, dailyBudget!),
                   ],
                 ),
                 Text(
