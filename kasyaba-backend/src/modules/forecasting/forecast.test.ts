@@ -36,7 +36,8 @@ describe('month-end forecast (formula 6)', () => {
     expect(
       goalSavingsForPaydays([{ ...phone, status: 'paused' }], paydays, on('2026-12-05'), twice).toFixed(2),
     ).toBe('0.00');
-    // Skipped for the Dec 15 payday only, then counted on Dec 30.
+    // Skipped until Dec 30: the app leaves the goal out of this month, so the
+    // server does too.
     expect(
       goalSavingsForPaydays(
         [{ ...phone, status: 'skip_this_payday', skipUntil: on('2026-12-30') }],
@@ -44,6 +45,22 @@ describe('month-end forecast (formula 6)', () => {
         on('2026-12-05'),
         twice,
       ).toFixed(2),
-    ).toBe('1800.00');
+    ).toBe('0.00');
+    // A skip that has already ended counts like an active goal.
+    expect(
+      goalSavingsForPaydays(
+        [{ ...phone, status: 'skip_this_payday', skipUntil: on('2026-12-05') }],
+        paydays,
+        on('2026-12-05'),
+        twice,
+      ).toFixed(2),
+    ).toBe('3600.00');
+  });
+
+  it('never sets aside more than the goal still needs', () => {
+    // ₱1,001 needed by Dec 30: ₱501 a payday × 2 paydays = ₱1,002, so ₱1,001.
+    const small = { target: d(1001), saved: d(0), targetDate: on('2026-12-30'), status: 'active' };
+    const paydays = [on('2026-12-15'), on('2026-12-30')];
+    expect(goalSavingsForPaydays([small], paydays, on('2026-12-05'), twice).toFixed(2)).toBe('1001.00');
   });
 });

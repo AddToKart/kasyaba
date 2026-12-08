@@ -5,7 +5,7 @@ import { daysBetween } from '../../lib/dates';
 import { endOfZonedMonth, formatZonedDate, getZonedParts, startOfZonedDay, startOfZonedMonth } from '../../lib/zoned-dates';
 import * as alertService from '../alerts/service';
 import { ledgerDay, ledgerNow } from '../../lib/ledger-time';
-import { isPayday, payInMonth, paydaysBetween, type PaySettings } from '../../lib/paydays';
+import { payInMonth, paydaysBetween, type PaySettings } from '../../lib/paydays';
 import { countsInReserve, paydaysLeftForGoal, remainingFor, savePerPayday, type GoalForSavings } from '../../lib/goal-savings';
 
 const DAY_MS = 86_400_000;
@@ -57,10 +57,11 @@ export function computeMonthEnd(input: MonthEndInput): Decimal {
 }
 
 /**
- * Goal savings this month = save per payday × the paydays left this month, for
- * the goals counted on each of those paydays (Active goals, and skipped goals
- * from their next payday). The amount set aside now is the next payday's
- * contribution, so it is not added a second time.
+ * Goal savings this month, the same as the app: for each goal that counts today
+ * (Active, or a skipped goal whose skip has ended), save per payday × the
+ * paydays left this month up to the goal date, never more than the goal still
+ * needs. A goal skipped until after today is left out of this month, and a goal
+ * past its date is due now.
  */
 export function goalSavingsForPaydays(
   goals: GoalForSavings[],
@@ -72,15 +73,17 @@ export function goalSavingsForPaydays(
   for (const goal of goals) {
     const perPayday = savePerPayday(goal, today, pay);
     if (perPayday.lte(0)) continue;
+    if (!countsInReserve(goal, today)) continue;
+    const remaining = remainingFor(goal);
     if (paydaysLeftForGoal(goal, today, pay) === 0) {
       // The goal date has passed: the whole remaining amount is due now.
-      if (countsInReserve(goal, today)) total = total.plus(remainingFor(goal));
+      total = total.plus(remaining);
       continue;
     }
-    for (const payday of paydays) {
-      if (goal.targetDate && payday.getTime() > goal.targetDate.getTime()) continue;
-      if (countsInReserve(goal, payday)) total = total.plus(perPayday);
-    }
+    const thisMonth = paydays.filter(
+      (payday) => !goal.targetDate || payday.getTime() <= goal.targetDate.getTime(),
+    ).length;
+    total = total.plus(Decimal.min(remaining, perPayday.times(thisMonth)));
   }
   return total;
 }
@@ -122,7 +125,6 @@ export async function computeSnapshot(
     goals,
     [income30, spent30, saved30],
     [paidBills, overdueBills],
-    incomeToday,
   ] = await Promise.all([
     Promise.all([
       prisma.incomeEntry.aggregate({
@@ -181,10 +183,6 @@ export async function computeSnapshot(
         where: { userId, status: 'overdue', dueDate: { gte: threeMonthsAgo, lte: now } },
       }),
     ]),
-    prisma.incomeEntry.aggregate({
-      where: { userId, status: 'posted', receivedAt: { gte: today, lt: new Date(today.getTime() + DAY_MS) } },
-      _sum: { amount: true },
-    }),
   ]);
 
   const incomeMTD = toDecimalOrZero(incomeAgg._sum.amount);
@@ -240,13 +238,10 @@ export async function computeSnapshot(
       .plus(incomingMap.get(acc.id) ?? 0);
   }, new Decimal(0));
 
-  // Pay left this month: the paydays after today, plus today's paycheck when
-  // today is payday and it has not been recorded yet.
+  // Pay left this month: the paydays after today, the same as the app. Today's
+  // pay is in the cash once it is recorded, so it is never counted as coming.
   const hasPay = payPerPayout.gt(0);
   const paydaysLeft = paydaysBetween(today, lastDay, pay);
-  if (hasPay && isPayday(today, pay) && toDecimalOrZero(incomeToday._sum.amount).lte(0)) {
-    paydaysLeft.unshift(today);
-  }
   const payLeft = hasPay ? payPerPayout.times(paydaysLeft.length) : new Decimal(0);
 
   // With pay set up, a planned "salary" is the paycheck already counted.

@@ -108,7 +108,9 @@ from today to that day. The bar fills from the last pay to the next:
   the days that are left.
 * **Month end:** the same sum as section 6 (money now + pay coming + extra
   income − bills − goal savings − planned spending). It alerts when the answer
-  is below ₱0 or below your minimum.
+  is below ₱0 or below your minimum. Only paydays after today count as pay
+  coming (today's pay is in your money once you record it), and a goal skipped
+  past today is left out of this month, the same as the app.
 * **Spending vs pay:** this month's spending ÷ your monthly pay, shown from 80%.
 
 ## 9. Spending tips (worked out on the server)
