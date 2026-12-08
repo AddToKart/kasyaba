@@ -46,16 +46,34 @@ void main() {
   });
 
   test(
-    '16: ₱9,500 a month is 81% Medyo kasya, but bigger than the room: Hindi kasya',
+    '16: a monthly payment uses the same limits against the free money each month',
     () {
-      final first = check(9500);
-      expect(first.percentUsed, 81);
-      expect(first.verdict, KasyaVerdict.medyoKasya);
+      // Free money each month: ₱8,900.
+      // Up to half (₱4,450) is Kasya.
+      expect(roomVerdict(4450, 8900), KasyaVerdict.kasya);
+      // Over half, up to all of it, is Medyo kasya: 5,000 ÷ 8,900 = 56%.
+      expect(roomVerdict(5000, 8900), KasyaVerdict.medyoKasya);
+      expect(roomVerdict(8900, 8900), KasyaVerdict.medyoKasya);
+      // More than all of it is Hindi kasya.
       expect(roomVerdict(9500, 8900), KasyaVerdict.hindiKasya);
-      expect(
-        lowerVerdict(first.verdict, roomVerdict(9500, 8900)),
-        KasyaVerdict.hindiKasya,
-      );
+      // Nothing free is Hindi kasya.
+      expect(roomVerdict(100, 0), KasyaVerdict.hindiKasya);
+      expect(roomVerdict(100, -500), KasyaVerdict.hindiKasya);
     },
   );
+
+  test('16: the final answer is the lower of the two checks', () {
+    final first = check(9500);
+    expect(first.percentUsed, 81);
+    expect(first.verdict, KasyaVerdict.medyoKasya);
+    expect(
+      lowerVerdict(first.verdict, roomVerdict(9500, 8900)),
+      KasyaVerdict.hindiKasya,
+    );
+    // A bigger first-payment problem is not hidden by a roomy month.
+    expect(
+      lowerVerdict(first.verdict, roomVerdict(1000, 80000)),
+      KasyaVerdict.medyoKasya,
+    );
+  });
 }

@@ -95,7 +95,7 @@ class SafeToSpendCard extends StatelessWidget {
                   Text(
                     isVisible
                         ? shortMessage(calc)
-                        : 'Your bills and savings are more than your cash before payday.',
+                        : 'Your bills and savings are more than your cash before your next pay.',
                     key: const ValueKey('safe-to-spend-short'),
                     style: GoogleFonts.dmSans(
                       fontSize: 14,
@@ -106,7 +106,7 @@ class SafeToSpendCard extends StatelessWidget {
                 else ...[
                   Text(
                     'Try not to spend more than this today, so your money '
-                    'lasts until payday ($payday).',
+                    'lasts until your next pay ($payday).',
                     key: const ValueKey('safe-to-spend-daily-budget'),
                     style: GoogleFonts.dmSans(
                       fontSize: 15,
@@ -315,7 +315,7 @@ class SafeToSpendCard extends StatelessWidget {
     final colors = context.kColors;
     return [
       Text(
-        'Add your pay and payday to see your daily budget.',
+        'Add your pay and when you get it to see your daily budget.',
         key: const ValueKey('safe-to-spend-needs-pay'),
         style: GoogleFonts.dmSans(
           fontSize: 16,

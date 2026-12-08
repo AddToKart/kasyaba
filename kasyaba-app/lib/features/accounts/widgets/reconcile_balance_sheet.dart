@@ -83,7 +83,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
           amount: discrepancy.abs(),
           description: 'Balance Adjustment (Unaccounted)',
           spentAt: now,
-          notes: 'Reconciled from $formattedRecorded to $formattedActual',
+          notes: 'Changed from $formattedRecorded to $formattedActual',
         );
       } else {
         await mutator.addIncome(
@@ -91,7 +91,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
           amount: discrepancy,
           source: 'Balance Adjustment (Unaccounted)',
           receivedAt: now,
-          notes: 'Reconciled from $formattedRecorded to $formattedActual',
+          notes: 'Changed from $formattedRecorded to $formattedActual',
         );
       }
 
@@ -99,7 +99,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
         // Toast first: the sheet's own context unmounts right after the pop.
         KasyabaToast.showSuccess(
           context,
-          '${account.name} reconciled to $formattedActual',
+          '${account.name} fixed to $formattedActual',
           subtitle:
               '${discrepancy < 0 ? '-' : '+'}${CurrencyFormatter.format(discrepancy.abs())} logged',
         );
@@ -111,7 +111,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
           context,
           friendlyErrorMessage(
             error,
-            fallback: 'Could not reconcile balance. Please try again.',
+            fallback: 'Could not fix the balance. Please try again.',
           ),
         );
       }
@@ -173,7 +173,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
             padding: _sheetPadding(context),
             child: const KasyabaEmptyState(
               icon: Icons.account_balance_wallet_outlined,
-              title: 'No accounts to reconcile',
+              title: 'No wallets to fix',
               message: 'Add an account first, then come back to audit it.',
             ),
           );
@@ -231,7 +231,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                                 children: [
                                   Flexible(
                                     child: Text(
-                                      'Reconcile Balance',
+                                      'Fix balance',
                                       style: GoogleFonts.bricolageGrotesque(
                                         fontSize: 20,
                                         fontWeight: FontWeight.w700,
@@ -263,7 +263,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                'Align recorded ledger with actual physical cash or bank',
+                                'Make the app match the money you really have',
                                 style: GoogleFonts.dmSans(
                                   fontSize: 12,
                                   color: context.kColors.textSecondary,
@@ -281,7 +281,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                     ),
                     const SizedBox(height: 18),
                     if (accounts.length > 1) ...[
-                      _sectionLabel('SELECT WALLET TO RECONCILE'),
+                      _sectionLabel('WHICH WALLET?'),
                       const SizedBox(height: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -498,7 +498,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                         title: null,
                         titleColor: context.kColors.textPrimary,
                         message:
-                            'Enter your actual physical cash or bank balance to calculate discrepancy.',
+                            'Type how much you really have, and we will show the difference.',
                         messageColor: context.kColors.textSecondary,
                       )
                     else if (CurrencyFormatter.toPesos(discrepancy) == 0)
@@ -507,7 +507,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                         border: context.kColors.success,
                         icon: Icons.check_circle_rounded,
                         iconColor: context.kColors.success,
-                        title: 'In Perfect Sync (₱0 discrepancy)',
+                        title: 'Already matches (no difference)',
                         titleColor: context.kColors.success,
                         message:
                             'Recorded app balance matches your physical wallet exactly.',
@@ -545,8 +545,8 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                                 Flexible(
                                   child: Text(
                                     discrepancy < 0
-                                        ? 'Discrepancy: -${CurrencyFormatter.format(discrepancy.abs())}'
-                                        : 'Discrepancy: +${CurrencyFormatter.format(discrepancy)}',
+                                        ? 'Difference: -${CurrencyFormatter.format(discrepancy.abs())}'
+                                        : 'Difference: +${CurrencyFormatter.format(discrepancy)}',
                                     style: GoogleFonts.dmSans(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,
@@ -563,8 +563,8 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                             const SizedBox(height: 8),
                             Text(
                               discrepancy < 0
-                                  ? 'App shows ${CurrencyFormatter.format(discrepancy.abs())} more than reality. Tapping sync will log an Unaccounted Expense adjustment so the ledger history stays 100% mathematically sound.'
-                                  : 'You have ${CurrencyFormatter.format(discrepancy)} more in reality than recorded in app. Tapping sync will log an Unaccounted Income adjustment so the ledger history stays 100% mathematically sound.',
+                                  ? 'App shows ${CurrencyFormatter.format(discrepancy.abs())} more than you really have. Tapping Fix my balance saves the difference as a spending, so your records add up.'
+                                  : 'You have ${CurrencyFormatter.format(discrepancy)} more than the app shows. Tapping Fix my balance saves the difference as money received, so your records add up.',
                               style: GoogleFonts.dmSans(
                                 fontSize: 11.5,
                                 height: 1.4,
@@ -578,7 +578,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                     PillButton(
                       label: discrepancy != null && CurrencyFormatter.toPesos(discrepancy) == 0
                           ? 'Balances Already Match'
-                          : 'Sync & Log Adjustment',
+                          : 'Fix my balance',
                       isLoading: _isSubmitting,
                       onPressed: canSync
                           ? () {

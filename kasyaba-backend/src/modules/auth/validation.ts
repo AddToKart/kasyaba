@@ -95,6 +95,22 @@ const moneySchema = z
 
 export const updateProfileSchema = z.object({
   displayName: z.string().trim().min(1).max(100).nullable().optional(),
+  // A new sign-in email. Accounts with a password must also send it.
+  email: z
+    .string()
+    .trim()
+    .email('Invalid email address')
+    .max(254)
+    .transform((e) => e.toLowerCase())
+    .optional(),
+  currentPassword: z.string().min(1).max(128).optional(),
+  // A small square photo as a data URL, or null to go back to the initial.
+  avatarUrl: z
+    .string()
+    .max(200_000)
+    .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, 'Invalid picture')
+    .nullable()
+    .optional(),
   salaryAmount: moneySchema.nullable().optional(),
   // daily, weekly, semi-monthly, bi-weekly or monthly. Free text is still read
   // for older app versions.

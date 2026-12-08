@@ -63,7 +63,7 @@ Future<void> _showTransactionActions(
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Sync Failed',
+                      'Could not send',
                       style: GoogleFonts.bricolageGrotesque(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -942,7 +942,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ? colors.textPrimary
         : (t.isExpense ? colors.danger : colors.success);
     final tag = t.isSyncFailed
-        ? 'Sync failed'
+        ? 'Could not send'
         : t.isPendingSync
         ? 'Pending'
         : t.isAwaitingConfirmation

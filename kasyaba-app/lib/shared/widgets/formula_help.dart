@@ -142,21 +142,21 @@ class FormulaHelp extends StatelessWidget {
 abstract final class Formulas {
   static const safeToSpend = FormulaHelp(
     title: 'Safe to spend',
-    meaning: 'The money you can spend until your next payday without missing '
+    meaning: 'The money you can spend until your next pay without missing '
         'a bill or a savings goal.',
     formula: [
       'Cash in your wallets',
-      '− bills due before payday',
-      '− savings for your goals this payday',
-      '− planned expenses before payday',
+      '− bills due before your next pay',
+      '− savings for your goals this pay',
+      '− planned expenses before your next pay',
     ],
   );
 
   static const dailyLimit = FormulaHelp(
     title: 'Daily budget',
-    meaning: 'The most you can spend each day and still reach payday.',
-    formula: ['Safe to spend ÷ days until payday'],
-    note: 'Payday itself counts as the last day.',
+    meaning: 'The most you can spend each day and still reach your next pay.',
+    formula: ['Safe to spend ÷ days until your next pay'],
+    note: 'The day you get paid counts as the last day.',
   );
 
   static const budgetLeft = FormulaHelp(
@@ -166,11 +166,11 @@ abstract final class Formulas {
   );
 
   static const goalPerPayday = FormulaHelp(
-    title: 'Save per payday',
-    meaning: 'How much to put aside each payday to reach your goal on time.',
+    title: 'Save each pay',
+    meaning: 'How much to put aside each pay to reach your goal on time.',
     formula: [
       '(Goal amount − saved so far)',
-      '÷ paydays left until the target date',
+      '÷ pays left until the target date',
       'Rounded up to a whole peso',
     ],
     note: 'A goal you pause or skip is not counted in your safe-to-spend.',
@@ -187,38 +187,19 @@ abstract final class Formulas {
     ],
   );
 
-  static const monthEnd = FormulaHelp(
-    title: 'End of this month',
-    meaning: 'Where your money is likely to be on the last day of the month.',
-    formula: [
-      'Cash now',
-      '+ pay still to come this month',
-      '− bills still to pay',
-      '− average daily spend × days left',
-    ],
-    note: 'It assumes you are paid as expected and keep spending the same.',
-  );
-
-  static const outlook = FormulaHelp(
-    title: 'The next 12 months',
-    meaning: 'Your money month by month if nothing changes.',
-    formula: [
-      'Pay for the month (pay × paydays)',
-      '− bills',
-      '− savings for goals',
-      '− usual spending',
-    ],
-  );
-
   static const byMonthEnd = FormulaHelp(
     title: 'By the end of the month',
-    meaning: 'What you may have left on the last day of this month.',
+    meaning: 'The money you will have left on the last day of this month, '
+        'before everyday spending.',
     formula: [
       'Your money now',
-      '+ pay and extra income still coming',
-      '− bills, loans, goal savings and planned expenses',
-      '− your usual daily spending',
+      '+ pay still coming this month',
+      '+ extra money you planned',
+      '− bills still to pay',
+      '− savings for your goals',
+      '− planned expenses',
     ],
-    note: 'An estimate, not a promise.',
+    note: 'Divide it by the days left to see a daily amount for everyday '
+        'spending.',
   );
 }

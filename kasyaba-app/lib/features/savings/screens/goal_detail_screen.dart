@@ -347,7 +347,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
               _DetailRow(label: 'Target date', value: targetDateStr),
               Divider(color: context.kColors.divider, height: 16),
               _DetailRow(
-                label: 'Save per payday',
+                label: 'Save each pay',
                 value: goal.isFlexible
                     ? 'When you can'
                     : CurrencyFormatter.format(perPayday),
@@ -355,7 +355,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
               if (!goal.isFlexible) ...[
                 Divider(color: context.kColors.divider, height: 16),
                 _DetailRow(
-                  label: 'Paydays left',
+                  label: 'Pays left',
                   value: '$paydaysLeft',
                 ),
               ],

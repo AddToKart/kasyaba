@@ -263,7 +263,7 @@ class CacheService {
         if (msg is String && msg.isNotEmpty) return msg;
       }
     }
-    return 'Sync failed (HTTP ${error.response?.statusCode ?? 'network'})';
+    return 'Could not send (HTTP ${error.response?.statusCode ?? 'network'})';
   }
 
   bool _isRetryable(DioException error) {

@@ -16,7 +16,6 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/onboarding_provider.dart';
 import '../../../core/providers/preference_providers.dart';
-import '../../../core/providers/projection_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/calendar_day.dart';
 import '../../../core/utils/deterministic_math.dart';
@@ -29,7 +28,6 @@ import '../../kasyaba/screens/kasya_check_screen.dart';
 import '../widgets/forecast_blocks.dart';
 import '../widgets/step_carousel.dart';
 import '../widgets/tips_section.dart';
-import 'outlook_screen.dart';
 
 /// ─────────────────────────────────────────────────────────────
 ///  "KasyaBa?", the Forecast tab (Figma node 4:2041)
@@ -53,17 +51,6 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
     final planned =
         ref.watch(plannedTransactionsProvider).valueOrNull ?? const [];
     final isOnline = ref.watch(isOnlineProvider);
-    // Also what "See Outlook" opens, so it is ready when tapped.
-    final outlook = isOnline
-        ? ref
-              .watch(
-                projectionProvider(
-                  projectionQuery(excludedAccountIds: excludedAccountIds),
-                ),
-              )
-              .valueOrNull
-        : null;
-
     final hasInputError =
         billsAsync.hasError || goalsAsync.hasError || userProfileAsync.hasError;
     final missingBills = ref.watch(missingBillAmountsProvider).length;
@@ -99,7 +86,6 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
           onRefresh: () async {
             ref.invalidate(planningProvider);
             ref.invalidate(dashboardProvider);
-            ref.invalidate(projectionProvider);
             ref.invalidate(forecastInsightsProvider);
           },
           child: ListView(
@@ -126,7 +112,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
               if (!isOnline) ...[
                 const NeedsInternetNotice(
                   message:
-                      'Planning, health score, and forecasts need a connection.',
+                      'Tips and scheduled items need a connection.',
                 ),
                 const SizedBox(height: 16),
               ],
@@ -163,7 +149,6 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                             safeSpendCalc: calc,
                             status: safeSpendStatus(calc),
                             missingBills: missingBills,
-                            recordsNote: _recordsNote(outlook),
                             onTestPurchaseTap: () {
                               AppHaptics.selectionClick();
                               openKasyaCheck(context);
@@ -171,18 +156,6 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                           ),
                         ),
                       const SizedBox(height: 24),
-
-                      const SectionLabel('Your outlook'),
-                      const SizedBox(height: 8),
-                      LinkRowCard(
-                        title: 'See Outlook',
-                        subtitle: _outlookNote(outlook),
-                        onTap: () {
-                          AppHaptics.selectionClick();
-                          context.push(outlookRoute);
-                        },
-                      ),
-                      const SizedBox(height: 13),
 
                       const SectionLabel('Scheduled'),
                       const SizedBox(height: 8),
@@ -195,10 +168,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                         StepCarousel(
                           label: 'Recovery steps',
                           items: [
-                            for (final step in buildRecoverySteps(
-                              calc,
-                              shortfallOn: outlook?.firstShortfallOn,
-                            ))
+                            for (final step in buildRecoverySteps(calc))
                               (step.title, step.detail),
                           ],
                         ),
@@ -213,29 +183,6 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       ),
     );
   }
-
-  static String _outlookNote(Projection? outlook) {
-    final rest = outlook?.months.firstOrNull;
-    if (rest == null) return 'Month-end forecast and the next 12 months';
-    final lastDay = DateTime(rest.month.year, rest.month.month + 1, 0);
-    return 'Balance on ${DateFormat('MMM d').format(lastDay)}: '
-        '${CurrencyFormatter.format(rest.closingBalance)}';
-  }
-
-  /// How much history the app has to go on. Null until that is known.
-  static String? _recordsNote(Projection? outlook) {
-    if (outlook == null) return null;
-    final days = daysPhrase(
-      outlook.everydayRecordedDays > 0
-          ? outlook.everydayRecordedDays
-          : outlook.everydayDays,
-    );
-    return switch (outlook.everydayBasis) {
-      'history' => 'Based on $days of records',
-      'recent' => 'Based on $days of records · gets better as you log',
-      _ => 'No spending recorded yet · gets better as you log',
-    };
-  }
 }
 
 class _ForecastingHeader extends StatelessWidget {
@@ -249,12 +196,19 @@ class _ForecastingHeader extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        IconButton.outlined(
+          tooltip: 'Back',
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go('/dashboard'),
+          icon: Icon(Icons.arrow_back_rounded, color: colors.textPrimary),
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'KasyaBa?',
+                'Tips and scheduled',
                 style: GoogleFonts.bricolageGrotesque(
                   color: colors.textPrimary,
                   fontSize: 28,
@@ -264,7 +218,7 @@ class _ForecastingHeader extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                'Check a purchase before you spend.',
+                'Your spending habits and what is planned.',
                 style: GoogleFonts.dmSans(
                   color: colors.textSecondary,
                   fontSize: 14,
@@ -308,7 +262,6 @@ class _ForecastingHeader extends StatelessWidget {
 class _SafeSpendHeroCard extends StatelessWidget {
   final SafeToSpendCalculation safeSpendCalc;
   final SafeSpendStatus status;
-  final String? recordsNote;
   final VoidCallback onTestPurchaseTap;
 
   /// Bills ticked during setup that still have no amount.
@@ -317,7 +270,6 @@ class _SafeSpendHeroCard extends StatelessWidget {
   const _SafeSpendHeroCard({
     required this.safeSpendCalc,
     required this.status,
-    required this.recordsNote,
     required this.onTestPurchaseTap,
     this.missingBills = 0,
   });
@@ -407,7 +359,7 @@ class _SafeSpendHeroCard extends StatelessWidget {
                 Text(
                   safeSpendCalc.isShort
                       ? shortMessage(safeSpendCalc)
-                      : 'Next payday: $paydayDateStr (in ${daysPhrase(safeSpendCalc.daysUntilPayday)})',
+                      : 'Next pay: $paydayDateStr (in ${daysPhrase(safeSpendCalc.daysUntilPayday)})',
                   style: GoogleFonts.dmSans(
                     color: safeSpendCalc.isShort
                         ? colors.danger
@@ -418,13 +370,6 @@ class _SafeSpendHeroCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 _ReservedBar(calc: safeSpendCalc),
-              ],
-              if (recordsNote != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  recordsNote!,
-                  style: GoogleFonts.dmSans(color: colors.icon, fontSize: 12),
-                ),
               ],
               const SizedBox(height: 16),
               SizedBox(

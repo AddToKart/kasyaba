@@ -490,30 +490,28 @@ InstallmentComparison calculateInstallmentComparison({
   );
 }
 
-/// Monthly room = Pay in the lowest-paid month − Monthly bills − Monthly goal
-/// savings − Avg daily spending × 31. Later installments must fit in it.
+/// Free money each month = Pay in the lowest-paid month − Monthly bills −
+/// Monthly goal savings. A monthly installment is compared with it the same
+/// way a price is compared with safe to spend: up to half is Kasya, up to all
+/// of it is Medyo kasya, more is Hindi kasya.
 class MonthlyRoom {
   final double payPerPayout;
   final int lowestPaydays;
   final double monthlyBills;
   final double goalSavingsPerPayday;
-  final double avgDaily;
 
   const MonthlyRoom({
     required this.payPerPayout,
     required this.lowestPaydays,
     required this.monthlyBills,
     required this.goalSavingsPerPayday,
-    required this.avgDaily,
   });
 
   double get lowestMonthPay => payPerPayout * lowestPaydays;
 
   double get goalSavings => goalSavingsPerPayday * lowestPaydays;
 
-  double get everyday => avgDaily * 31;
-
-  double get room => lowestMonthPay - monthlyBills - goalSavings - everyday;
+  double get room => lowestMonthPay - monthlyBills - goalSavings;
 }
 
 /// Bills due in the month of [month], paid or not; cancelled ones are left out.

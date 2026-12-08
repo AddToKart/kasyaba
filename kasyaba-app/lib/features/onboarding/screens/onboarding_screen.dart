@@ -574,7 +574,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   const SizedBox(height: 12),
                   if (_step == _summaryStep) ...[
                     PillButton(
-                      label: 'Open my dashboard',
+                      label: 'Go to Home',
                       isLoading: _isSaving,
                       onPressed: _isSaving ? null : _finish,
                     ),
@@ -936,16 +936,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ? 'From family, a scholarship, or a part-time job. Use the usual amount.'
             : _isOther
             ? 'Use the usual amount that lands in your account or hand.'
-            : 'Use your take-home pay, after tax and deductions.',
+            : 'Use the amount you really receive, after tax.',
       ),
       _panel([
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final schedule in PaySchedule.values)
+            for (final schedule in paySchedulesFor(_incomeType?.name))
               _chip(
-                schedule.label,
+                payScheduleLabel(schedule, isStudent: _isAllowance),
                 _schedule == schedule,
                 () => setState(() => _schedule = schedule),
               ),
@@ -965,6 +965,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       ],
     ];
   }
+
+  String _amountLabel(String word) =>
+      _isAllowance ? 'How much allowance each time?' : '$word each time';
 
   List<Widget> _payFields(String word) {
     switch (_frequency) {
@@ -988,16 +991,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            'Counted as $kDailyWorkdays days a week, paid every Saturday, so '
-            'your bills still get set aside.',
+            _isAllowance
+                ? 'Counted as $kDailyWorkdays days a week, so your bills and '
+                      'savings still get set aside.'
+                : 'Counted as $kDailyWorkdays days a week, paid every Saturday, so '
+                      'your bills still get set aside.',
             style: _muted(13),
           ),
         ];
       case PayFrequency.weekly:
         return [
-          _moneyField('onboarding-amount', '$word per payout', _amount),
+          _moneyField('onboarding-amount', _amountLabel(word), _amount),
           const SizedBox(height: 16),
-          _label('PAID EVERY'),
+          _label(_isAllowance ? 'GET IT EVERY' : 'PAID EVERY'),
           _weekdayPicker(),
         ];
       case PayFrequency.every2Weeks:
@@ -1007,9 +1013,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       case PayFrequency.monthly:
         final twice = _frequency == PayFrequency.twiceAMonth;
         return [
-          _moneyField('onboarding-amount', '$word per payout', _amount),
+          _moneyField('onboarding-amount', _amountLabel(word), _amount),
           const SizedBox(height: 16),
-          _label(twice ? 'PAYDAYS' : 'PAYDAY'),
+          _label(
+            _isAllowance
+                ? 'DAY YOU GET IT'
+                : (twice ? 'DAYS YOU GET PAID' : 'DAY YOU GET PAID'),
+          ),
           Row(
             children: [
               Expanded(
@@ -1462,7 +1472,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           Text('Your pay is not added yet', style: _strong(16)),
           const SizedBox(height: 6),
           Text(
-            'Your daily budget needs your pay and payday. Add them any time '
+            'Your daily budget needs your pay and when you get it. Add them any time '
             'in Profile.',
             key: const ValueKey('onboarding-summary-no-pay'),
             style: _muted(14),

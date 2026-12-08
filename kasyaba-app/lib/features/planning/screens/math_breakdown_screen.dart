@@ -233,11 +233,11 @@ class MathBreakdownScreen extends ConsumerWidget {
                               _CardTitle(badge: 'Σ', title: 'The formula'),
                               const SizedBox(height: 14),
                               _FormulaBox(
-                                'Safe to spend = Cash − Bills due on or before payday − Savings for this payday − Planned expenses before payday',
+                                'Safe to spend = Cash − Bills due by your next pay − Savings for this pay − Planned expenses before your next pay',
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                'One total until payday. It is not divided by days. If the result is below zero, you see ₱0 and how much is short.',
+                                'One total until your next pay. It is not divided by days. If the result is below zero, you see ₱0 and how much is short.',
                                 style: GoogleFonts.dmSans(
                                   fontSize: 12,
                                   color: context.kColors.textSecondary
@@ -266,7 +266,7 @@ class MathBreakdownScreen extends ConsumerWidget {
                               const SizedBox(height: 12),
                               _BreakdownMetricRow(
                                 label:
-                                    'Bills due on or before payday (${calc.billsCount})',
+                                    'Bills due by your next pay (${calc.billsCount})',
                                 value:
                                     '- ${CurrencyFormatter.format(calc.billsDue)}',
                                 valueColor: calc.billsDue > 0
@@ -276,7 +276,7 @@ class MathBreakdownScreen extends ConsumerWidget {
                               const SizedBox(height: 12),
                               _BreakdownMetricRow(
                                 label: [
-                                  'Savings for this payday (${calc.goalReserves.length} ${calc.goalReserves.length == 1 ? 'goal' : 'goals'})',
+                                  'Savings for this pay (${calc.goalReserves.length} ${calc.goalReserves.length == 1 ? 'goal' : 'goals'})',
                                   if (calc.pausedGoals > 0)
                                     '${calc.pausedGoals} paused',
                                 ].join(' · '),
@@ -301,7 +301,7 @@ class MathBreakdownScreen extends ConsumerWidget {
                                 ),
                               const SizedBox(height: 12),
                               _BreakdownMetricRow(
-                                label: 'Planned expenses before payday',
+                                label: 'Planned expenses before your next pay',
                                 value:
                                     '- ${CurrencyFormatter.format(calc.plannedExpenses)}',
                                 valueColor: calc.plannedExpenses > 0
@@ -325,7 +325,7 @@ class MathBreakdownScreen extends ConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _CardTitle(badge: '2', title: 'Your next payday'),
+                              _CardTitle(badge: '2', title: 'Your next pay'),
                               const SizedBox(height: 16),
                               _BreakdownMetricRow(
                                 label:
@@ -337,7 +337,7 @@ class MathBreakdownScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Bills due on payday are counted. Planned expenses on payday come out of the new pay.',
+                                'Bills due on pay are counted. Planned expenses on pay come out of the new pay.',
                                 style: GoogleFonts.dmSans(
                                   fontSize: 12,
                                   color: context.kColors.textSecondary
@@ -418,12 +418,12 @@ class MathBreakdownScreen extends ConsumerWidget {
 String _goalLine(GoalReserve goal) {
   final perPayday = CurrencyFormatter.format(goal.savePerPayday);
   final parts = [
-    '${goal.title}: $perPayday per payday',
+    '${goal.title}: $perPayday each pay',
     if (goal.paydaysLeft > 0)
-      '(left to save ÷ ${goal.paydaysLeft} ${goal.paydaysLeft == 1 ? 'payday' : 'paydays'})',
+      '(left to save ÷ ${goal.paydaysLeft} ${goal.paydaysLeft == 1 ? 'pay' : 'pays'})',
   ];
   final saved = goal.savedSinceLastPayday > 0
-      ? ', less ${CurrencyFormatter.format(goal.savedSinceLastPayday)} saved since your last payday'
+      ? ', less ${CurrencyFormatter.format(goal.savedSinceLastPayday)} saved since your last pay'
       : '';
   return '${parts.join(' ')}$saved';
 }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
+import 'package:kasyaba/core/utils/currency_formatter.dart';
 import 'package:kasyaba/core/utils/money_coming.dart';
+import 'package:kasyaba/core/utils/month_end.dart';
 import 'package:kasyaba/features/dashboard/screens/dashboard_screen.dart';
 import 'package:kasyaba/features/dashboard/screens/money_coming_in_screen.dart';
 import 'package:kasyaba/features/dashboard/widgets/coming_in_card.dart';
@@ -58,15 +60,24 @@ void main() {
     expect(find.textContaining('Extra · By '), findsOneWidget);
     expect(find.text('Salary'), findsWidgets);
 
-    // The month-end card is the server's projection for the rest of the month.
-    expect(find.textContaining('YOU MAY HAVE'), findsOneWidget);
-    expect(find.text('₱12,000'), findsOneWidget);
+    // The month-end card is plain adding and taking away. The figures are
+    // checked by hand in month_end_test.dart; here the card must show them.
+    final expected = computeMonthEnd(
+      today: DateTime.now(),
+      cash: 12345.67,
+      profile: qaDefaultProfile(salaryAmount: 15000),
+      bills: const [],
+      goals: const [],
+      planned: [bonus],
+    );
+    expect(find.textContaining('YOU WILL HAVE'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('month-end-amount'))).data,
+      CurrencyFormatter.format(expected.left),
+    );
     expect(find.text('Your money now'), findsOneWidget);
-    expect(find.text('₱10,000'), findsOneWidget);
-    expect(find.text('Pay coming in'), findsOneWidget);
-    // The 13th month pay row, and the month's pay in the projection.
-    expect(find.text('+₱30,000'), findsNWidgets(2));
-    expect(find.text('−₱28,000'), findsOneWidget);
+    expect(find.text('₱12,346'), findsOneWidget);
+    expect(find.byKey(const ValueKey('month-end-per-day')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -1508,7 +1508,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           _SheetField(
             controller: _descriptionController,
             label: 'Name (optional)',
-            hint: _isExpense ? 'e.g. Movie night' : 'e.g. Salary payout',
+            hint: _isExpense ? 'e.g. Movie night' : 'e.g. Salary',
             maxLength: kMaxDescriptionLength,
           ),
         _SheetField(

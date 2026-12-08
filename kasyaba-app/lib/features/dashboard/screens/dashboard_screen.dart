@@ -427,7 +427,7 @@ class _DeficitAlertCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'BEFORE PAYDAY',
+                      'BEFORE YOUR NEXT PAY',
                       style: GoogleFonts.dmSans(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
@@ -437,7 +437,7 @@ class _DeficitAlertCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Your bills are bigger than your cash before payday.',
+                      'Your bills are bigger than your cash before your next pay.',
                       style: GoogleFonts.bricolageGrotesque(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -451,7 +451,7 @@ class _DeficitAlertCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Your bills and savings are ${CurrencyFormatter.format(deficitAmount)} more than your cash before payday on $formattedPayday. Add income you have received, or pause a goal so it is not set aside.',
+            'Your bills and savings are ${CurrencyFormatter.format(deficitAmount)} more than your cash before your next pay on $formattedPayday. Add income you have received, or pause a goal so it is not set aside.',
             style: GoogleFonts.dmSans(
               fontSize: 13,
               color: colors.textSecondary,

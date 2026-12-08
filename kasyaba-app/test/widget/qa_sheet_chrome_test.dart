@@ -201,13 +201,13 @@ void main() {
     );
 
     await qaTapVisible(tester, find.byIcon(Icons.more_vert_rounded).first);
-    await tester.tap(find.text('Reconcile balance'));
+    await tester.tap(find.text('Fix balance'));
     await qaSettle(tester);
 
     qaExpectAppSheetChrome(tester);
   });
 
-  testWidgets('settings salary sheet uses the shared AppSheet chrome', (
+  testWidgets('profile salary sheet uses the shared AppSheet chrome', (
     tester,
   ) async {
     final harness = QaHarness();
@@ -222,7 +222,7 @@ void main() {
       ],
     );
 
-    await tester.tap(find.text('Set income'));
+    await tester.tap(find.byKey(const ValueKey('setup-pay')));
     await qaSettle(tester);
 
     qaExpectAppSheetChrome(tester);

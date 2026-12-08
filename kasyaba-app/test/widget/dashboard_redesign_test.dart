@@ -134,7 +134,7 @@ void main() {
       expect(find.text('DAILY BUDGET'), findsOneWidget);
       expect(find.text('How?'), findsOneWidget);
       expect(find.text('/ day'), findsOneWidget);
-      expect(find.textContaining('your money lasts until payday'), findsOneWidget);
+      expect(find.textContaining('your money lasts until your next pay'), findsOneWidget);
       expect(find.text('Spent today ₱0'), findsOneWidget);
       expect(find.textContaining(' left'), findsOneWidget);
       expect(find.text('All your money'), findsOneWidget);

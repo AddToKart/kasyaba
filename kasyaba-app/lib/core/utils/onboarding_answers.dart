@@ -62,6 +62,24 @@ enum PaySchedule {
   };
 }
 
+/// The ways to get money that a person can choose from. A student gets an
+/// allowance every day, every week or every month, so there is no twice a
+/// month (kinsenas) for them.
+List<PaySchedule> paySchedulesFor(String? incomeType) => incomeType == 'allowance'
+    ? const [PaySchedule.daily, PaySchedule.weekly, PaySchedule.monthly]
+    : PaySchedule.values;
+
+/// The words on a schedule choice. Students see plain Daily, Weekly, Monthly.
+String payScheduleLabel(PaySchedule schedule, {required bool isStudent}) =>
+    isStudent
+    ? switch (schedule) {
+        PaySchedule.daily => 'Daily',
+        PaySchedule.weekly => 'Weekly',
+        PaySchedule.twiceAMonth => 'Twice a month',
+        PaySchedule.monthly => 'Monthly',
+      }
+    : schedule.label;
+
 String ordinalDay(int day) {
   final suffix = switch (day % 100) {
     11 || 12 || 13 => 'th',

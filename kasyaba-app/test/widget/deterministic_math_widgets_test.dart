@@ -27,8 +27,8 @@ Widget _dashboardTestApp() {
 }
 
 void main() {
-  group('Safe to spend until payday card & breakdown', () {
-    testWidgets('renders one total until payday and opens the breakdown', (tester) async {
+  group('Safe to spend until your next pay card & breakdown', () {
+    testWidgets('renders one total until your next pay and opens the breakdown', (tester) async {
       tester.view.physicalSize = const Size(800, 1200);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -85,7 +85,7 @@ void main() {
       expect(find.text('How we calculate'), findsOneWidget);
       expect(find.text('The formula'), findsOneWidget);
       expect(find.text('Your numbers'), findsOneWidget);
-      expect(find.text('Your next payday'), findsOneWidget);
+      expect(find.text('Your next pay'), findsOneWidget);
 
       // Navigate back to the dashboard
       await tester.tap(find.byIcon(Icons.chevron_left_rounded));
@@ -157,14 +157,14 @@ void main() {
 
       // Verify itemized goal contributions on the breakdown screen
       expect(find.text('How we calculate'), findsOneWidget);
-      expect(find.textContaining('Savings for this payday (1 goal)'), findsOneWidget);
+      expect(find.textContaining('Savings for this pay (1 goal)'), findsOneWidget);
       expect(find.textContaining('Tuition Fee: '), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.chevron_left_rounded));
       await tester.pumpAndSettle();
     });
 
-    testWidgets('existing user short before payday sees the plain-words warning', (tester) async {
+    testWidgets('existing user short before your next pay sees the plain-words warning', (tester) async {
       tester.view.physicalSize = const Size(800, 1200);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -226,7 +226,7 @@ void main() {
 
       // The warning is in plain words, not "Risky" or a deficit label.
       expect(
-        find.text('Your bills are bigger than your cash before payday.'),
+        find.text('Your bills are bigger than your cash before your next pay.'),
         findsOneWidget,
       );
       expect(find.text('₱0'), findsWidgets);

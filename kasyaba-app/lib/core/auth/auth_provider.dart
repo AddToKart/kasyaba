@@ -418,6 +418,24 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// Locally updates the cached display name so UI reflects edits instantly.
   void setDisplayName(String name) {
     state = state.copyWith(displayName: name);
+    _saveCachedUser();
+  }
+
+  /// Keeps the new email after it was changed in Profile.
+  void setEmail(String email) {
+    state = state.copyWith(email: email);
+    _saveCachedUser();
+  }
+
+  void _saveCachedUser() {
+    final id = state.userId;
+    final email = state.email;
+    if (id == null || email == null) return;
+    unawaited(
+      _storage
+          .saveUser(userId: id, email: email, displayName: state.displayName)
+          .catchError((_) {}),
+    );
   }
 
   /// Fetches a portable JSON export of the signed-in user's financial data.

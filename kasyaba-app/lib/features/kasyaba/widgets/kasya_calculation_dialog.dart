@@ -9,7 +9,7 @@ import '../../../core/utils/kasya_verdict.dart';
 
 /// "How we calculate?": safe to spend until payday and, when a [check] is
 /// given, how the purchase compares with it. For an installment, [room] is the
-/// monthly room check its monthly payment must also fit.
+/// monthly check its monthly payment must also pass.
 Future<void> showKasyaCalculationDialog(
   BuildContext context, {
   required SafeToSpendCalculation calc,
@@ -90,14 +90,14 @@ class _KasyaCalculationDialog extends StatelessWidget {
             _row(context, 'Cash', _money(calc.cash)),
             _row(
               context,
-              'Bills due on or before payday',
+              'Bills due by your next pay',
               '− ${_money(calc.billsDue)}',
               valueColor: colors.danger,
             ),
             _row(
               context,
               [
-                'Savings for this payday',
+                'Savings for this pay',
                 if (calc.pausedGoals > 0) '${calc.pausedGoals} paused',
               ].join(' · '),
               '− ${_money(calc.savings)}',
@@ -106,7 +106,7 @@ class _KasyaCalculationDialog extends StatelessWidget {
             ),
             _row(
               context,
-              'Planned expenses before payday',
+              'Planned expenses before your next pay',
               '− ${_money(calc.plannedExpenses)}',
               valueColor: colors.danger,
             ),
@@ -152,13 +152,13 @@ class _KasyaCalculationDialog extends StatelessWidget {
               _row(context, 'Safe to spend after buying', _money(check.safeCashLeft)),
             ],
             if (room != null) ...[
-              _step(context, 3, 'Monthly room check'),
+              _step(context, 3, 'Monthly check'),
               _row(
                 context,
                 'Pay in the lowest-paid month',
                 _money(room.lowestMonthPay),
                 detail:
-                    '${room.lowestPaydays} ${room.lowestPaydays == 1 ? 'payday' : 'paydays'} × ${_money(room.payPerPayout)}',
+                    '${room.lowestPaydays} ${room.lowestPaydays == 1 ? 'pay' : 'pays'} × ${_money(room.payPerPayout)}',
               ),
               _row(
                 context,
@@ -172,24 +172,17 @@ class _KasyaCalculationDialog extends StatelessWidget {
                 '− ${_money(room.goalSavings)}',
                 valueColor: colors.danger,
               ),
-              _row(
-                context,
-                'Everyday spending',
-                '− ${_money(room.everyday)}',
-                valueColor: colors.danger,
-                detail: '${_money(room.avgDaily)} average a day × 31',
-              ),
               Divider(color: colors.divider),
-              _row(context, 'Monthly room', _money(room.room), bold: true),
+              _row(context, 'Free money each month', _money(room.room), bold: true),
               _note(
                 context,
-                'If the monthly payment is bigger than the monthly room, the answer is Hindi kasya. The final answer is the lower of the two checks.',
+                'The monthly payment ÷ free money each month works like the first check: 50% or less is Kasya, up to 100% is Medyo kasya, over 100% is Hindi kasya. The final answer is the lower of the two checks.',
               ),
             ],
             const SizedBox(height: 14),
             _note(
               context,
-              'Safe to spend = cash − bills due on or before payday − savings for this payday − planned expenses before payday. It is one total until payday, never divided by days.',
+              'Safe to spend = cash − bills due by your next pay − savings for this pay − planned expenses before your next pay. It is one total until your next pay, never divided by days.',
             ),
             const SizedBox(height: 6),
             _note(context, 'These figures are calculated on your device.'),

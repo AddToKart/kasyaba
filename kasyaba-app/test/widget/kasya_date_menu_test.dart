@@ -68,7 +68,7 @@ NextPaydayEstimate? _estimate({
 }
 
 void main() {
-  test('takes only what falls due after payday, up to the following one', () {
+  test('takes only what falls due after pay, up to the following one', () {
     final estimate = _estimate(
       bills: [
         _bill(DateTime(2026, 11, 30), 700), // payday: reserved from today
@@ -95,7 +95,7 @@ void main() {
     expect(estimate.billsMayBeIncomplete, isFalse);
   });
 
-  test('a shortfall before payday comes out of the paycheck', () {
+  test('a shortfall before your next pay comes out of the pay', () {
     final estimate = _estimate(
       balance: 1000,
       bills: [_bill(DateTime(2026, 11, 28), 3000)],
@@ -109,11 +109,11 @@ void main() {
     expect(_estimate(salary: 0), isNull);
   });
 
-  test('the paycheck is the pay per payout, as entered', () {
+  test('the pay is the pay each time, as entered', () {
     expect(_estimate(salary: 6000)!.paycheck, 6000);
   });
 
-  test('a goal counted on that payday takes its save per payday', () {
+  test('a goal counted on that pay takes its save each pay', () {
     final profile = _profile(12500);
     final estimate = estimateNextPayday(
       current: calculateSafeToSpend(
@@ -238,7 +238,7 @@ void main() {
     );
   });
 
-  testWidgets('a date after payday is checked against that paycheck', (
+  testWidgets('a date after pay is checked against that pay', (
     tester,
   ) async {
     // ₱9,000 is Medyo kasya against today's money. The pay is ₱30,000 per
@@ -249,8 +249,8 @@ void main() {
     await pickKasyaDate(tester, later);
     await tap(tester, find.text('Check it'));
 
-    expect(find.text('Estimate for your next paycheck'), findsOneWidget);
-    expect(find.text('Expected paycheck'), findsOneWidget);
+    expect(find.text('Estimate for your next pay'), findsOneWidget);
+    expect(find.text('Expected pay'), findsOneWidget);
     expect(find.text('Kasya.'), findsOneWidget);
     expect(find.textContaining('Estimated safe to spend from'), findsOneWidget);
     expect(
@@ -276,7 +276,7 @@ void main() {
     return DateTime(day.year, day.month, day.day);
   }
 
-  testWidgets('an installment due on payday uses the money held now', (
+  testWidgets('an installment due on pay uses the money held now', (
     tester,
   ) async {
     // Safe-to-spend holds a bill due on payday back from today's money.
@@ -285,11 +285,11 @@ void main() {
     await pickKasyaDate(tester, nextPayday());
     await tap(tester, find.text('Check it'));
 
-    expect(find.text('Estimate for your next paycheck'), findsNothing);
+    expect(find.text('Estimate for your next pay'), findsNothing);
     expect(find.textContaining('Safe to spend until'), findsOneWidget);
   });
 
-  testWidgets('an installment due after payday uses that paycheck', (
+  testWidgets('an installment due after pay uses that pay', (
     tester,
   ) async {
     await open(tester, '9000', 30000);
@@ -301,15 +301,15 @@ void main() {
     );
     await tap(tester, find.text('Check it'));
 
-    expect(find.text('Estimate for your next paycheck'), findsOneWidget);
+    expect(find.text('Estimate for your next pay'), findsOneWidget);
   });
 
-  testWidgets('a purchase on payday itself uses that paycheck', (tester) async {
+  testWidgets('a purchase on pay itself uses that pay', (tester) async {
     await open(tester, '9000', 30000);
     await pickKasyaDate(tester, nextPayday());
     await tap(tester, find.text('Check it'));
 
-    expect(find.text('Estimate for your next paycheck'), findsOneWidget);
+    expect(find.text('Estimate for your next pay'), findsOneWidget);
   });
 
   testWidgets('today is checked against the money held now', (tester) async {
@@ -318,7 +318,7 @@ void main() {
     await tap(tester, find.text('Check it'));
 
     expect(find.text('Medyo Kasya.'), findsOneWidget);
-    expect(find.text('Estimate for your next paycheck'), findsNothing);
+    expect(find.text('Estimate for your next pay'), findsNothing);
     expect(find.text('Paid today'), findsOneWidget);
   });
 
@@ -330,7 +330,7 @@ void main() {
     await pickKasyaDate(tester, daysFromToday(30));
     await tap(tester, find.text('Check it'));
 
-    expect(find.text('Estimate for your next paycheck'), findsNothing);
+    expect(find.text('Estimate for your next pay'), findsNothing);
     expect(find.textContaining('Safe to spend until'), findsOneWidget);
   });
 }

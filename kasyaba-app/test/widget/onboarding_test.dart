@@ -67,7 +67,7 @@ Future<QaHarness> _open(
 }
 
 Future<void> _finish(WidgetTester tester) async {
-  await tester.tap(find.text('Open my dashboard'));
+  await tester.tap(find.text('Go to Home'));
   // The app's router replaces the screen once saving ends; without it the
   // button keeps spinning, so pump fixed frames instead of settling.
   for (var i = 0; i < 20; i++) {
@@ -137,7 +137,7 @@ void main() {
     expect(find.text('Is KasyaBa for you?'), findsNothing);
   });
 
-  testWidgets('twice a month saves the pay per payout, the wallets and the bills', (
+  testWidgets('twice a month saves the pay each time, the wallets and the bills', (
     tester,
   ) async {
     final harness = await _open(tester);
@@ -165,7 +165,7 @@ void main() {
 
     await _tap(tester, 'Twice a month (kinsenas)');
     expect(_canContinue(tester), isFalse);
-    expect(find.text('Take-home pay per payout'), findsOneWidget);
+    expect(find.text('Take-home pay each time'), findsOneWidget);
     await _enter(tester, 'onboarding-amount', '20000');
     expect(
       find.textContaining('₱20,000 every 15th and 30th'),
@@ -240,7 +240,7 @@ void main() {
     );
   });
 
-  testWidgets('twice a month is two payday dates, with no other choice', (
+  testWidgets('twice a month is two pay dates, with no other choice', (
     tester,
   ) async {
     final harness = await _open(tester);
@@ -441,6 +441,43 @@ void main() {
     }
   });
 
+  testWidgets('a student chooses Daily, Weekly or Monthly, never twice a month', (
+    tester,
+  ) async {
+    await _open(tester);
+
+    await tester.tap(find.text('Student'));
+    await qaSettle(tester);
+    await _continue(tester);
+
+    for (final label in ['Daily', 'Weekly', 'Monthly']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.text('Twice a month (kinsenas)'), findsNothing);
+    expect(find.text('Twice a month'), findsNothing);
+    expect(find.text('Daily (arawan)'), findsNothing);
+
+    await tester.tap(find.text('Weekly'));
+    await qaSettle(tester);
+    expect(find.text('GET IT EVERY'), findsOneWidget);
+    expect(find.text('PAID EVERY'), findsNothing);
+    expect(find.text('How much allowance each time?'), findsOneWidget);
+
+    await tester.tap(find.text('Daily'));
+    await qaSettle(tester);
+    expect(find.text('Daily allowance'), findsOneWidget);
+  });
+
+  testWidgets('an employee still has all four ways to get paid', (
+    tester,
+  ) async {
+    await _open(tester);
+    await _tap(tester, 'Employee');
+    await _continue(tester);
+    expect(find.text('Twice a month (kinsenas)'), findsOneWidget);
+    expect(find.text('Daily (arawan)'), findsOneWidget);
+  });
+
   testWidgets('a student is saved to the account as having an allowance', (
     tester,
   ) async {
@@ -453,7 +490,9 @@ void main() {
     expect(_anyChipSelected(tester), isFalse);
     await tester.tap(find.text('Monthly'));
     await qaSettle(tester);
-    expect(find.text('Allowance per payout'), findsOneWidget);
+    expect(find.text('How much allowance each time?'), findsOneWidget);
+    expect(find.text('DAY YOU GET IT'), findsOneWidget);
+    expect(find.textContaining('PAYDAY'), findsNothing);
     await _enter(tester, 'onboarding-amount', '4000');
     await _continue(tester);
     await _continue(tester);
@@ -635,8 +674,8 @@ void main() {
     await qaSettle(tester);
     await _continue(tester);
     await _tap(tester, 'Weekly');
-    expect(find.text('PAID EVERY'), findsOneWidget);
-    await _tap(tester, 'Daily (arawan)');
+    expect(find.text('GET IT EVERY'), findsOneWidget);
+    await _tap(tester, 'Daily');
     expect(find.text('SCHOOL DAYS PER WEEK'), findsNothing);
     await _enter(tester, 'onboarding-daily-rate', '300');
     await _continue(tester);

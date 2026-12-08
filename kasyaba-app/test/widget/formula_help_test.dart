@@ -17,7 +17,7 @@ void main() {
 
     expect(find.text('Safe to spend'), findsOneWidget);
     expect(find.text('HOW WE WORK IT OUT'), findsOneWidget);
-    expect(find.text('− bills due before payday'), findsOneWidget);
+    expect(find.text('− bills due before your next pay'), findsOneWidget);
   });
 
   testWidgets('daily budget names its formula', (tester) async {
@@ -29,6 +29,6 @@ void main() {
     await tester.tap(find.byIcon(Icons.help_outline_rounded));
     await qaSettle(tester);
 
-    expect(find.text('Safe to spend ÷ days until payday'), findsOneWidget);
+    expect(find.text('Safe to spend ÷ days until your next pay'), findsOneWidget);
   });
 }

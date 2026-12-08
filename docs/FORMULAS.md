@@ -1,0 +1,117 @@
+# KasyaBa? formulas, solved by hand
+
+Every number in the app is a sum, a difference, or one division of numbers you
+can see on screen. There is no guessing model. Each example below is also a
+test (`test/unit/`), so the app and this page cannot drift apart.
+
+Amounts are whole pesos. "Pay" is the salary or allowance you get each
+time, exactly as you entered it. "Next pay" is the next day you get it.
+
+## 1. Safe to spend (until your next pay)
+
+    Safe to spend = Cash
+                    − Bills due by your next pay
+                    − Savings for goals this pay
+                    − Planned expenses before your next pay
+
+Example: Cash ₱20,000. Bills ₱2,000 + ₱1,000. Goal savings ₱1,500. Planned
+expense ₱500.
+₱20,000 − ₱3,000 − ₱1,500 − ₱500 = **₱15,000**. Never shown below ₱0.
+
+## 2. Daily budget
+
+    Daily budget = (Safe to spend + Spent today) ÷ Days until your next pay
+    Left today   = Daily budget − Spent today
+
+Rounded down to a whole peso. Spending today is added back first, so spending
+does not shrink the budget you started the day with.
+
+Example: safe to spend ₱15,000 after spending ₱400 today, 8 days to your next pay.
+(₱15,000 + ₱400) ÷ 8 = **₱1,925** a day. Left today ₱1,925 − ₱400 = **₱1,525**.
+
+## 3. Saving for a goal
+
+    Save each pay = (Goal − Saved so far) ÷ Pays left until the goal date
+
+Rounded up to a whole peso. A paused or "save when I can" goal is not counted.
+
+Example: ₱6,000 goal, ₱1,500 saved, 3 pays left.
+(₱6,000 − ₱1,500) ÷ 3 = **₱1,500** each pay.
+
+## 4. Installment
+
+    Monthly payment = (Price + Price × Monthly rate × Months) ÷ Months
+
+Example: ₱24,000 at 1.5% a month for 12 months.
+Interest ₱24,000 × 0.015 × 12 = ₱4,320. (₱24,000 + ₱4,320) ÷ 12 = **₱2,360**.
+
+## 5. KasyaBa? answer
+
+    Percent used = Cost ÷ Safe to spend
+
+| Percent used | Answer |
+| --- | --- |
+| 50% or less | Kasya |
+| Over 50%, up to 100% | Medyo kasya |
+| Over 100%, or nothing safe | Hindi kasya |
+
+Example: safe to spend ₱15,000. A ₱6,000 purchase is 40% → Kasya. ₱9,000 is
+60% → Medyo kasya. ₱16,000 is 107% → Hindi kasya.
+
+**Installments are checked twice, and the lower answer wins.** The first
+payment uses the rule above. The monthly payment uses the same limits against
+the free money in a month:
+
+    Free money each month = Pay in the lowest-paid month
+                            − Bills in a month
+                            − Goal savings in a month
+
+Example: pay ₱20,000 × 2 pays = ₱40,000. Bills ₱12,000. Goals ₱1,800 × 2 =
+₱3,600. ₱40,000 − ₱12,000 − ₱3,600 = **₱24,400** free. A ₱2,360 payment is
+10% → Kasya. A ₱13,000 payment is 53% → Medyo kasya.
+
+## 6. Money you will have by the end of the month
+
+    Left = Money now + Pay coming + Extra money coming
+           − Bills to pay − Savings for goals − Planned expenses
+    A day for everyday spending = Left ÷ Days left in the month
+
+Pay coming is the pay times the pays still ahead this month. Extra money is
+income you planned (like a 13th month pay); a planned "Salary" is not counted
+twice. Bills are the unpaid ones due by the last day. Rounded down.
+
+Example (today Dec 7, month ends Dec 31):
+
+| | |
+| --- | ---: |
+| Money now | ₱10,000 |
+| Pay coming: Dec 15 and Dec 30, 2 × ₱15,000 | + ₱30,000 |
+| Extra: 13th month pay | + ₱20,000 |
+| Bills: ₱3,000 + ₱2,000 | − ₱5,000 |
+| Goal: ₱6,000 needed by Dec 30, ₱3,000 × 2 pays | − ₱6,000 |
+| Planned expense | − ₱1,000 |
+| **Left** | **₱48,000** |
+
+24 days left: ₱48,000 ÷ 24 = **₱2,000 a day**.
+
+## 7. Money coming in
+
+Next pay = the next day you get paid and the pay for it. Days left = days
+from today to that day. The bar fills from the last pay to the next:
+(days since last pay) ÷ (days between the two pays).
+
+## 8. Spending tips (the only part worked out on the server)
+
+Each tip shows its own numbers and appears only when there is enough data:
+
+* **Pace:** this month's spending ÷ days so far, against earlier months'
+  spending ÷ their days.
+* **Biggest category:** that category's total ÷ all everyday spending.
+* **Busiest weekday:** average spent on that weekday, against the average day.
+* **Purchases:** how many in 30 days, and their total ÷ that count.
+* **Bills:** repeating bills converted to a month (weekly × 52 ÷ 12) and the
+  share of your monthly pay.
+* **Income:** the average of recent months and their lowest and highest.
+
+Bill payments are left out of everyday spending, because bills are already
+counted in the formulas above.

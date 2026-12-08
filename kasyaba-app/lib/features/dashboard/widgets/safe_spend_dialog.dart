@@ -156,13 +156,13 @@ class _SafeSpendDialog extends StatelessWidget {
                 bold: true,
               ),
               row(
-                'Bills due before payday',
+                'Bills due before your next pay',
                 '−${CurrencyFormatter.format(calc.billsDue)}',
                 dot: colors.secondaryBorder,
               ),
               row(
                 [
-                  'Savings for this payday',
+                  'Savings for this pay',
                   if (calc.pausedGoals > 0) '${calc.pausedGoals} paused',
                 ].join(' · '),
                 '−${CurrencyFormatter.format(calc.savings)}',
@@ -220,8 +220,8 @@ class _SafeSpendDialog extends StatelessWidget {
                 ),
                 Text(
                   'Your safe to spend, shared over the ${dailyBudget!.days} '
-                  '${dailyBudget!.days == 1 ? 'day' : 'days'} until payday. '
-                  'Payday counts as the last day.',
+                  '${dailyBudget!.days == 1 ? 'day' : 'days'} until your next pay. '
+                  'The day you get paid counts as the last day.',
                   style: muted.copyWith(fontSize: 12.5),
                 ),
               ],
@@ -229,7 +229,7 @@ class _SafeSpendDialog extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Short by ${CurrencyFormatter.format(-left)}. Your bills and savings are more than your cash before payday.',
+                    'Short by ${CurrencyFormatter.format(-left)}. Your bills and savings are more than your cash before your next pay.',
                     style: muted.copyWith(color: colors.danger),
                   ),
                 ),

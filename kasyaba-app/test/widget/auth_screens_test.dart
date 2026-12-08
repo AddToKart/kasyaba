@@ -29,7 +29,7 @@ void main() {
 
     // Title and subtitle
     expect(find.text('Welcome back.'), findsOneWidget);
-    expect(find.text('Pick up where your runway left off.'), findsOneWidget);
+    expect(find.text('Pick up where you left off.'), findsOneWidget);
 
     // Explicit typography labels
     expect(find.text('EMAIL'), findsOneWidget);

@@ -14,7 +14,7 @@ DateTime _next(DateTime now, String frequency, String schedule) =>
     computeNextPayday(now, frequency: frequency, schedule: schedule);
 
 void main() {
-  test('writes schedules the payday calculation understands', () {
+  test('writes schedules the pay calculation understands', () {
     expect(_schedule(PayFrequency.twiceAMonth, first: 30), '30th & 30th');
     expect(
       _schedule(PayFrequency.twiceAMonth, first: 20, second: 5),
@@ -26,7 +26,7 @@ void main() {
     expect(ordinalDay(22), '22nd');
   });
 
-  test('weekly pay counts from the real payday', () {
+  test('weekly pay counts from the real pay', () {
     const schedule = 'from 2026-11-17';
     expect(
       _next(DateTime(2026, 11, 12), 'weekly', schedule),
@@ -43,7 +43,7 @@ void main() {
     );
   });
 
-  test('two-week pay counts from the real payday', () {
+  test('two-week pay counts from the real pay', () {
     expect(
       _next(DateTime(2026, 11, 20), 'bi-weekly', 'from 2026-11-17'),
       DateTime(2026, 12, 1),
@@ -114,5 +114,27 @@ void main() {
       'Twice a month (kinsenas)',
       'Monthly',
     ]);
+  });
+
+  test('a student chooses only Daily, Weekly or Monthly', () {
+    expect(paySchedulesFor('allowance'), [
+      PaySchedule.daily,
+      PaySchedule.weekly,
+      PaySchedule.monthly,
+    ]);
+    expect(
+      paySchedulesFor('allowance').map(
+        (s) => payScheduleLabel(s, isStudent: true),
+      ),
+      ['Daily', 'Weekly', 'Monthly'],
+    );
+    // Everyone else keeps all four, with the usual words.
+    for (final type in ['salary', 'other', null]) {
+      expect(paySchedulesFor(type), PaySchedule.values);
+    }
+    expect(
+      payScheduleLabel(PaySchedule.twiceAMonth, isStudent: false),
+      'Twice a month (kinsenas)',
+    );
   });
 }

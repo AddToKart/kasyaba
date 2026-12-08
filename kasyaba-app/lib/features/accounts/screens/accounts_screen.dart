@@ -428,7 +428,7 @@ class AccountsScreen extends ConsumerWidget {
                         ),
                         const SizedBox(width: 10),
                         Text(
-                          'Reconcile balance',
+                          'Fix balance',
                           style: GoogleFonts.dmSans(
                             color: context.kColors.textPrimary,
                           ),

@@ -6,7 +6,7 @@ import 'package:kasyaba/features/planning/screens/math_breakdown_screen.dart';
 
 void main() {
   testWidgets(
-    '"How we calculate" shows one total until payday, never a daily amount',
+    '"How we calculate" shows one total until your next pay, never a daily amount',
     (tester) async {
       // Juan (revision plan): ₱18,000 − ₱4,000 − ₱1,800 − ₱500 = ₱11,700.
       final calc = SafeToSpendCalculation(
@@ -44,19 +44,19 @@ void main() {
       expect(find.text('The formula'), findsOneWidget);
       expect(
         find.textContaining(
-          'Safe to spend = Cash − Bills due on or before payday − Savings for this payday − Planned expenses before payday',
+          'Safe to spend = Cash − Bills due by your next pay − Savings for this pay − Planned expenses before your next pay',
         ),
         findsOneWidget,
       );
       expect(find.textContaining('It is not divided by days'), findsOneWidget);
       expect(find.text('₱18,000'), findsOneWidget);
-      expect(find.text('Bills due on or before payday (2)'), findsOneWidget);
+      expect(find.text('Bills due by your next pay (2)'), findsOneWidget);
       expect(
-        find.text('Savings for this payday (1 goal) · 1 paused'),
+        find.text('Savings for this pay (1 goal) · 1 paused'),
         findsOneWidget,
       );
       expect(
-        find.text('Phone: ₱1,800 per payday (left to save ÷ 5 paydays)'),
+        find.text('Phone: ₱1,800 each pay (left to save ÷ 5 pays)'),
         findsOneWidget,
       );
       expect(find.text('Paid every 15th and 30th'), findsOneWidget);

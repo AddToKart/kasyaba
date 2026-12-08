@@ -239,7 +239,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
                             // ── Subtitle (Node 11:803) ──
                             Text(
-                              'Pick up where your runway left off.',
+                              'Pick up where you left off.',
                               style: GoogleFonts.dmSans(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,

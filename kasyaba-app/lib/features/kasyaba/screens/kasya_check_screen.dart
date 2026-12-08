@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,8 +13,8 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/notifications/notification_service.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/preference_providers.dart';
+import '../../../core/providers/kasya_history_provider.dart';
 import '../../../core/providers/onboarding_provider.dart';
-import '../../../core/providers/projection_provider.dart';
 import '../../../core/utils/bill_schedule.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
@@ -32,6 +34,7 @@ import '../../transactions/widgets/category_picker_sheet.dart';
 import '../widgets/kasya_calculation_dialog.dart';
 import '../data/purchase_presets.dart';
 import '../widgets/quick_picks.dart';
+import 'kasya_history_screen.dart';
 
 const String kasyaCheckRoute = '/planning/check';
 
@@ -45,7 +48,7 @@ enum _Stage { input, checking, result }
 /// KasyaBa?: type a price, then see whether it fits in safe to spend.
 /// Percent used = price (or the monthly installment) ÷ safe to spend × 100.
 /// Everything is calculated on the device from the same inputs as safe to
-/// spend; an installment also gets the monthly room check.
+/// spend; an installment also gets a monthly check.
 class KasyaCheckScreen extends ConsumerStatefulWidget {
   const KasyaCheckScreen({super.key});
 
@@ -66,6 +69,9 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
   String? _accountId;
   bool _isSavingPlanned = false;
   bool _plannedSaved = false;
+
+  /// The current result is already in History.
+  bool _recorded = false;
 
   /// The figures shown when the planned expense was saved. Saving it reserves
   /// that money, which must not count the same purchase twice on this result.
@@ -235,17 +241,15 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     );
   }
 
-  /// The monthly room check for an installment, or null until the average
-  /// daily spending is known (it comes from the server's records). It needs
+  /// The monthly check for an installment: free money each month. It needs
   /// the pay per payout, so without pay set up there is none.
   MonthlyRoom? _roomFor(
     SafeToSpendCalculation calc,
     UserProfile? profile,
-    List<BillItem> bills,
-    Projection? projection, {
+    List<BillItem> bills, {
     bool withoutGoals = false,
   }) {
-    if (projection == null || (profile?.salaryAmount ?? 0) <= 0) return null;
+    if ((profile?.salaryAmount ?? 0) <= 0) return null;
     return MonthlyRoom(
       payPerPayout: profile?.salaryAmount ?? 0,
       lowestPaydays: lowestPaydaysInMonth(calc.paydayFrequency),
@@ -253,7 +257,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
       goalSavingsPerPayday: withoutGoals
           ? 0
           : calc.goalReserves.fold(0.0, (sum, g) => sum + g.savePerPayday),
-      avgDaily: projection.everydayDaily.roundToDouble(),
     );
   }
 
@@ -261,6 +264,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     AppHaptics.mediumImpact();
     FocusScope.of(context).unfocus();
     _plannedSaved = false;
+    _recorded = false;
     _heldCalc = null;
     _heldEstimate = null;
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -273,16 +277,40 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
 
   void _backToInput() {
     _heldCalc = null;
+    _recorded = false;
     _checking.stop();
     setState(() => _stage = _Stage.input);
   }
+
+  /// Opened from the Forecast tab, not pushed from another page.
+  bool get _isTabRoot =>
+      GoRouter.maybeOf(context)?.routeInformationProvider.value.uri.path ==
+      '/planning';
 
   void _leave() {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/planning');
+      context.go('/dashboard');
     }
+  }
+
+  /// Puts the result in History, once, as soon as there is a verdict.
+  void _record(KasyaVerdict verdict) {
+    if (_recorded) return;
+    _recorded = true;
+    final entry = KasyaHistoryEntry(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      item: _itemName,
+      amount: _price,
+      verdict: verdict,
+      date: _purchaseDate,
+      checkedAt: DateTime.now(),
+      isInstallment: _installment,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(ref.read(kasyaHistoryProvider.notifier).add(entry));
+    });
   }
 
   @override
@@ -347,10 +375,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
 
     final Widget body;
     if (_stage == _Stage.checking) {
-      // Asked now, so the average is usually in by the time the result shows.
-      if (_installment && ref.watch(isOnlineProvider)) {
-        ref.watch(projectionProvider(_averageQuery));
-      }
       body = _buildChecking(calc);
     } else if (_stage == _Stage.result && (_heldCalc ?? calc) != null) {
       body = _buildResult(
@@ -387,10 +411,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
 
   // ── Input ──────────────────────────────────────────────────────────
 
-  /// The forecast without a purchase, for the average daily spending.
-  ProjectionQuery get _averageQuery =>
-      projectionQuery(excludedAccountIds: ref.read(excludedAccountsProvider));
-
   Widget _buildInput(
     SafeToSpendCalculation? calc,
     NextPaydayEstimate? estimate,
@@ -418,12 +438,15 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
       children: [
         Row(
           children: [
-            _CircleButton(
-              icon: Icons.arrow_back_rounded,
-              label: 'Back',
-              onTap: _leave,
-            ),
-            const SizedBox(width: 12),
+            // This is the Forecast tab itself, so there is nowhere to go back.
+            if (!_isTabRoot) ...[
+              _CircleButton(
+                icon: Icons.arrow_back_rounded,
+                label: 'Back',
+                onTap: _leave,
+              ),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -600,6 +623,11 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
               : null,
           height: 54,
         ),
+        const SizedBox(height: 16),
+        _HistoryLink(
+          entries: ref.watch(kasyaHistoryProvider),
+          onTap: () => context.push(kasyaHistoryRoute),
+        ),
       ],
     );
   }
@@ -655,12 +683,12 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
   Widget _buildChecking(SafeToSpendCalculation? calc) {
     final colors = context.kColors;
     final payday = calc == null
-        ? 'payday'
+        ? 'your next pay'
         : DateFormat('MMM d').format(calc.nextPayday);
     final steps = [
       'Your cash in every wallet',
       'Bills due before $payday',
-      'Savings for this payday',
+      'Savings for this pay',
       'Planned expenses',
       'Comparing ways to pay',
     ];
@@ -774,9 +802,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
             ),
             SizedBox(height: isShort ? 12 : 18),
             Text(
-              _installment
-                  ? 'Checked on your device. For a payment plan, your average daily spending comes from your records on our server.'
-                  : 'Checked on your device, from the same numbers as your safe to spend.',
+              'Checked on your device, from the same numbers as your safe to spend.',
               textAlign: TextAlign.center,
               style: _muted(12),
             ),
@@ -810,45 +836,25 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     final check = checkOn(cost);
     final payday = DateFormat('MMM d').format(calc.nextPayday);
 
-    // Installments also get the monthly room check, so later months are
-    // covered too. Its average daily spending comes from the server.
-    final isOnline = ref.watch(isOnlineProvider);
-    // Also read for a pay-in-full result, so the installment tip can check
-    // the room too.
-    final averageAsync = isOnline
-        ? ref.watch(projectionProvider(_averageQuery))
-        : null;
-    final projection = averageAsync?.valueOrNull;
-    final room = plan == null
-        ? null
-        : _roomFor(calc, profile, bills, projection);
+    // Installments also get the monthly check, so later months are covered
+    // too. It is worked out on the device from pay, bills and goal savings.
+    final room = plan == null ? null : _roomFor(calc, profile, bills);
     final hasPay = (profile?.salaryAmount ?? 0) > 0;
-    final isRoomLoading =
-        plan != null &&
-        hasPay &&
-        averageAsync != null &&
-        !averageAsync.hasValue &&
-        !averageAsync.hasError;
-    final roomUnknown = plan != null && room == null && !isRoomLoading;
+    final roomUnknown = plan != null && room == null;
 
     KasyaVerdict finalFor(double amount, {bool withoutGoals = false}) {
       final first = checkOn(amount, withoutGoals: withoutGoals).verdict;
       final monthlyRoom = plan == null
           ? null
-          : _roomFor(
-              calc,
-              profile,
-              bills,
-              projection,
-              withoutGoals: withoutGoals,
-            );
+          : _roomFor(calc, profile, bills, withoutGoals: withoutGoals);
       return monthlyRoom == null
           ? first
           : lowerVerdict(first, roomVerdict(amount, monthlyRoom.room));
     }
 
-    // Null while the monthly room is still being worked out.
-    final KasyaVerdict? verdict = isRoomLoading ? null : finalFor(cost);
+    final isOnline = ref.watch(isOnlineProvider);
+    final KasyaVerdict verdict = finalFor(cost);
+    _record(verdict);
 
     // The shortest installment plan that would turn a stretch into "Kasya".
     int? tipMonths;
@@ -857,8 +863,8 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     if (plan == null &&
         check.verdict != KasyaVerdict.kasya &&
         !_purchaseDate.isAfter(_lastDate(isPlan: true))) {
-      // A plan is only offered when its monthly payment fits the room too.
-      final tipRoom = _roomFor(calc, profile, bills, projection);
+      // A plan is only offered when its monthly payment fits the month too.
+      final tipRoom = _roomFor(calc, profile, bills);
       for (final months in _tenureOptions) {
         final monthly = _installmentFor(months).monthlyInstallment;
         final fitsRoom =
@@ -875,19 +881,14 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     // give more room.
     final hasGoalSavings = (later?.goalSavings ?? calc.savings) > 0;
     final goalMakesDifference =
-        verdict != null &&
         hasGoalSavings &&
         finalFor(cost, withoutGoals: true).index < verdict.index;
 
-    final verdictColor = verdict == null
-        ? colors.textSecondary
-        : _verdictColor(verdict);
+    final verdictColor = _verdictColor(verdict);
     final String message;
-    if (verdict == null) {
-      message = 'Checking that the monthly payment fits your monthly room.';
-    } else if (verdict != check.verdict && room != null) {
+    if (verdict != check.verdict && room != null) {
       message =
-          'The first payment fits your safe to spend, but ${CurrencyFormatter.format(cost)} a month is more than your monthly room of ${CurrencyFormatter.format(room.room)}, so the months after may not fit.';
+          'The first payment fits your safe to spend, but ${CurrencyFormatter.format(cost)} a month is too much of your free ${CurrencyFormatter.format(room.room)} each month, so the months after may not fit.';
     } else {
       message = _verdictMessage(check, plan, later);
     }
@@ -951,12 +952,11 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 children: [
                   Expanded(
                     child: Text(
-                      verdict == null ? 'Checking…' : _verdictTitle(verdict),
+                      _verdictTitle(verdict),
                       style: _display(28).copyWith(color: verdictColor),
                     ),
                   ),
-                  if (verdict != null) Formulas.kasyaVerdict,
-                  if (verdict != null)
+                  Formulas.kasyaVerdict,
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -976,8 +976,8 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 const SizedBox(height: 10),
                 Text(
                   hasPay
-                      ? 'The monthly room check needs a connection, so this answer only covers your safe to spend.'
-                      : 'Add your pay per payout in Profile to check that later payments fit too. This answer only covers your safe to spend.',
+                      ? 'This answer only covers your safe to spend.'
+                      : 'Add your salary in Profile to check that later payments fit too. This answer only covers your safe to spend.',
                   key: const ValueKey('kasya-room-unknown'),
                   style: _muted(12.5),
                 ),
@@ -991,7 +991,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                     style: TextButton.styleFrom(padding: EdgeInsets.zero),
                     onPressed: () => context.go('/goals'),
                     child: Text(
-                      'Pause a goal to see more room.',
+                      'Pause a goal to free up more money.',
                       style: _strong(13.5),
                     ),
                   ),
@@ -1089,7 +1089,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 if (plan.totalInterest > 0)
                   _line('Total interest', plan.totalInterest),
                 if (room != null)
-                  _line('Your monthly room', room.room),
+                  _line('Free money each month', room.room),
               ],
               _line('Safe to spend left', check.safeCashLeft),
             ],
@@ -1137,8 +1137,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
               account == null ||
                   _isSavingPlanned ||
                   _plannedSaved ||
-                  (plan != null && !isOnline) ||
-                  verdict == null
+                  (plan != null && !isOnline)
               ? null
               : () => _addPlannedExpense(
                   calc,
@@ -1331,8 +1330,8 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     NextPaydayEstimate? later,
   ) {
     final money = later == null
-        ? 'your safe to spend until payday'
-        : 'the estimated safe to spend from that paycheck';
+        ? 'your safe to spend until your next pay'
+        : 'the estimated safe to spend from that pay';
     final firstPayment = plan == null
         ? ''
         : ' Your first payment $_onDate is ${CurrencyFormatter.format(check.costToday)}.';
@@ -1343,7 +1342,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
         'You can buy it, but it uses more than half of $money.$firstPayment',
       KasyaVerdict.hindiKasya =>
         check.percentUsed == null
-            ? 'Nothing is safe to spend until payday.$firstPayment'
+            ? 'Nothing is safe to spend until your next pay.$firstPayment'
             : 'This is more than $money, so you would run short.$firstPayment',
     };
   }
@@ -1372,18 +1371,18 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Estimate for your next paycheck', style: _strong(14.5)),
-          _line('Expected paycheck', estimate.paycheck),
+          Text('Estimate for your next pay', style: _strong(14.5)),
+          _line('Expected pay', estimate.paycheck),
           _line('Bills after it, to $following', -estimate.bills),
           if (estimate.plannedExpenses > 0)
             _line('Planned expenses', -estimate.plannedExpenses),
           _line('Goal savings', -estimate.goalSavings),
           if (estimate.shortfall > 0)
-            _line('Shortfall before payday', -estimate.shortfall),
+            _line('Shortfall before your next pay', -estimate.shortfall),
           _line('Estimated safe money', estimate.safeCash),
           const SizedBox(height: 4),
           Text(
-            'This assumes you are paid as expected. Money left over from before payday is not counted, and your spending can still change.',
+            'This assumes you are paid as expected. Money left over from before your next pay is not counted, and your spending can still change.',
             style: _muted(12),
           ),
           if (estimate.billsMayBeIncomplete)
@@ -1559,6 +1558,92 @@ class _Segments extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// "History: Your checks", with a dot for each kind of verdict that has one.
+class _HistoryLink extends StatelessWidget {
+  final List<KasyaHistoryEntry> entries;
+  final VoidCallback onTap;
+
+  const _HistoryLink({required this.entries, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    final seen = {for (final e in entries) e.verdict};
+    return Semantics(
+      button: true,
+      label: 'History, your checks',
+      child: SpringTouch(
+        key: const ValueKey('kasya-history-link'),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: colors.card,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colors.cardBorder),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: colors.canvas.withValues(alpha: 0.5),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.history_rounded,
+                  size: 22,
+                  color: colors.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'History',
+                      style: GoogleFonts.dmSans(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Your checks',
+                      style: GoogleFonts.dmSans(
+                        fontSize: 13,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              for (final v in KasyaVerdict.values)
+                if (seen.contains(v))
+                  Container(
+                    width: 10,
+                    height: 10,
+                    margin: const EdgeInsets.only(right: 4),
+                    decoration: BoxDecoration(
+                      color: verdictColorOf(context, v),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: colors.textSecondary,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

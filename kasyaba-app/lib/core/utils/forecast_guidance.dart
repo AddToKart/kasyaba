@@ -18,7 +18,7 @@ SafeSpendStatus safeSpendStatus(SafeToSpendCalculation calc) {
 /// The warning shown when money is short, in plain words.
 String shortMessage(SafeToSpendCalculation calc) =>
     'Your bills and savings are ${CurrencyFormatter.format(calc.shortBy)} '
-    'more than your cash before payday.';
+    'more than your cash before your next pay.';
 
 /// Money held back from the cash until payday: bills, goal savings and
 /// planned expenses.
@@ -46,12 +46,9 @@ class RecoveryStep {
 }
 
 /// What to do next. Every amount comes from the same calculation as "Safe to
-/// spend until payday", and [shortfallOn] from the 12-month outlook, so the
-/// steps cannot disagree with what the rest of the app shows.
-List<RecoveryStep> buildRecoverySteps(
-  SafeToSpendCalculation calc, {
-  DateTime? shortfallOn,
-}) {
+/// spend until payday", so the steps cannot disagree with what the rest of the
+/// app shows.
+List<RecoveryStep> buildRecoverySteps(SafeToSpendCalculation calc) {
   final payday = DateFormat('MMM d').format(calc.nextPayday);
   final reserved = reservedUntilPayday(calc);
   final steps = <RecoveryStep>[];
@@ -77,14 +74,14 @@ List<RecoveryStep> buildRecoverySteps(
         const RecoveryStep(
           'Pause a goal for now',
           'A paused goal is not set aside, which gives you more room until '
-              'payday. Turn it on again in Goals.',
+              'pay. Turn it on again in Goals.',
         ),
       );
     }
   } else if (CurrencyFormatter.toPesos(calc.amount) == 0) {
     steps.add(
       RecoveryStep(
-        'Wait for payday if you can',
+        'Wait for your next pay if you can',
         'Nothing is left to spend safely until $payday.',
       ),
     );
@@ -98,15 +95,6 @@ List<RecoveryStep> buildRecoverySteps(
     );
   }
 
-  if (shortfallOn != null) {
-    steps.add(
-      RecoveryStep(
-        'Get ready for ${DateFormat('MMM d, yyyy').format(shortfallOn)}',
-        'Your outlook shows money may run short then. Open See Outlook, then '
-            'Next 12 months.',
-      ),
-    );
-  }
   if (!calc.isShort && reserved > 0) {
     steps.add(
       RecoveryStep(

@@ -59,8 +59,8 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
     'Internet',
     'Phone plan',
     'Tuition',
-    'Car amortization',
-    'House amortization',
+    'Car loan',
+    'House loan',
   ];
 
   static const List<String> _repeatOptions = [
@@ -103,8 +103,11 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
     return [...everyday, ...others.where(_isAmortization)];
   }
 
-  static bool _isAmortization(String name) =>
-      name.toLowerCase().contains('amortization');
+  /// A loan: "Car loan", "House loan", or an older "... amortization" name.
+  static bool _isAmortization(String name) {
+    final lower = name.toLowerCase();
+    return lower.contains('amortization') || lower.split(RegExp(r'[^a-z]+')).contains('loan');
+  }
 
   /// Picking a loan's name also fills in the Amortization category.
   Future<void> _useName(String name) async {

@@ -38,19 +38,19 @@ int goalPaydaysLeft(SavingsGoal goal, UserProfile? profile, {DateTime? on}) =>
 /// One line about how the goal is saved for.
 String goalPaceText(SavingsGoal goal, UserProfile? profile) {
   if (goal.remainingAmount <= 0) return 'Goal reached';
-  if (goal.isFlexible) return 'Save when you can · no amount per payday';
+  if (goal.isFlexible) return 'Save when you can · no amount each pay';
   if (goal.status == GoalStatus.paused) {
     return 'Nothing is set aside for it from your safe-to-spend.';
   }
   if (goal.status == GoalStatus.skipThisPayday && goal.skipUntilDay != null) {
-    return 'Skipped this payday · counted again on '
+    return 'Skipped this pay · counted again on '
         '${DateFormat('MMM d').format(goal.skipUntilDay!)}';
   }
   final perPayday = CurrencyFormatter.format(goalPerPayday(goal, profile));
   final left = goalPaydaysLeft(goal, profile);
   return left == 0
       ? '$perPayday due now · the goal date has passed'
-      : '$perPayday per payday · $left ${left == 1 ? 'payday' : 'paydays'} left';
+      : '$perPayday each pay · $left ${left == 1 ? 'pay' : 'pays'} left';
 }
 
 /// A grey "Paused" or "Skipped" tag for goals left out of safe-to-spend.
@@ -159,8 +159,8 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
               const SizedBox(height: 12),
               ListTile(
                 key: const ValueKey('goal-skip-payday'),
-                title: const Text('Skip this payday only'),
-                subtitle: const Text('Saving starts again from your next payday.'),
+                title: const Text('Skip this time only'),
+                subtitle: const Text('Saving starts again with your next pay.'),
                 onTap: () =>
                     Navigator.of(sheetContext).pop(GoalStatus.skipThisPayday),
               ),
@@ -195,7 +195,7 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
         backgroundColor: dialogContext.kColors.card,
         title: const Text('Start saving again'),
         content: Text(
-          'To reach ${CurrencyFormatter.format(goal.targetAmount)}$when you now need $perPayday per payday.',
+          'To reach ${CurrencyFormatter.format(goal.targetAmount)}$when you now need $perPayday each pay.',
           key: const ValueKey('goal-resume-amount'),
         ),
         actions: [
@@ -258,7 +258,7 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
               ),
               Text(
                 _isCounted
-                    ? 'On: set aside every payday'
+                    ? 'On: set aside every pay'
                     : 'Off: not set aside right now',
                 style: GoogleFonts.dmSans(
                   fontSize: 12.5,

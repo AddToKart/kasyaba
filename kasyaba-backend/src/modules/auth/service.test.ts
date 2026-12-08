@@ -1,4 +1,5 @@
-import { deleteAccount, exportUserData, restoreUserData } from "./service";
+import * as argon2 from "argon2";
+import { deleteAccount, exportUserData, restoreUserData, updateProfile } from "./service";
 import { generateBillInstances } from "../bills/service";
 import { prisma } from "../../config/database";
 
@@ -397,6 +398,80 @@ describe("Auth Service - Account Management", () => {
 
       expect(generateBillInstances).toHaveBeenCalledOnce();
       expect(generateBillInstances).toHaveBeenCalledWith("user-123");
+    });
+  });
+
+  describe("updateProfile", () => {
+    const saved = {
+      id: "user-123",
+      email: "new@kasyaba.app",
+      displayName: "Juan",
+      avatarUrl: null,
+      passwordHash: null,
+    };
+
+    it("changes the name and picture without asking for a password", async () => {
+      vi.mocked(prisma.user.update).mockResolvedValueOnce(saved as never);
+      await updateProfile("user-123", {
+        displayName: "Juan",
+        avatarUrl: "data:image/jpeg;base64,AAAA",
+      });
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      const data = vi.mocked(prisma.user.update).mock.calls[0][0].data;
+      expect(data.displayName).toBe("Juan");
+      expect(data.avatarUrl).toBe("data:image/jpeg;base64,AAAA");
+    });
+
+    it("removes the picture with null", async () => {
+      vi.mocked(prisma.user.update).mockResolvedValueOnce(saved as never);
+      await updateProfile("user-123", { avatarUrl: null });
+      expect(vi.mocked(prisma.user.update).mock.calls[0][0].data.avatarUrl).toBeNull();
+    });
+
+    it("changes the email when the password is right and the email is free", async () => {
+      const hash = await argon2.hash("Password123!");
+      vi.mocked(prisma.user.findUnique)
+        .mockResolvedValueOnce({ id: "user-123", email: "old@kasyaba.app", passwordHash: hash, googleSubject: null } as never)
+        .mockResolvedValueOnce(null);
+      vi.mocked(prisma.user.update).mockResolvedValueOnce(saved as never);
+      await updateProfile("user-123", { email: "new@kasyaba.app", currentPassword: "Password123!" });
+      expect(vi.mocked(prisma.user.update).mock.calls[0][0].data.email).toBe("new@kasyaba.app");
+    });
+
+    it("asks for the password before changing the email", async () => {
+      const hash = await argon2.hash("Password123!");
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: "user-123", email: "old@kasyaba.app", passwordHash: hash, googleSubject: null } as never);
+      await expect(updateProfile("user-123", { email: "new@kasyaba.app" })).rejects.toThrow("Enter your password");
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects a wrong password", async () => {
+      const hash = await argon2.hash("Password123!");
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: "user-123", email: "old@kasyaba.app", passwordHash: hash, googleSubject: null } as never);
+      await expect(updateProfile("user-123", { email: "new@kasyaba.app", currentPassword: "nope" })).rejects.toThrow("Incorrect password");
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects an email that another account uses", async () => {
+      const hash = await argon2.hash("Password123!");
+      vi.mocked(prisma.user.findUnique)
+        .mockResolvedValueOnce({ id: "user-123", email: "old@kasyaba.app", passwordHash: hash, googleSubject: null } as never)
+        .mockResolvedValueOnce({ id: "other" } as never);
+      await expect(updateProfile("user-123", { email: "new@kasyaba.app", currentPassword: "Password123!" })).rejects.toThrow("already used");
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("leaves a Google account's email alone", async () => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: "user-123", email: "old@kasyaba.app", passwordHash: null, googleSubject: "g-1" } as never);
+      await expect(updateProfile("user-123", { email: "new@kasyaba.app" })).rejects.toThrow("Google");
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("does nothing about the email when it is the same one", async () => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: "user-123", email: "old@kasyaba.app", passwordHash: "x", googleSubject: null } as never);
+      vi.mocked(prisma.user.update).mockResolvedValueOnce(saved as never);
+      await updateProfile("user-123", { email: "old@kasyaba.app" });
+      expect(vi.mocked(prisma.user.update).mock.calls[0][0].data.email).toBeUndefined();
     });
   });
 });

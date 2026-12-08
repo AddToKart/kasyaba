@@ -180,9 +180,9 @@ class NotificationSettingsScreen extends ConsumerWidget {
                       ),
                       Container(height: 1, color: context.kColors.divider),
                       _ToggleRow(
-                        title: 'Payday reminder',
+                        title: 'Pay reminder',
                         subtitle: paydaySchedule == null
-                            ? 'On your payday schedule'
+                            ? 'On the days you get paid'
                             : 'On the $paydaySchedule',
                         value: preferences.paydayReminder,
                         onChanged: notifier.setPaydayReminder,

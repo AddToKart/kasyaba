@@ -327,6 +327,32 @@ export async function getCurrentUser(userId: string) {
 export async function updateProfile(userId: string, input: UpdateProfileInput) {
   const data: Prisma.UserUpdateInput = {};
   if (input.displayName !== undefined) data.displayName = input.displayName;
+  if (input.avatarUrl !== undefined) data.avatarUrl = input.avatarUrl;
+  if (input.email !== undefined) {
+    const current = await prisma.user.findUnique({ where: { id: userId } });
+    if (!current) throw new NotFoundError("User not found");
+    if (input.email !== current.email) {
+      // The email of a Google account is the Google one.
+      if (current.googleSubject && !current.passwordHash) {
+        throw new ValidationError(
+          "This account signs in with Google, so its email cannot be changed here.",
+          { email: "Email comes from Google sign-in" },
+        );
+      }
+      if (current.passwordHash) {
+        if (!input.currentPassword) {
+          throw new ValidationError("Enter your password to change your email.", {
+            currentPassword: "Password is required",
+          });
+        }
+        const valid = await argon2.verify(current.passwordHash, input.currentPassword);
+        if (!valid) throw new UnauthorizedError("Incorrect password");
+      }
+      const taken = await prisma.user.findUnique({ where: { email: input.email } });
+      if (taken) throw new ConflictError("That email is already used by another account");
+      data.email = input.email;
+    }
+  }
   if (input.salaryAmount !== undefined) data.salaryAmount = input.salaryAmount;
   if (input.paydayFrequency !== undefined)
     data.paydayFrequency = input.paydayFrequency;

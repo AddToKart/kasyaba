@@ -37,6 +37,6 @@ void main() {
       expect(tester.getTopRight(finder).dx, lessThanOrEqualTo(360));
     }
     // The written formula names everything that is taken off.
-    expect(find.textContaining('Planned expenses before payday'), findsWidgets);
+    expect(find.textContaining('Planned expenses before your next pay'), findsWidgets);
   });
 }

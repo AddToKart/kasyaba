@@ -125,7 +125,7 @@ void main() {
         expect(find.text('1 day before'), findsOneWidget);
         expect(find.text('Budget alerts'), findsOneWidget);
         expect(find.text('At 80% and when you go over'), findsOneWidget);
-        expect(find.text('Payday reminder'), findsOneWidget);
+        expect(find.text('Pay reminder'), findsOneWidget);
         expect(find.text('On the 15th & 30th'), findsOneWidget);
 
         // Group 2
@@ -344,7 +344,7 @@ void main() {
       expect(find.text('Your numbers stay yours'), findsOneWidget);
       expect(
         find.text(
-          'Your ledger lives on our server. Day-to-day money math runs instantly on your device. Your data is never shared with third-party advertisers, trackers, or commercial AI models.',
+          'Your records live on our server. Day-to-day money math runs instantly on your device. Your data is never shared with third-party advertisers, trackers, or commercial AI models.',
         ),
         findsOneWidget,
       );
@@ -359,7 +359,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('AI'), findsOneWidget);
-      expect(find.text('None (100% deterministic)'), findsOneWidget);
+      expect(find.text('None (just plain math)'), findsOneWidget);
 
       // The summary is on the page itself.
       expect(

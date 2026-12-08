@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
-import 'package:kasyaba/core/providers/projection_provider.dart';
-import 'package:kasyaba/features/planning/screens/outlook_screen.dart';
 import 'package:kasyaba/features/planning/screens/planning_screen.dart';
 
 void main() {
@@ -82,8 +80,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     // Title and Header Subtitle (Figma node 4:2043)
-    expect(find.text('KasyaBa?'), findsOneWidget);
-    expect(find.text('Check a purchase before you spend.'), findsOneWidget);
+    expect(find.text('Tips and scheduled'), findsOneWidget);
+    expect(
+      find.text('Your spending habits and what is planned.'),
+      findsOneWidget,
+    );
 
     // Hero Card (Figma node 4:2054)
     expect(find.textContaining('SAFE TO SPEND UNTIL'), findsOneWidget);
@@ -92,8 +93,8 @@ void main() {
     expect(find.text('Bills  ₱0'), findsOneWidget);
     expect(find.text('Test a purchase'), findsOneWidget);
 
-    // Your outlook and Scheduled (Figma node 4:2093)
-    expect(find.text('See Outlook'), findsOneWidget);
+    // There is no forecast to open: only what is scheduled.
+    expect(find.text('See Outlook'), findsNothing);
     expect(find.text('Planned transactions'), findsOneWidget);
 
     // The planned days open under the row.
@@ -141,48 +142,5 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('kasya check opened'), findsOneWidget);
-  });
-
-  testWidgets('tapping See Outlook opens the outlook, and back returns', (
-    tester,
-  ) async {
-    final router = GoRouter(
-      initialLocation: '/planning',
-      routes: [
-        GoRoute(
-          path: '/planning',
-          builder: (context, state) => const PlanningScreen(),
-        ),
-        GoRoute(
-          path: outlookRoute,
-          builder: (context, state) => const OutlookScreen(),
-        ),
-      ],
-    );
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          planningProvider.overrideWith((ref) async => mockOverview),
-          dashboardProvider.overrideWith((ref) async => mockDashboard),
-          billsProvider.overrideWith((ref) async => []),
-          goalsProvider.overrideWith((ref) async => []),
-          projectionProvider.overrideWith(
-            (ref, query) => throw const ProjectionUnavailable(),
-          ),
-        ],
-        child: MaterialApp.router(routerConfig: router),
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    await tester.tap(find.text('See Outlook'));
-    await tester.pumpAndSettle(const Duration(seconds: 1));
-    expect(find.text('Your outlook'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pumpAndSettle(const Duration(seconds: 1));
-    expect(find.text('See Outlook'), findsOneWidget);
   });
 }

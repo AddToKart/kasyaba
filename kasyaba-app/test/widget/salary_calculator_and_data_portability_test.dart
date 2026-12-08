@@ -28,7 +28,7 @@ void main() {
 
   group('SettingsScreen - 1:1 Figma Profile & Data Portability', () {
     testWidgets(
-      'renders Profile screen with 1:1 Figma layout, Salary Card, and Groups',
+      'renders Profile with the profile card, My setup, and the groups',
       (tester) async {
         tester.view.physicalSize = const Size(800, 1600);
         tester.view.devicePixelRatio = 1.0;
@@ -64,24 +64,23 @@ void main() {
         expect(find.text('Kurt C.'), findsOneWidget);
         expect(find.text('kurt@kasyaba.ph'), findsOneWidget);
 
-        // The pay per payout, exactly as entered, and the next payday date
-        expect(find.text('Your money setup'), findsOneWidget);
-        expect(find.text('Edit'), findsOneWidget);
+        // My setup: the answers from the quick setup, each with Edit.
+        expect(find.text('My setup'), findsOneWidget);
+        expect(find.text('Edit'), findsNWidgets(4));
         expect(
-          find.text('Salary · ₱50,000 every 15th and 30th'),
+          find.text('₱50,000, 2 times a month (15th and 30th)'),
           findsOneWidget,
         );
-        expect(find.text('Next payday'), findsOneWidget);
-        expect(find.textContaining(' days)'), findsOneWidget);
+        expect(find.textContaining('Next: '), findsOneWidget);
 
-        // Verify MONEY and YOUR DATA groups
-        expect(find.text('MONEY'), findsOneWidget);
+        expect(find.text('NOTIFICATIONS'), findsOneWidget);
+        expect(find.text('Notifications'), findsOneWidget);
+        expect(find.text('MORE'), findsOneWidget);
         expect(find.text('Accounts and wallets'), findsOneWidget);
         expect(find.text('Categories'), findsOneWidget);
-        expect(find.text('Notifications'), findsOneWidget);
 
-        expect(find.text('YOUR DATA'), findsOneWidget);
-        expect(find.text('Download data'), findsOneWidget);
+        expect(find.text('ACCOUNT'), findsOneWidget);
+        expect(find.text('Download my data'), findsOneWidget);
         expect(find.text('Privacy policy'), findsOneWidget);
         expect(find.text('About KasyaBa?'), findsOneWidget);
 
@@ -131,79 +130,6 @@ void main() {
       expect(find.text('Transactions only'), findsOneWidget);
       expect(find.text('Download transactions'), findsOneWidget);
     });
-
-    testWidgets(
-      'opens Salary Settings modal and toggles PH Statutory Calculator with live payslip breakdown',
-      (tester) async {
-        tester.view.physicalSize = const Size(800, 1600);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              userProfileProvider.overrideWith((ref) async => testProfile),
-              budgetStatusProvider.overrideWith(
-                (ref) async => BudgetStatus.empty(),
-              ),
-              authProvider.overrideWith(
-                (ref) => FakeAuthNotifier(
-                  const AuthState(
-                    isAuthenticated: true,
-                    userId: 'user-1111-1111-1111-1111-111111111111',
-                    email: 'kurt@kasyaba.ph',
-                    displayName: 'Kurt C.',
-                  ),
-                ),
-              ),
-            ],
-            child: const MaterialApp(home: SettingsScreen()),
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
-        // Tap on Edit button in Salary card
-        await tester.tap(find.byTooltip('Edit salary & payday settings'));
-        await tester.pumpAndSettle();
-
-        // Modal bottom sheet should be visible
-        expect(find.text('Salary & Payday Settings'), findsOneWidget);
-        expect(find.text('Direct Net Pay'), findsOneWidget);
-        expect(find.text('PH Statutory Calc'), findsOneWidget);
-        expect(find.text('Take-home pay per payout'), findsOneWidget);
-        expect(
-          find.text('The amount that lands in your account each payday.'),
-          findsOneWidget,
-        );
-        expect(find.text('Custom / Other'), findsNothing);
-
-        // Tap on "PH Statutory Calc" mode
-        await tester.tap(find.text('PH Statutory Calc'));
-        await tester.pumpAndSettle();
-
-        // Verify inputs switched
-        expect(find.text('Monthly Gross Basic Salary'), findsOneWidget);
-        expect(find.text('Non-Taxable Allowances'), findsOneWidget);
-
-        // Enter 30000 gross
-        final textFields = find.byType(TextFormField);
-        await tester.enterText(textFields.first, '30000');
-        await tester.pumpAndSettle();
-
-        // Verify computed net pay is displayed
-        expect(find.text('ESTIMATED NET PAY (PH)'), findsOneWidget);
-        expect(find.text('Computed Net Pay:'), findsOneWidget);
-        expect(find.text('₱26,542'), findsOneWidget);
-        expect(
-          find.text('Estimate only. Your payslip may differ.'),
-          findsOneWidget,
-        );
-        // Twice a month: net pay ÷ 2 paydays.
-        expect(find.textContaining('Per payout: ₱13,271'), findsOneWidget);
-      },
-    );
 
     testWidgets('RestoreBackupSheet validates JSON schema live', (
       tester,

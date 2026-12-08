@@ -21,7 +21,7 @@ SafeToSpendCalculation _calc({
 
 void main() {
   group('safe-to-spend status', () {
-    test('is on track with plenty left until payday', () {
+    test('is on track with plenty left until your next pay', () {
       expect(safeSpendStatus(_calc()), SafeSpendStatus.onTrack);
     });
 
@@ -34,17 +34,14 @@ void main() {
       expect(safeSpendStatus(calc), SafeSpendStatus.short);
       expect(
         shortMessage(calc),
-        'Your bills and savings are ₱1,000 more than your cash before payday.',
+        'Your bills and savings are ₱1,000 more than your cash before your next pay.',
       );
     });
   });
 
   group('recovery steps', () {
-    String titles(SafeToSpendCalculation calc, {DateTime? shortfallOn}) =>
-        buildRecoverySteps(
-          calc,
-          shortfallOn: shortfallOn,
-        ).map((step) => step.title).join(' | ');
+    String titles(SafeToSpendCalculation calc) =>
+        buildRecoverySteps(calc).map((step) => step.title).join(' | ');
 
     test('never give a daily amount', () {
       for (final calc in [
@@ -59,7 +56,7 @@ void main() {
       }
     });
 
-    test('keep within the total until payday when there is room', () {
+    test('keep within the total until your next pay when there is room', () {
       expect(
         titles(_calc()),
         'Keep within ₱40,000 until Dec 15 | Keep ₱5,000 aside | '
@@ -75,17 +72,10 @@ void main() {
       );
     });
 
-    test('wait for payday when nothing is left', () {
+    test('wait for pay when nothing is left', () {
       expect(
         titles(_calc(bills: 45000)),
-        startsWith('Wait for payday if you can'),
-      );
-    });
-
-    test('point to the outlook when money runs short later', () {
-      expect(
-        titles(_calc(), shortfallOn: DateTime(2027, 1, 20)),
-        contains('Get ready for Jan 20, 2027'),
+        startsWith('Wait for your next pay if you can'),
       );
     });
   });

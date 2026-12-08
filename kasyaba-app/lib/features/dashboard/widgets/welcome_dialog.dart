@@ -11,7 +11,7 @@ const List<(IconData, String, String)> _tips = [
   (
     Icons.info_outline_rounded,
     'Know what is safe to spend',
-    'One total until payday, and how it is calculated',
+    'One total until your next pay, and how it is calculated',
   ),
   (Icons.trending_up_rounded, 'Check before you buy', 'KasyaBa? says if it fits'),
   (Icons.track_changes_rounded, 'Plan ahead', 'Budgets, goals, and bills'),

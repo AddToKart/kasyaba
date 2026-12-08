@@ -70,7 +70,7 @@ void main() {
       expect(
         find.text(
           'Try not to spend more than this today, so your money lasts until '
-          'payday (Dec 15).',
+          'your next pay (Dec 15).',
         ),
         findsOneWidget,
       );
@@ -80,7 +80,7 @@ void main() {
       expect(find.text('₱18,000'), findsOneWidget);
       expect(find.text('How?'), findsOneWidget);
       // The breakdown lines live behind "How?".
-      expect(find.text('Bills before payday'), findsNothing);
+      expect(find.text('Bills before your next pay'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -112,7 +112,7 @@ void main() {
       expect(find.text('₱0'), findsOneWidget);
       expect(
         find.text(
-          'Your bills and savings are ₱1,000 more than your cash before payday.',
+          'Your bills and savings are ₱1,000 more than your cash before your next pay.',
         ),
         findsOneWidget,
       );
@@ -154,7 +154,7 @@ void main() {
         ),
       );
       expect(
-        find.text('Add your pay and payday to see your daily budget.'),
+        find.text('Add your pay and when you get it to see your daily budget.'),
         findsOneWidget,
       );
       expect(find.text('/ day'), findsNothing);

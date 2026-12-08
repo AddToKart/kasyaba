@@ -57,7 +57,7 @@ Future<void> _openHostedUrl(BuildContext context, String url) async {
 
 const String _policySummary =
     '• Zero AI & No Trackers: KasyaBa? never shares or submits your numbers, salary, or account transactions to third-party AI models (OpenAI, Gemini, etc.) or ad networks.\n\n'
-    '• Online-first + on-device math: Your ledger lives on our server. Safe-to-spend until payday, payday countdowns, statutory deductions, and the KasyaBa? purchase check run deterministically on your device for instant feedback. For an installment, the check uses your average daily spending, which our server works out from your records. Planning, health scores, snapshots, the month-end forecast, and the 12-month outlook are computed on our server.\n\n'
+    '• Online-first + on-device math: Your records live on our server. Safe to spend, your daily budget, the money you will have by the end of the month, and the KasyaBa? purchase check are plain sums worked out on your device, so you can check them by hand. Only the spending tips are worked out on our server, from your own records.\n\n'
     '• Secure sync: Your records are encrypted in transit (HTTPS/TLS) and sync to your private KasyaBa? account so you can access your wallets across devices.\n\n'
     '• Data Privacy Act (RA 10173): We respect your privacy rights. We use no advertising or analytics trackers and never sell your personal information. Spending patterns and forecasts are worked out from your own records, to show them to you.\n\n'
     '• Deleting your account: deletion happens 30 days after you ask. Signing in during those days lets you keep the account, and its email cannot be used for a new account until it is deleted.';
@@ -172,7 +172,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Your ledger lives on our server. Day-to-day money math runs instantly on your device. Your data is never shared with third-party advertisers, trackers, or commercial AI models.',
+                  'Your records live on our server. Day-to-day money math runs instantly on your device. Your data is never shared with third-party advertisers, trackers, or commercial AI models.',
                   style: GoogleFonts.dmSans(
                     fontSize: 14,
                     color: colors.textPrimary,
@@ -211,7 +211,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 _buildKeyValueRow(
                   context: context,
                   label: 'AI',
-                  value: 'None (100% deterministic)',
+                  value: 'None (just plain math)',
                 ),
               ],
             ),
@@ -281,10 +281,10 @@ class AboutScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              '1. Purpose: KasyaBa? provides deterministic personal financial calculations (safe-to-spend, how long your money lasts, payday countdown, installment math).\n\n'
+              '1. Purpose: KasyaBa? provides simple personal money calculations (safe-to-spend, how long your money lasts, pay countdown, installment math).\n\n'
               '2. No Financial Advice: KasyaBa? is a financial calculation and budgeting tool, not a registered investment or banking advisor.\n\n'
               '3. Data Ownership: You own 100% of your financial data. You can download your records at any time without penalty. If you delete your account, it is removed after a 30-day waiting period; signing in during that time keeps it.\n\n'
-              '4. Online-first architecture: your ledger syncs to your private authenticated account; safe-to-spend and the KasyaBa? purchase check run on-device for instant feedback; planning, health scoring, the month-end forecast, and the 12-month outlook are computed on our server.',
+              '4. How it works: your records are saved to your private account; safe to spend, the daily budget, the month-end amount and the KasyaBa? purchase check run on-device as plain sums; only the spending tips are computed on our server.',
               style: GoogleFonts.dmSans(
                 fontSize: 14,
                 color: context.kColors.textSecondary,

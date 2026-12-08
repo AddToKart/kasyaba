@@ -31,7 +31,7 @@ TransactionEntry _extra(String title, double amount, DateTime date) =>
 void main() {
   final today = DateTime(2026, 12, 7);
 
-  test('the next paydays follow the schedule, with the amount per payout', () {
+  test('the next pays follow the schedule, with the amount each time', () {
     final coming = computeMoneyComing(
       today: today,
       profile: _profile(),
@@ -50,7 +50,7 @@ void main() {
     expect(coming.daysLeft(today), 8);
   });
 
-  test('the last pay is the payday behind us, and the bar sits between', () {
+  test('the last pay is the pay behind us, and the bar sits between', () {
     final coming = computeMoneyComing(
       today: today,
       profile: _profile(),
@@ -61,7 +61,7 @@ void main() {
     expect(coming.progress(today), closeTo(7 / 15, 1e-9));
   });
 
-  test('on payday itself, today is the last pay and the next is ahead', () {
+  test('on pay itself, today is the last pay and the next is ahead', () {
     final onPayday = DateTime(2026, 12, 15);
     final coming = computeMoneyComing(
       today: onPayday,
@@ -73,7 +73,7 @@ void main() {
     expect(coming.progress(onPayday), 0);
   });
 
-  test('weekly pay counts from its known payday', () {
+  test('weekly pay counts from its known pay', () {
     final coming = computeMoneyComing(
       today: today, // a Monday
       profile: _profile(
@@ -106,7 +106,7 @@ void main() {
     expect(coming.nextPayItem!.date, DateTime(2026, 12, 15));
   });
 
-  test('a planned salary is the paycheck already counted, not extra', () {
+  test('a planned salary is the pay already counted, not extra', () {
     final coming = computeMoneyComing(
       today: today,
       profile: _profile(),

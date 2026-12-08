@@ -24,7 +24,7 @@ void main() {
         id: 'alert-2',
         type: 'month_end',
         severity: 'warning',
-        title: 'Payday in 11 days',
+        title: 'Pay in 11 days',
         message: 'Your safe to spend is ₱72,967.09 a day.',
         createdAt: DateTime(now.year, now.month, now.day, 8, 0),
         readAt: null,
@@ -34,7 +34,7 @@ void main() {
         type: 'info',
         severity: 'info',
         title: 'Welcome to KasyaBa?',
-        message: 'Add your salary and payday to see\nyour forecast.',
+        message: 'Add your salary and pay to see\nyour forecast.',
         createdAt: DateTime(now.year, now.month, now.day - 3, 10, 30),
         readAt: DateTime(now.year, now.month, now.day - 2),
       ),
@@ -63,7 +63,7 @@ void main() {
     expect(find.text('You are over budget'), findsOneWidget);
     expect(
         find.text('Entertainment is at 500% of its limit.'), findsOneWidget);
-    expect(find.text('Payday in 11 days'), findsOneWidget);
+    expect(find.text('Pay in 11 days'), findsOneWidget);
     expect(find.text('Your safe to spend is ₱72,967.09 a day.'),
         findsOneWidget);
 
@@ -71,7 +71,7 @@ void main() {
     expect(find.text('EARLIER'), findsOneWidget);
     expect(find.text('Welcome to KasyaBa?'), findsOneWidget);
     expect(
-        find.text('Add your salary and payday to see\nyour forecast.'),
+        find.text('Add your salary and pay to see\nyour forecast.'),
         findsOneWidget);
   });
 

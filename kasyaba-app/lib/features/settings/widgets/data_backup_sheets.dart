@@ -483,7 +483,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
                 accent: context.kColors.success,
                 title: 'Restore data',
                 badge: 'SCHEMA VALIDATED',
-                subtitle: 'Restore your complete ledger offline or online',
+                subtitle: 'Restore all your records, online or offline',
               ),
               const SizedBox(height: 16),
               PillButton(
@@ -657,7 +657,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
               const SizedBox(height: 20),
               PillButton(
                 label: _isRestoring
-                    ? 'Restoring Ledger...'
+                    ? 'Restoring your records...'
                     : 'Restore this file',
                 icon: Icons.sync_rounded,
                 isLoading: _isRestoring,
@@ -887,7 +887,7 @@ class _ExportCsvSheetState extends ConsumerState<_ExportCsvSheet> {
                     const KasyabaLoadingSkeleton(lines: 4),
                     const SizedBox(height: 16),
                     Text(
-                      'Compiling transaction ledger...',
+                      'Getting your records ready...',
                       style: GoogleFonts.dmSans(
                         fontSize: 13,
                         color: context.kColors.textSecondary,

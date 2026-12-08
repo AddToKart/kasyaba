@@ -7,10 +7,12 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/preference_providers.dart';
-import '../../../core/providers/projection_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/money_coming.dart';
+import '../../../core/utils/month_end.dart';
 import '../../../shared/widgets/formula_help.dart';
+import '../../planning/widgets/forecast_blocks.dart' show LinkRowCard;
 import '../widgets/dashboard_tokens.dart';
 
 /// "Money coming in": the next pay, the paydays and extra money after it, and
@@ -30,11 +32,22 @@ class MoneyComingInScreen extends ConsumerWidget {
       planned: planned,
       limit: 6,
     );
-    final projection = ref.watch(
-      projectionProvider(
-        projectionQuery(excludedAccountIds: ref.watch(excludedAccountsProvider)),
-      ),
-    );
+    final dashboard = ref.watch(dashboardProvider).valueOrNull;
+    final monthEnd = dashboard == null
+        ? null
+        : computeMonthEnd(
+            today: today,
+            cash: adjustedLiquidBalance(
+              dashboardTotalBalance: dashboard.totalBalance,
+              accountBalances: ref.watch(accountBalancesProvider).valueOrNull,
+              excludedAccountIds: ref.watch(excludedAccountsProvider),
+            ),
+            profile: profile,
+            bills: ref.watch(billsProvider).valueOrNull ?? const [],
+            goals: ref.watch(goalsProvider).valueOrNull ?? const [],
+            planned: planned,
+            excludedAccountIds: ref.watch(excludedAccountsProvider),
+          );
 
     return Scaffold(
       backgroundColor: colors.canvas,
@@ -101,7 +114,7 @@ class MoneyComingInScreen extends ConsumerWidget {
                     if (coming.isEmpty)
                       _Panel(
                         child: Text(
-                          'Add your pay and payday in Profile to see when '
+                          'Add your pay and when you get it in Profile to see when '
                           'money is coming in.',
                           key: const ValueKey('coming-in-empty'),
                           style: GoogleFonts.dmSans(
@@ -147,9 +160,12 @@ class MoneyComingInScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    projection.maybeWhen(
-                      data: (data) => _MonthEndCard(projection: data),
-                      orElse: () => const SizedBox.shrink(),
+                    if (monthEnd != null) _MonthEndCard(monthEnd: monthEnd),
+                    const SizedBox(height: 14),
+                    LinkRowCard(
+                      title: 'Tips and what is scheduled',
+                      subtitle: 'Your spending habits and planned items',
+                      onTap: () => context.push('/planning/overview'),
                     ),
                   ],
                 ),
@@ -375,47 +391,45 @@ class _ItemRow extends StatelessWidget {
   }
 }
 
-/// "By Dec 31, you may have": the month-end balance from the server's
-/// projection, with the three amounts behind it.
+/// "By Dec 31, you will have": money now, plus what is coming, minus what is
+/// due. Plain adding and taking away, with every line shown.
 class _MonthEndCard extends StatelessWidget {
-  final Projection projection;
+  final MonthEnd monthEnd;
 
-  const _MonthEndCard({required this.projection});
+  const _MonthEndCard({required this.monthEnd});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.kColors;
-    final rest = projection.months.where((m) => m.isRestOfMonth).firstOrNull ??
-        projection.months.firstOrNull;
-    if (rest == null) return const SizedBox.shrink();
-    final lastDay = DateTime(rest.month.year, rest.month.month + 1, 0);
-    final goingOut = rest.income - rest.leftOver;
+    final m = monthEnd;
 
-    Widget row(String label, String value, {Color? color}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: GoogleFonts.dmSans(
-                fontSize: 14,
-                color: colors.textSecondary,
+    Widget row(String label, double value, {bool take = false, bool bold = false}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 14,
+                    fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+                    color: bold ? colors.textPrimary : colors.textSecondary,
+                  ),
+                ),
               ),
-            ),
+              Text(
+                take ? '−${CurrencyFormatter.format(value)}' : CurrencyFormatter.format(value),
+                style: GoogleFonts.dmSans(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: take ? colors.danger : colors.textPrimary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
-          Text(
-            value,
-            style: GoogleFonts.dmSans(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: color ?? colors.textPrimary,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
+        );
 
     return _Panel(
       child: Column(
@@ -425,8 +439,8 @@ class _MonthEndCard extends StatelessWidget {
             children: [
               Flexible(
                 child: Text(
-                  'BY ${DateFormat('MMM d').format(lastDay).toUpperCase()}, '
-                  'YOU MAY HAVE',
+                  'BY ${DateFormat('MMM d').format(m.lastDay).toUpperCase()}, '
+                  'YOU WILL HAVE',
                   style: GoogleFonts.dmSans(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -443,14 +457,12 @@ class _MonthEndCard extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              CurrencyFormatter.format(rest.closingBalance),
+              CurrencyFormatter.format(m.left),
               key: const ValueKey('month-end-amount'),
               style: GoogleFonts.bricolageGrotesque(
                 fontSize: 38,
                 fontWeight: FontWeight.bold,
-                color: rest.closingBalance < 0
-                    ? colors.danger
-                    : colors.success,
+                color: m.isShort ? colors.danger : colors.success,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
@@ -458,28 +470,46 @@ class _MonthEndCard extends StatelessWidget {
           const SizedBox(height: 8),
           Container(height: 1, color: colors.cardBorder),
           const SizedBox(height: 6),
-          row('Your money now', CurrencyFormatter.format(rest.openingBalance)),
-          row(
-            'Pay coming in',
-            '+${CurrencyFormatter.format(rest.income)}',
-            color: colors.success,
-          ),
-          row(
-            'Bills, goals and usual spending',
-            '−${CurrencyFormatter.format(goingOut)}',
-          ),
-          if (rest.closingBalance < 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Money may run short before the month ends.',
-                style: GoogleFonts.dmSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: colors.danger,
-                ),
+          row('Your money now', m.moneyNow),
+          if (m.payComing > 0)
+            row(
+              m.paydaysLeft == 1
+                  ? 'Pay coming (1 time)'
+                  : 'Pay coming (${m.paydaysLeft} times)',
+              m.payComing,
+            ),
+          if (m.extraIncome > 0) row('Extra money coming', m.extraIncome),
+          if (m.bills > 0) row('Bills to pay', m.bills, take: true),
+          if (m.goalSavings > 0) row('Savings for goals', m.goalSavings, take: true),
+          if (m.plannedExpenses > 0)
+            row('Planned expenses', m.plannedExpenses, take: true),
+          const SizedBox(height: 4),
+          if (m.isShort)
+            Text(
+              'Money may run short before the month ends.',
+              style: GoogleFonts.dmSans(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: colors.danger,
+              ),
+            )
+          else ...[
+            Container(height: 1, color: colors.cardBorder),
+            const SizedBox(height: 8),
+            Text(
+              m.perDay > 0
+                  ? 'That is ${CurrencyFormatter.format(m.perDay)} a day for '
+                        'everyday spending, for the ${m.daysLeft} '
+                        '${m.daysLeft == 1 ? 'day' : 'days'} left.'
+                  : 'Nothing is left for everyday spending.',
+              key: const ValueKey('month-end-per-day'),
+              style: GoogleFonts.dmSans(
+                fontSize: 13,
+                height: 1.4,
+                color: colors.textSecondary,
               ),
             ),
+          ],
         ],
       ),
     );

@@ -13,7 +13,6 @@ import '../../features/transactions/screens/add_transaction_screen.dart';
 import '../../features/accounts/screens/accounts_screen.dart';
 import '../../features/planning/screens/planning_screen.dart';
 import '../../features/planning/screens/math_breakdown_screen.dart';
-import '../../features/planning/screens/outlook_screen.dart';
 import '../../core/utils/deterministic_math.dart';
 import '../../features/plan/screens/plan_screen.dart';
 import '../../features/onboarding/screens/onboarding_screen.dart';
@@ -21,6 +20,7 @@ import '../../features/dashboard/screens/spending_detail_screen.dart';
 import '../../features/dashboard/screens/money_coming_in_screen.dart';
 import '../../core/providers/onboarding_provider.dart';
 import '../../features/kasyaba/screens/kasya_check_screen.dart';
+import '../../features/kasyaba/screens/kasya_history_screen.dart';
 import '../../features/savings/screens/create_goal_screen.dart';
 import '../../features/savings/screens/goal_detail_screen.dart';
 import '../../features/bills/screens/add_bill_screen.dart';
@@ -135,11 +135,28 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
           ),
           GoRoute(
+            // The Forecast tab opens the KasyaBa? check directly.
             path: '/planning',
             pageBuilder: (context, state) =>
                 MotionPageTransitions.fadeTransition(
                   key: state.pageKey,
+                  child: const KasyaCheckScreen(),
+                ),
+          ),
+          GoRoute(
+            path: '/planning/overview',
+            pageBuilder: (context, state) =>
+                MotionPageTransitions.slideUpTransition(
+                  key: state.pageKey,
                   child: const PlanningScreen(),
+                ),
+          ),
+          GoRoute(
+            path: kasyaHistoryRoute,
+            pageBuilder: (context, state) =>
+                MotionPageTransitions.slideUpTransition(
+                  key: state.pageKey,
+                  child: const KasyaHistoryScreen(),
                 ),
           ),
           GoRoute(
@@ -148,14 +165,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                 MotionPageTransitions.slideUpTransition(
                   key: state.pageKey,
                   child: const KasyaCheckScreen(),
-                ),
-          ),
-          GoRoute(
-            path: outlookRoute,
-            pageBuilder: (context, state) =>
-                MotionPageTransitions.slideUpTransition(
-                  key: state.pageKey,
-                  child: const OutlookScreen(),
                 ),
           ),
           GoRoute(

@@ -28,7 +28,6 @@ import 'package:kasyaba/features/bills/screens/bills_screen.dart';
 import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
 import 'package:kasyaba/features/dashboard/screens/dashboard_screen.dart';
 import 'package:kasyaba/features/planning/screens/math_breakdown_screen.dart';
-import 'package:kasyaba/features/planning/screens/outlook_screen.dart';
 import 'package:kasyaba/features/planning/screens/planning_screen.dart';
 import 'package:kasyaba/features/savings/screens/create_goal_screen.dart';
 import 'package:kasyaba/features/savings/screens/goal_detail_screen.dart';
@@ -89,7 +88,6 @@ void main() {
     ),
     _ScreenCase('DashboardScreen', () => const DashboardScreen()),
     _ScreenCase('PlanningScreen', () => const PlanningScreen()),
-    _ScreenCase('OutlookScreen', () => const OutlookScreen()),
     _ScreenCase(
       'TransactionsScreen',
       () => const TransactionsScreen(),

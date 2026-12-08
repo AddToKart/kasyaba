@@ -35,7 +35,7 @@ TransactionEntry _planned(
 void main() {
   final today = DateTime(2026, 11, 20);
 
-  test('safe-to-spend reserves planned expenses due before payday', () {
+  test('safe-to-spend reserves planned expenses due before your next pay', () {
     final calc = calculateSafeToSpend(
       cash: 10000,
       bills: const [],

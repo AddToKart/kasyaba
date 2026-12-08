@@ -2285,6 +2285,9 @@ mixin _$UserProfile {
   double? get minimumBalanceThreshold => throw _privateConstructorUsedError;
   String? get incomeType => throw _privateConstructorUsedError;
 
+  /// A small square photo as a data URL, or null for the initial letter.
+  String? get avatarUrl => throw _privateConstructorUsedError;
+
   /// Daily (arawan) pay: the rate and workdays per week behind the payout.
   double? get dailyRate => throw _privateConstructorUsedError;
   int? get workdaysPerWeek => throw _privateConstructorUsedError;
@@ -2312,6 +2315,7 @@ abstract class $UserProfileCopyWith<$Res> {
     String? paydaySchedule,
     double? minimumBalanceThreshold,
     String? incomeType,
+    String? avatarUrl,
     double? dailyRate,
     int? workdaysPerWeek,
   });
@@ -2340,6 +2344,7 @@ class _$UserProfileCopyWithImpl<$Res, $Val extends UserProfile>
     Object? paydaySchedule = freezed,
     Object? minimumBalanceThreshold = freezed,
     Object? incomeType = freezed,
+    Object? avatarUrl = freezed,
     Object? dailyRate = freezed,
     Object? workdaysPerWeek = freezed,
   }) {
@@ -2377,6 +2382,10 @@ class _$UserProfileCopyWithImpl<$Res, $Val extends UserProfile>
                 ? _value.incomeType
                 : incomeType // ignore: cast_nullable_to_non_nullable
                       as String?,
+            avatarUrl: freezed == avatarUrl
+                ? _value.avatarUrl
+                : avatarUrl // ignore: cast_nullable_to_non_nullable
+                      as String?,
             dailyRate: freezed == dailyRate
                 ? _value.dailyRate
                 : dailyRate // ignore: cast_nullable_to_non_nullable
@@ -2409,6 +2418,7 @@ abstract class _$$UserProfileImplCopyWith<$Res>
     String? paydaySchedule,
     double? minimumBalanceThreshold,
     String? incomeType,
+    String? avatarUrl,
     double? dailyRate,
     int? workdaysPerWeek,
   });
@@ -2436,6 +2446,7 @@ class __$$UserProfileImplCopyWithImpl<$Res>
     Object? paydaySchedule = freezed,
     Object? minimumBalanceThreshold = freezed,
     Object? incomeType = freezed,
+    Object? avatarUrl = freezed,
     Object? dailyRate = freezed,
     Object? workdaysPerWeek = freezed,
   }) {
@@ -2473,6 +2484,10 @@ class __$$UserProfileImplCopyWithImpl<$Res>
             ? _value.incomeType
             : incomeType // ignore: cast_nullable_to_non_nullable
                   as String?,
+        avatarUrl: freezed == avatarUrl
+            ? _value.avatarUrl
+            : avatarUrl // ignore: cast_nullable_to_non_nullable
+                  as String?,
         dailyRate: freezed == dailyRate
             ? _value.dailyRate
             : dailyRate // ignore: cast_nullable_to_non_nullable
@@ -2498,6 +2513,7 @@ class _$UserProfileImpl implements _UserProfile {
     this.paydaySchedule,
     this.minimumBalanceThreshold,
     this.incomeType,
+    this.avatarUrl,
     this.dailyRate,
     this.workdaysPerWeek,
   });
@@ -2521,6 +2537,10 @@ class _$UserProfileImpl implements _UserProfile {
   @override
   final String? incomeType;
 
+  /// A small square photo as a data URL, or null for the initial letter.
+  @override
+  final String? avatarUrl;
+
   /// Daily (arawan) pay: the rate and workdays per week behind the payout.
   @override
   final double? dailyRate;
@@ -2529,7 +2549,7 @@ class _$UserProfileImpl implements _UserProfile {
 
   @override
   String toString() {
-    return 'UserProfile(id: $id, email: $email, displayName: $displayName, salaryAmount: $salaryAmount, paydayFrequency: $paydayFrequency, paydaySchedule: $paydaySchedule, minimumBalanceThreshold: $minimumBalanceThreshold, incomeType: $incomeType, dailyRate: $dailyRate, workdaysPerWeek: $workdaysPerWeek)';
+    return 'UserProfile(id: $id, email: $email, displayName: $displayName, salaryAmount: $salaryAmount, paydayFrequency: $paydayFrequency, paydaySchedule: $paydaySchedule, minimumBalanceThreshold: $minimumBalanceThreshold, incomeType: $incomeType, avatarUrl: $avatarUrl, dailyRate: $dailyRate, workdaysPerWeek: $workdaysPerWeek)';
   }
 
   @override
@@ -2554,6 +2574,8 @@ class _$UserProfileImpl implements _UserProfile {
                 other.minimumBalanceThreshold == minimumBalanceThreshold) &&
             (identical(other.incomeType, incomeType) ||
                 other.incomeType == incomeType) &&
+            (identical(other.avatarUrl, avatarUrl) ||
+                other.avatarUrl == avatarUrl) &&
             (identical(other.dailyRate, dailyRate) ||
                 other.dailyRate == dailyRate) &&
             (identical(other.workdaysPerWeek, workdaysPerWeek) ||
@@ -2571,6 +2593,7 @@ class _$UserProfileImpl implements _UserProfile {
     paydaySchedule,
     minimumBalanceThreshold,
     incomeType,
+    avatarUrl,
     dailyRate,
     workdaysPerWeek,
   );
@@ -2594,6 +2617,7 @@ abstract class _UserProfile implements UserProfile {
     final String? paydaySchedule,
     final double? minimumBalanceThreshold,
     final String? incomeType,
+    final String? avatarUrl,
     final double? dailyRate,
     final int? workdaysPerWeek,
   }) = _$UserProfileImpl;
@@ -2616,6 +2640,10 @@ abstract class _UserProfile implements UserProfile {
   double? get minimumBalanceThreshold;
   @override
   String? get incomeType;
+
+  /// A small square photo as a data URL, or null for the initial letter.
+  @override
+  String? get avatarUrl;
 
   /// Daily (arawan) pay: the rate and workdays per week behind the payout.
   @override

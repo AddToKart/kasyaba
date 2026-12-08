@@ -41,9 +41,8 @@ class KasyaCheck {
   double get shortBy => math.max(0.0, costToday - _available);
 }
 
-/// For installments: the monthly installment must also fit the monthly room,
-/// so later months are covered too. Bigger than the room is Hindi kasya.
-KasyaVerdict roomVerdict(double monthlyInstallment, double monthlyRoom) =>
-    (monthlyInstallment * 100).round() > (monthlyRoom * 100).round()
-    ? KasyaVerdict.hindiKasya
-    : KasyaVerdict.kasya;
+/// For installments: the monthly installment is also compared with the free
+/// money each month, with the same 50% and 100% limits, so later months are
+/// covered too.
+KasyaVerdict roomVerdict(double monthlyInstallment, double freeEachMonth) =>
+    KasyaCheck(costToday: monthlyInstallment, safeCash: freeEachMonth).verdict;

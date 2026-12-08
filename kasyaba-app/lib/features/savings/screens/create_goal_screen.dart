@@ -110,12 +110,12 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
     final perPayday = CurrencyFormatter.format(goalPerPayday(goal, profile));
     return left == 0
         ? '$perPayday now'
-        : '$perPayday per payday';
+        : '$perPayday each pay';
   }
 
   String get _previewDetail {
     if (_targetDate == null || _targetAmount <= _alreadySaved) {
-      return 'Save per payday = what is left ÷ the paydays until the goal date.';
+      return 'Save each pay = what is left ÷ the pays until the goal date.';
     }
     final goal = SavingsGoal(
       id: 'preview',
@@ -126,7 +126,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
     );
     final left = goalPaydaysLeft(goal, ref.watch(userProfileProvider).valueOrNull);
     final remaining = CurrencyFormatter.format(_targetAmount - _alreadySaved);
-    return '$remaining ÷ $left ${left == 1 ? 'payday' : 'paydays'}. It is set aside from your safe-to-spend each payday. You can pause it any time.';
+    return '$remaining ÷ $left ${left == 1 ? 'pay' : 'pays'}. It is set aside from your safe to spend each pay. You can pause it any time.';
   }
 
   Future<void> _pickDate() async {
@@ -453,7 +453,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                 ),
               ] else
                 Text(
-                  'No deadline and no amount per payday. Add money whenever you can; it is not set aside from your safe-to-spend.',
+                  'No deadline and no amount each pay. Add money whenever you can; it is not set aside from your safe-to-spend.',
                   style: GoogleFonts.dmSans(
                     color: colors.textSecondary,
                     fontSize: 13,

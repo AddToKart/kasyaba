@@ -27,7 +27,7 @@ class BillReminder {
 
 const String kPaydayPromptTitle = 'Sumahod ka na ba?';
 const String kPaydayPromptBody =
-    'Today is your payday. Record your income so your safe-to-spend stays right.';
+    'Today you get paid. Record your income so your safe-to-spend stays right.';
 const String kAllowancePromptTitle = 'Dumating na ba ang allowance mo?';
 const String kAllowancePromptBody =
     'Today is your allowance day. Record it so your safe-to-spend stays right.';

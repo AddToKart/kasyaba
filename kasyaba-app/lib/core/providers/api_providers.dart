@@ -12,7 +12,6 @@ import '../api/category_resolver.dart';
 import '../auth/auth_provider.dart';
 import 'onboarding_provider.dart';
 import '../connectivity/connectivity_service.dart';
-import 'projection_provider.dart';
 
 part 'api_providers.freezed.dart';
 part 'api_providers.g.dart';
@@ -877,7 +876,7 @@ TransactionEntry offlineTransactionToEntry(OfflineTransaction ot) {
               : (isFailed ? 'Failed Transfer' : 'Transfer'));
     final categoryName = isExpense
         ? (data['categoryName']?.toString() ??
-              (isFailed ? 'Sync Failed' : 'Pending Sync'))
+              (isFailed ? 'Could not send' : 'Waiting to send'))
         : (type == 'income' ? 'Income' : 'Transfer');
     return TransactionEntry(
       id: ot.id,
@@ -900,11 +899,11 @@ TransactionEntry offlineTransactionToEntry(OfflineTransaction ot) {
   } catch (_) {
     return TransactionEntry(
       id: ot.id,
-      title: isFailed ? 'Sync Failed' : 'Pending Sync',
+      title: isFailed ? 'Could not send' : 'Waiting to send',
       amount: 0.0,
       isExpense: ot.type == 'expense',
       date: ot.createdAt,
-      categoryName: isFailed ? 'Sync Failed' : 'Offline',
+      categoryName: isFailed ? 'Could not send' : 'Offline',
       type: ot.type,
       status: isFailed ? 'sync_failed' : 'pending_sync',
       notes: isFailed ? ot.lastError : null,
@@ -1788,7 +1787,6 @@ class TransactionMutator {
     _ref.invalidate(accountBalancesProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(alertsProvider);
     final body = response.data;
     final data = body is Map ? body['data'] : null;
@@ -1801,7 +1799,6 @@ class TransactionMutator {
     _ref.invalidate(accountBalancesProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(alertsProvider);
   }
 
@@ -1844,7 +1841,6 @@ class TransactionMutator {
     _ref.invalidate(accountsProvider);
     _ref.invalidate(accountBalancesProvider);
     _ref.invalidate(planningProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(budgetStatusProvider);
     _ref.invalidate(goalsProvider);
     _ref.invalidate(billsProvider);
@@ -1880,7 +1876,6 @@ class TransactionMutator {
     _ref.invalidate(goalsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(alertsProvider);
     return createdGoal;
   }
@@ -1908,7 +1903,6 @@ class TransactionMutator {
     _ref.invalidate(goalsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(goalDetailProvider(goalId));
     _ref.invalidate(alertsProvider);
   }
@@ -1929,7 +1923,6 @@ class TransactionMutator {
     );
     _ref.invalidate(goalsProvider);
     _ref.invalidate(dashboardProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(goalDetailProvider(goalId));
   }
 
@@ -1939,7 +1932,6 @@ class TransactionMutator {
     _ref.invalidate(goalsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(goalDetailProvider(goalId));
     _ref.invalidate(alertsProvider);
   }
@@ -1981,7 +1973,6 @@ class TransactionMutator {
     _ref.invalidate(paginatedTransactionsProvider);
     _ref.invalidate(transactionsProvider);
     _ref.invalidate(planningProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(goalDetailProvider(goalId));
     _ref.invalidate(alertsProvider);
   }
@@ -2016,7 +2007,6 @@ class TransactionMutator {
     _ref.invalidate(billsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(alertsProvider);
   }
 
@@ -2031,7 +2021,6 @@ class TransactionMutator {
     _ref.invalidate(accountBalancesProvider);
     _invalidateTransactionProviders();
     _ref.invalidate(planningProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(budgetStatusProvider);
     _ref.invalidate(goalsProvider);
     _ref.invalidate(alertsProvider);
@@ -2045,7 +2034,6 @@ class TransactionMutator {
     _ref.invalidate(accountBalancesProvider);
     _invalidateTransactionProviders();
     _ref.invalidate(planningProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(budgetStatusProvider);
     _ref.invalidate(goalsProvider);
     _ref.invalidate(alertsProvider);
@@ -2061,8 +2049,15 @@ class TransactionMutator {
     double? dailyRate,
     int? workdaysPerWeek,
     bool clearDailyPay = false,
+    String? email,
+    String? currentPassword,
+    String? avatarUrl,
+    bool clearAvatar = false,
   }) async {
     final data = {
+      'email': ?email,
+      'currentPassword': ?currentPassword,
+      if (clearAvatar) 'avatarUrl': null else 'avatarUrl': ?avatarUrl,
       'incomeType': ?incomeType,
       if (clearDailyPay) ...{'dailyRate': null, 'workdaysPerWeek': null},
       'dailyRate': ?dailyRate?.toStringAsFixed(2),
@@ -2077,7 +2072,6 @@ class TransactionMutator {
     _ref.invalidate(userProfileProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
-    _ref.invalidate(projectionProvider);
     _ref.invalidate(alertsProvider);
   }
 }
@@ -2105,6 +2099,9 @@ class UserProfile with _$UserProfile {
     double? minimumBalanceThreshold,
     String? incomeType,
 
+    /// A small square photo as a data URL, or null for the initial letter.
+    String? avatarUrl,
+
     /// Daily (arawan) pay: the rate and workdays per week behind the payout.
     double? dailyRate,
     int? workdaysPerWeek,
@@ -2126,6 +2123,7 @@ class UserProfile with _$UserProfile {
       paydaySchedule: json['paydaySchedule']?.toString() ?? '15th & 30th',
       minimumBalanceThreshold: parseOptNum(json['minimumBalanceThreshold']),
       incomeType: json['incomeType']?.toString(),
+      avatarUrl: json['avatarUrl']?.toString(),
       dailyRate: parseOptNum(json['dailyRate']),
       workdaysPerWeek: (json['workdaysPerWeek'] as num?)?.toInt(),
     );

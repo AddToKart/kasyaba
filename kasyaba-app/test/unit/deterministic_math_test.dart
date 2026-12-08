@@ -71,7 +71,7 @@ void main() {
       expect(nextPayday.day, 25);
     });
 
-    test('handles 10th & 25th on a payday by moving to the next one', () {
+    test('handles 10th & 25th on a pay by moving to the next one', () {
       final nextPayday = computeNextPayday(
         DateTime(2026, 10, 10),
         schedule: '10th & 25th',
@@ -100,7 +100,7 @@ void main() {
       expect(nextPayday.day, 10);
     });
 
-    test('supports bi-weekly frequency without a known payday', () {
+    test('supports bi-weekly frequency without a known pay', () {
       final now = DateTime(2026, 10, 5);
       final nextPayday = computeNextPayday(now, frequency: 'bi-weekly');
       expect(nextPayday.difference(now).inDays, 14);
@@ -182,7 +182,7 @@ void main() {
     status: 'planned',
   );
 
-  group('paydays (formula 2)', () {
+  group('pays (formula 2)', () {
     test('5: twice a month on the 15th and 30th pays next on Dec 15', () {
       expect(
         computeNextPayday(
@@ -260,7 +260,7 @@ void main() {
       );
     });
 
-    test('finds the last payday on or before today', () {
+    test('finds the last pay on or before today', () {
       expect(
         lastPayday(dec5, frequency: 'semi-monthly', schedule: '15th & 30th'),
         DateTime(2026, 11, 30),
@@ -268,7 +268,7 @@ void main() {
     });
   });
 
-  group('safe to spend until payday (formula 4)', () {
+  group('safe to spend until your next pay (formula 4)', () {
     test(
       '2: the screen the panel flagged is ₱89,500 until Dec 6, one total',
       () {
@@ -353,7 +353,7 @@ void main() {
     );
 
     test(
-      'counts an overdue bill and takes saved-since-payday off the goal',
+      'counts an overdue bill and takes saved-since-pay off the goal',
       () {
         final calc = calculateSafeToSpend(
           cash: 18000,
@@ -369,7 +369,7 @@ void main() {
   });
 
   group('savings goals (formula 5)', () {
-    test('10: ₱9,000 left over 5 paydays is ₱1,800 per payday', () {
+    test('10: ₱9,000 left over 5 pays is ₱1,800 each pay', () {
       expect(
         paydaysLeftForGoal(
           phone,
@@ -405,7 +405,7 @@ void main() {
       },
     );
 
-    test('a skipped goal counts again from its next payday', () {
+    test('a skipped goal counts again from its next pay', () {
       final skipped = phone.copyWith(
         status: GoalStatus.skipThisPayday,
         skipUntil: '2026-12-15',
@@ -415,7 +415,7 @@ void main() {
     });
 
     test(
-      '"Save when I can" goals have no amount per payday and never count',
+      '"Save when I can" goals have no amount each pay and never count',
       () {
         final flexible = phone.copyWith(
           status: GoalStatus.flexible,
@@ -429,7 +429,7 @@ void main() {
       },
     );
 
-    test('asks for all that is left once no payday is left', () {
+    test('asks for all that is left once no pay is left', () {
       expect(
         savePerPayday(
           phone,
@@ -453,18 +453,18 @@ void main() {
       expect(plan.monthlyInstallment, closeTo(2360, 0.001));
     });
 
-    test('15: Juan\'s monthly room is ₱8,900', () {
+    test('15: Juan free money each month is ₱24,400', () {
       const room = MonthlyRoom(
         payPerPayout: 20000,
         lowestPaydays: 2,
         monthlyBills: 12000,
         goalSavingsPerPayday: 1800,
-        avgDaily: 500,
       );
+      // 2 × 20,000 = 40,000 pay; 2 × 1,800 = 3,600 goals.
       expect(room.lowestMonthPay, 40000);
       expect(room.goalSavings, 3600);
-      expect(room.everyday, 15500);
-      expect(room.room, 8900);
+      // 40,000 − 12,000 − 3,600 = 24,400.
+      expect(room.room, 24400);
     });
 
     test(
@@ -483,7 +483,7 @@ void main() {
       },
     );
 
-    test('knows the paydays in the lowest-paid month', () {
+    test('knows the pays in the lowest-paid month', () {
       expect(lowestPaydaysInMonth('monthly'), 1);
       expect(lowestPaydaysInMonth('semi-monthly'), 2);
       expect(lowestPaydaysInMonth('bi-weekly'), 2);
@@ -560,7 +560,7 @@ void main() {
           paydaySchedule: '15th & 30th',
         );
 
-    test('is safe to spend over the days until payday, in whole pesos', () {
+    test('is safe to spend over the days until your next pay, in whole pesos', () {
       final budget = calculateDailyBudget(calc());
       expect(budget.perDay, 1170); // 11,700 ÷ 10
       expect(budget.days, 10);
@@ -594,7 +594,7 @@ void main() {
       expect(budget.left, 0);
     });
 
-    test('payday itself counts as a day, so it never divides by zero', () {
+    test('pay itself counts as a day, so it never divides by zero', () {
       final today = SafeToSpendCalculation(
         cash: 900,
         billsDue: 0,
