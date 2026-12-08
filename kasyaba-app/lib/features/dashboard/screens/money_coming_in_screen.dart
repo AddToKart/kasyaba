@@ -165,7 +165,10 @@ class MoneyComingInScreen extends ConsumerWidget {
                     LinkRowCard(
                       title: 'Tips and what is scheduled',
                       subtitle: 'Your spending habits and planned items',
-                      onTap: () => context.push('/planning/overview'),
+                      // `go`, not `push`: this page sits outside the bottom-bar
+                      // shell and the overview page sits inside it, and pushing
+                      // one onto the other breaks the navigator (blank page).
+                      onTap: () => context.go('/planning/overview'),
                     ),
                   ],
                 ),
