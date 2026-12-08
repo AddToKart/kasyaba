@@ -113,7 +113,31 @@ from today to that day. The bar fills from the last pay to the next:
   past today is left out of this month, the same as the app.
 * **Spending vs pay:** this month's spending ÷ your monthly pay, shown from 80%.
 
-## 9. Spending tips (worked out on the server)
+## 9. How percentages are rounded
+
+Every percentage is one division, shown as a whole number:
+
+* **KasyaBa? percent used** is rounded to the nearest whole percent, except it
+  never crosses a limit by rounding: 50% or less is Kasya, 100% or less is not
+  Hindi kasya. ₱7,560 of ₱15,000 is 50.4%, shown as 51% (Medyo kasya), not 50%.
+  ₱15,030 of ₱15,000 is 100.2%, shown as 101% (Hindi kasya).
+* **Goal progress** is rounded **down**, so 100% means the goal is reached.
+  ₱4,995 of ₱5,000 is 99.9%, shown as 99%.
+* **Budget used and spending shares** are rounded to the nearest whole percent.
+  The red warning follows the number shown.
+
+## 10. Financial health score (server, not shown in the app)
+
+Three parts that add to 100 points, using last 30 days of pay:
+
+* Saved ÷ pay: 20% or more = 40 points, 10% or more = 25, above 0 = 10, else 0.
+* Bills paid ÷ bills due (last 3 months): 95% or more = 30, 80% or more = 20,
+  50% or more = 10, else 0 (no bills due = 30).
+* Spent ÷ pay: 90% or less = 30, up to 100% = 15, over = 0.
+
+85+ is Excellent, 70+ Good, 50+ Fair, below that Needs Attention.
+
+## 11. Spending tips (worked out on the server)
 
 Each tip shows its own numbers and appears only when there is enough data:
 

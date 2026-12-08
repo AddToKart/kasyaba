@@ -12,6 +12,7 @@ import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/percent.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
@@ -211,7 +212,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
       double.infinity,
     );
     final percent = goal.targetAmount > 0
-        ? ((goal.currentAmount / goal.targetAmount) * 100).clamp(0, 100).toInt()
+        ? percentDone(goal.currentAmount, goal.targetAmount)
         : 0;
 
     DateTime? targetDateTime;

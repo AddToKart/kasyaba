@@ -12,6 +12,7 @@ import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/percent.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_card.dart';
@@ -297,7 +298,7 @@ class GoalsScreen extends ConsumerWidget {
                             final i = entry.key;
                             final goal = entry.value;
                             final progress = goal.progress;
-                            final percent = (progress * 100).round();
+                            final percent = percentDone(goal.currentAmount, goal.targetAmount);
                             final dateText = goal.isFlexible
                                 ? 'No deadline'
                                 : _formatTargetDate(goal.targetDate);

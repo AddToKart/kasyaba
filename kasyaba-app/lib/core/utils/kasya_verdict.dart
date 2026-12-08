@@ -33,8 +33,19 @@ class KasyaCheck {
   /// Share of money after bills used, or null when nothing is left after bills.
   double? get shareUsed => _available > 0 ? costToday / _available : null;
 
-  /// Percent used, rounded for display.
-  int? get percentUsed => shareUsed == null ? null : (shareUsed! * 100).round();
+  /// Percent used, to the nearest whole percent. The number never contradicts
+  /// the answer: 50.4% is shown as 51% (Medyo kasya), not 50% (Kasya), and
+  /// 100.2% as 101% (Hindi kasya), not 100%.
+  int? get percentUsed {
+    final share = shareUsed;
+    if (share == null) return null;
+    final nearest = (share * 100).round();
+    return switch (verdict) {
+      KasyaVerdict.kasya => math.min(nearest, 50),
+      KasyaVerdict.medyoKasya => nearest.clamp(51, 100),
+      KasyaVerdict.hindiKasya => math.max(nearest, 101),
+    };
+  }
 
   double get safeCashLeft => math.max(0.0, _available - costToday);
 

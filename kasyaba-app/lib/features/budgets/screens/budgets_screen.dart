@@ -261,6 +261,8 @@ class BudgetsScreen extends ConsumerWidget {
     final colors = context.kColors;
     final remaining = status.totalBudget - status.totalSpent;
     final percent = status.overallPercent;
+    // The number shown and the red warning follow the same whole percent.
+    final shownPercent = percent.round();
     final muted = GoogleFonts.dmSans(fontSize: 13, color: colors.textSecondary);
 
     return Container(
@@ -295,17 +297,17 @@ class BudgetsScreen extends ConsumerWidget {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: percent >= 100
+                  color: shownPercent >= 100
                       ? colors.dangerTint
                       : colors.textSecondary.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  '${percent.toStringAsFixed(0)}% used',
+                  '$shownPercent% used',
                   style: GoogleFonts.dmSans(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: percent >= 100 ? colors.danger : colors.textPrimary,
+                    color: shownPercent >= 100 ? colors.danger : colors.textPrimary,
                   ),
                 ),
               ),
@@ -332,7 +334,7 @@ class BudgetsScreen extends ConsumerWidget {
               value: (percent / 100).clamp(0.0, 1.0),
               minHeight: 10,
               backgroundColor: colors.textSecondary.withValues(alpha: 0.2),
-              color: percent >= 100 ? colors.danger : colors.icon,
+              color: shownPercent >= 100 ? colors.danger : colors.icon,
             ),
           ),
           const SizedBox(height: 10),

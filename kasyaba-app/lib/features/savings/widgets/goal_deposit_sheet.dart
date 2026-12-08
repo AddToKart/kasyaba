@@ -8,6 +8,7 @@ import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/percent.dart';
 import '../../../shared/widgets/account_picker_sheet.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
@@ -176,9 +177,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
     final depositAmt = _enteredAmount;
     final projectedCurrent = widget.goal.currentAmount + depositAmt;
     final projectedPercent = widget.goal.targetAmount > 0
-        ? ((projectedCurrent / widget.goal.targetAmount) * 100)
-              .clamp(0, 100)
-              .toInt()
+        ? percentDone(projectedCurrent, widget.goal.targetAmount)
         : 0;
 
     return Theme(
