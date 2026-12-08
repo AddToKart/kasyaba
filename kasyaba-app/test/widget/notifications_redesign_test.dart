@@ -25,7 +25,7 @@ void main() {
         type: 'month_end',
         severity: 'warning',
         title: 'Pay in 11 days',
-        message: 'Your safe to spend is ₱72,967.09 a day.',
+        message: 'Your money after bills is ₱72,967.09 a day.',
         createdAt: DateTime(now.year, now.month, now.day, 8, 0),
         readAt: null,
       ),
@@ -64,7 +64,7 @@ void main() {
     expect(
         find.text('Entertainment is at 500% of its limit.'), findsOneWidget);
     expect(find.text('Pay in 11 days'), findsOneWidget);
-    expect(find.text('Your safe to spend is ₱72,967.09 a day.'),
+    expect(find.text('Your money after bills is ₱72,967.09 a day.'),
         findsOneWidget);
 
     // Verify "EARLIER" section and items

@@ -10,7 +10,7 @@ const List<(IconData, String, String)> _tips = [
   (Icons.add_rounded, 'Log money in and out', 'Expense and Income on Home'),
   (
     Icons.info_outline_rounded,
-    'Know what is safe to spend',
+    'Know your money after bills',
     'One total until your next pay, and how it is calculated',
   ),
   (Icons.trending_up_rounded, 'Check before you buy', 'KasyaBa? says if it fits'),

@@ -87,5 +87,12 @@ describe('decimal utilities', () => {
       expect(pesos('214.49')).toBe('₱214');
       expect(pesos('-1008.50')).toBe('-₱1,009');
     });
+
+    it('never shows a negative zero', () => {
+      expect(pesos('-0.3')).toBe('₱0');
+      expect(pesos('-0.00')).toBe('₱0');
+      expect(pesos(-0.49)).toBe('₱0');
+      expect(pesos('-0.5')).toBe('-₱1');
+    });
   });
 });

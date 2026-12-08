@@ -44,7 +44,7 @@ void main() {
       expect(find.text('The formula'), findsOneWidget);
       expect(
         find.textContaining(
-          'Safe to spend = Cash − Bills due by your next pay − Savings for this pay − Planned expenses before your next pay',
+          'Money after bills = Cash − Bills due by your next pay − Savings for this pay − Planned expenses before your next pay',
         ),
         findsOneWidget,
       );
@@ -61,7 +61,7 @@ void main() {
       );
       expect(find.text('Paid every 15th and 30th'), findsOneWidget);
       expect(find.text('Dec 15, 2026'), findsOneWidget);
-      expect(find.text('SAFE TO SPEND UNTIL DEC 15'), findsOneWidget);
+      expect(find.text('MONEY AFTER BILLS UNTIL DEC 15'), findsOneWidget);
       expect(find.text('₱11,700'), findsNWidgets(2));
       expect(find.textContaining('/ day'), findsNothing);
       expect(find.textContaining('a day'), findsNothing);

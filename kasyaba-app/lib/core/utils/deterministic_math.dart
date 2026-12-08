@@ -231,7 +231,7 @@ bool countsInReserve(SavingsGoal goal, DateTime day) {
 /// Up to the next whole peso, ignoring float noise such as 1800.0000001.
 double _upToPeso(double value) => ((value * 100).round() / 100).ceilToDouble();
 
-// ── Safe to spend until payday (formula 4) ───────────────────────────
+// ── Money after bills until payday (formula 4) ───────────────────────────
 
 /// One goal's part of the savings set aside for this payday.
 class GoalReserve {
@@ -253,7 +253,7 @@ class GoalReserve {
   double get amount => math.max(0.0, savePerPayday - savedSinceLastPayday);
 }
 
-/// Safe to spend = Cash − Bills due on or before payday − Savings for this
+/// Money after bills = Cash − Bills due on or before payday − Savings for this
 /// payday − Planned expenses before payday. One total until payday; it is
 /// never divided by days.
 class SafeToSpendCalculation {
@@ -403,7 +403,7 @@ class DailyBudget {
   }
 }
 
-/// Safe to spend ÷ days until payday, payday included.
+/// Money after bills ÷ days until payday, payday included.
 ///
 /// Today's spending is already out of the cash, so it is added back before
 /// dividing. Otherwise the daily budget would shrink every time something is
@@ -422,7 +422,7 @@ DailyBudget calculateDailyBudget(
 }
 
 /// What was spent on [day]. Bill payments are left out because they are
-/// already taken off safe-to-spend as bills; transfers and income never count.
+/// already taken off money after bills as bills; transfers and income never count.
 double spentOnDay(
   Iterable<TransactionEntry> entries,
   DateTime day, {
@@ -492,7 +492,7 @@ InstallmentComparison calculateInstallmentComparison({
 
 /// Free money each month = Pay in the lowest-paid month − Monthly bills −
 /// Monthly goal savings. A monthly installment is compared with it the same
-/// way a price is compared with safe to spend: up to half is Kasya, up to all
+/// way a price is compared with money after bills: up to half is Kasya, up to all
 /// of it is Medyo kasya, more is Hindi kasya.
 class MonthlyRoom {
   final double payPerPayout;
@@ -524,7 +524,7 @@ double monthlyBillsIn(List<BillItem> bills, DateTime month) => bills
     )
     .fold(0.0, (sum, b) => sum + b.amount);
 
-/// Liquid balance that should count toward safe-to-spend.
+/// Liquid balance that should count toward money after bills.
 ///
 /// When per-account balances are available and at least one account is
 /// excluded, this sums the balances of the non-excluded accounts. Otherwise it

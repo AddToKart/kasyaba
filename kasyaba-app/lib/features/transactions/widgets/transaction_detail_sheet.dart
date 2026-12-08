@@ -93,7 +93,7 @@ Future<String?> showTransactionDetailSheet(
             ),
             const SizedBox(height: 12),
             Text(
-              '$sign${CurrencyFormatter.format(t.amount)}',
+              CurrencyFormatter.withSign(sign, t.amount),
               style: GoogleFonts.bricolageGrotesque(
                 fontSize: 34,
                 fontWeight: FontWeight.w700,

@@ -105,8 +105,8 @@ class SafeToSpendCard extends StatelessWidget {
                   )
                 else ...[
                   Text(
-                    'Try not to spend more than this today, so your money '
-                    'lasts until your next pay ($payday).',
+                    'Your money after bills, shared over each day until '
+                    'your next pay ($payday).',
                     key: const ValueKey('safe-to-spend-daily-budget'),
                     style: GoogleFonts.dmSans(
                       fontSize: 15,

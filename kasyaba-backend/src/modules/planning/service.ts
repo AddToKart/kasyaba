@@ -137,7 +137,7 @@ export function calculatePlanningOverview(input: PlanningCalculationInput): Plan
     safeToSpendPerDay: safeToSpendPerDay.toFixed(2),
     daysInWindow,
     status,
-    calculationNote: 'Safe to spend divides the projected balance above your safety buffer across this planning window. It excludes new discretionary purchases.',
+    calculationNote: 'Money after bills divides the projected balance above your safety buffer across this planning window. It excludes new discretionary purchases.',
     days,
   };
 }
@@ -192,7 +192,7 @@ export async function getPlanningOverview(userId: string, query: PlanningQuery):
   const to = query.to ?? range.to;
 
   // Validate the resolved window (defaults included) so a one-sided query
-  // cannot produce an inverted range or a negative safe-to-spend divisor.
+  // cannot produce an inverted range or a negative money after bills divisor.
   const windowMs =
     parseTransactionDate(to).getTime() - parseTransactionDate(from).getTime();
   if (windowMs < 0) {

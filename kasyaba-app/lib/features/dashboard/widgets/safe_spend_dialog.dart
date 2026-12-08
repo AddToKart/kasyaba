@@ -12,7 +12,7 @@ import '../../../shared/widgets/formula_help.dart';
 /// What the popup's footer links ask Home to do next.
 enum SafeSpendAction { fullFormula }
 
-/// "How your ₱11,700 is worked out", opened from the safe-to-spend card.
+/// "How your ₱11,700 is worked out", opened from the money after bills card.
 Future<SafeSpendAction?> showSafeSpendDialog(
   BuildContext context,
   SafeToSpendCalculation calc, {
@@ -184,7 +184,7 @@ class _SafeSpendDialog extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Text('Safe to spend until $until', style: strong(14.5)),
+                    Text('Money after bills until $until', style: strong(14.5)),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Align(
@@ -219,7 +219,7 @@ class _SafeSpendDialog extends StatelessWidget {
                   ],
                 ),
                 Text(
-                  'Your safe to spend, shared over the ${dailyBudget!.days} '
+                  'Your money after bills, shared over the ${dailyBudget!.days} '
                   '${dailyBudget!.days == 1 ? 'day' : 'days'} until your next pay. '
                   'The day you get paid counts as the last day.',
                   style: muted.copyWith(fontSize: 12.5),

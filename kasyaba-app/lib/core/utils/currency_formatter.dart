@@ -30,11 +30,23 @@ class CurrencyFormatter {
   static String format(num amount, {int? decimalDigits}) =>
       toPesos(amount) < 0 ? '-₱${_pesos(amount)}' : '₱${_pesos(amount)}';
 
-  /// With an explicit plus or minus: +₱5,000 or -₱2,100.
+  /// True when the amount shows as ₱0 (0.4 and -0.4 both do).
+  static bool isZero(num amount) => toPesos(amount) == 0;
+
+  /// With an explicit plus or minus: +₱5,000 or -₱2,100. An amount that
+  /// shows as ₱0 gets no sign at all, so you never see "-₱0" or "+₱0".
   static String formatSigned(num amount, {bool isExpense = false}) {
     final absFormatted = '₱${_pesos(amount.abs())}';
+    if (isZero(amount)) return absFormatted;
     if (isExpense || amount < 0) return '-$absFormatted';
     return '+$absFormatted';
+  }
+
+  /// Puts [sign] ('+', '−' or '-') in front of the amount, but only when the
+  /// amount is not ₱0. Use it wherever a screen adds its own sign.
+  static String withSign(String sign, num amount) {
+    final text = format(amount.abs());
+    return isZero(amount) ? text : '$sign$text';
   }
 
   /// Compact currency formatting for space-constrained badges: ₱1.5K or ₱1.2M

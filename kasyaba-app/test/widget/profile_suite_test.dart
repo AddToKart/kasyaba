@@ -73,11 +73,11 @@ void main() {
         expect(find.text('GCash'), findsOneWidget);
         expect(find.text('E-wallet'), findsOneWidget);
 
-        // Verify Safe to spend toggles and Footnote
-        expect(find.text('Count in safe to spend'), findsNWidgets(2));
+        // Verify Money after bills toggles and Footnote
+        expect(find.text('Count in money after bills'), findsNWidgets(2));
         expect(
           find.text(
-            'Accounts you switch on are counted in your Safe to spend. Switch one off to keep it out, for example savings you do not want to touch.',
+            'Accounts you switch on are counted in your Money after bills. Switch one off to keep it out, for example savings you do not want to touch.',
           ),
           findsOneWidget,
         );
@@ -189,7 +189,7 @@ void main() {
   });
 
   group('Persisted profile controls', () {
-    testWidgets('safe-to-spend toggle persists account exclusions', (
+    testWidgets('money after bills toggle persists account exclusions', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(800, 1600);

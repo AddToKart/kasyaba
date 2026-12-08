@@ -515,8 +515,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       t.isTransfer ? 0 : (t.isExpense ? -t.amount : t.amount);
 
   static String _signedMoney(double value) {
-    final sign = value > 0 ? '+' : (value < 0 ? '−' : '');
-    return '$sign${CurrencyFormatter.format(value.abs())}';
+    return CurrencyFormatter.withSign(value > 0 ? '+' : '−', value);
   }
 
   @override
@@ -1035,7 +1034,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ),
             const SizedBox(width: 8),
             Text(
-              '$sign${CurrencyFormatter.format(t.amount)}',
+              CurrencyFormatter.withSign(sign, t.amount),
               style: _strong(15, color),
             ),
           ],

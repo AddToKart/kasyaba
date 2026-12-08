@@ -126,7 +126,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
     );
     final left = goalPaydaysLeft(goal, ref.watch(userProfileProvider).valueOrNull);
     final remaining = CurrencyFormatter.format(_targetAmount - _alreadySaved);
-    return '$remaining ÷ $left ${left == 1 ? 'pay' : 'pays'}. It is set aside from your safe to spend each pay. You can pause it any time.';
+    return '$remaining ÷ $left ${left == 1 ? 'pay' : 'pays'}. It is set aside from your money after bills each pay. You can pause it any time.';
   }
 
   Future<void> _pickDate() async {
@@ -453,7 +453,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                 ),
               ] else
                 Text(
-                  'No deadline and no amount each pay. Add money whenever you can; it is not set aside from your safe-to-spend.',
+                  'No deadline and no amount each pay. Add money whenever you can; it is not set aside from your money after bills.',
                   style: GoogleFonts.dmSans(
                     color: colors.textSecondary,
                     fontSize: 13,

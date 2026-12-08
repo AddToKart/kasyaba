@@ -31,7 +31,8 @@ export function toString(value: DecimalValue): string {
 export function pesos(value: DecimalValue): string {
   const rounded = toDecimal(value).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
   const grouped = rounded.abs().toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${rounded.isNegative() ? '-' : ''}₱${grouped}`;
+  // A tiny negative rounds to -0; show it as plain ₱0, never "-₱0".
+  return `${rounded.isNegative() && !rounded.isZero() ? '-' : ''}₱${grouped}`;
 }
 
 export function sumDecimals(values: DecimalValue[]): Decimal {

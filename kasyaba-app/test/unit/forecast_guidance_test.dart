@@ -20,12 +20,12 @@ SafeToSpendCalculation _calc({
 );
 
 void main() {
-  group('safe-to-spend status', () {
+  group('money after bills status', () {
     test('is on track with plenty left until your next pay', () {
       expect(safeSpendStatus(_calc()), SafeSpendStatus.onTrack);
     });
 
-    test('is tight when a fifth of the cash or less is safe to spend', () {
+    test('is tight when a fifth of the cash or less is money after bills', () {
       expect(safeSpendStatus(_calc(bills: 36000)), SafeSpendStatus.tight);
     });
 
@@ -56,27 +56,42 @@ void main() {
       }
     });
 
-    test('keep within the total until your next pay when there is room', () {
+    test('state the money after bills until your next pay', () {
       expect(
         titles(_calc()),
-        'Keep within ₱40,000 until Dec 15 | Keep ₱5,000 aside | '
-        'Check before a big buy',
+        '₱40,000 after bills until Dec 15 | ₱5,000 is held back | '
+        'About a big buy',
       );
     });
 
-    test('hold off, pay what is due and pause a goal when short', () {
+    test('state how short you are and what is due when short', () {
       expect(
         titles(_calc(cash: 3000, bills: 4000, savings: 500)),
-        'Hold off on new spending | Pay what is due first | '
-        'Pause a goal for now | Check before a big buy',
+        'Short by ₱1,500 | Due before your next pay | '
+        'A paused goal is not counted | About a big buy',
       );
     });
 
-    test('wait for pay when nothing is left', () {
+    test('say so when nothing is left after bills', () {
       expect(
         titles(_calc(bills: 45000)),
-        startsWith('Wait for your next pay if you can'),
+        startsWith('Nothing left after bills'),
       );
+    });
+
+    test('never tell the user what to do', () {
+      for (final calc in [
+        _calc(),
+        _calc(cash: 3000, bills: 4000, savings: 500),
+        _calc(bills: 45000),
+      ]) {
+        for (final step in buildRecoverySteps(calc)) {
+          final text = '${step.title} ${step.detail}'.toLowerCase();
+          for (final word in ['hold off', 'keep within', 'wait for', 'should']) {
+            expect(text, isNot(contains(word)));
+          }
+        }
+      }
     });
   });
 }

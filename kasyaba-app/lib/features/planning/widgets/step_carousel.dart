@@ -6,7 +6,7 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import 'forecast_blocks.dart';
 
 /// One card at a time with its place ("1 of 3"), dots and a button for the
-/// next one, as in "Tip for you" and "Recovery steps".
+/// next one, as in "Tip for you" and "Where you stand".
 class StepCarousel extends StatefulWidget {
   final String label;
 

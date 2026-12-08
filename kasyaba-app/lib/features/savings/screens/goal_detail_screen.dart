@@ -499,7 +499,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
                     ),
                   ),
                   Text(
-                    '+${CurrencyFormatter.format(amount, decimalDigits: 0)}',
+                    CurrencyFormatter.withSign('+', amount),
                     style: GoogleFonts.dmSans(
                       color: context.kColors.success,
                       fontSize: 15,

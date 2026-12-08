@@ -1223,7 +1223,7 @@ class ForecastInsight {
 }
 
 /// The patterns the server found. Its month-end and recovery figures are not
-/// used: the app takes those from the 12-month outlook and safe-to-spend, so
+/// used: the app takes those from the 12-month outlook and money after bills, so
 /// every screen agrees.
 class ForecastInsights {
   final List<ForecastInsight> insights;
@@ -1273,7 +1273,7 @@ final balanceAfterProvider = FutureProvider.autoDispose.family<double?, String>(
 // -----------------------------------------------------------------------------
 // Savings Goals Model & Provider
 // -----------------------------------------------------------------------------
-/// A goal's status. Only Active goals are set aside from safe-to-spend;
+/// A goal's status. Only Active goals are set aside from money after bills;
 /// skipped goals count again from their next payday.
 enum GoalStatus {
   active('active'),
@@ -1907,7 +1907,7 @@ class TransactionMutator {
     _ref.invalidate(alertsProvider);
   }
 
-  /// Counts a goal in safe-to-spend again, skips it for this payday, or pauses
+  /// Counts a goal in money after bills again, skips it for this payday, or pauses
   /// it. [targetDate] moves the goal date at the same time.
   Future<void> setGoalStatus(
     String goalId,

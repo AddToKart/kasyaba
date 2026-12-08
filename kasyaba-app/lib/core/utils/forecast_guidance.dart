@@ -7,7 +7,7 @@ import 'deterministic_math.dart';
 enum SafeSpendStatus { onTrack, tight, short }
 
 /// Short: bills, savings and planned expenses are bigger than the cash before
-/// payday. Tight: a fifth of the cash or less is safe to spend.
+/// payday. Tight: a fifth of the cash or less is money after bills.
 SafeSpendStatus safeSpendStatus(SafeToSpendCalculation calc) {
   if (calc.isShort) return SafeSpendStatus.short;
   return calc.total <= calc.cash * 0.2
@@ -45,9 +45,9 @@ class RecoveryStep {
   const RecoveryStep(this.title, this.detail);
 }
 
-/// What to do next. Every amount comes from the same calculation as "Safe to
-/// spend until payday", so the steps cannot disagree with what the rest of the
-/// app shows.
+/// Where your money stands, in plain facts that never tell you what to do.
+/// Every amount comes from the same calculation as "Money after bills until
+/// payday", so the cards cannot disagree with the rest of the app.
 List<RecoveryStep> buildRecoverySteps(SafeToSpendCalculation calc) {
   final payday = DateFormat('MMM d').format(calc.nextPayday);
   final reserved = reservedUntilPayday(calc);
@@ -56,41 +56,42 @@ List<RecoveryStep> buildRecoverySteps(SafeToSpendCalculation calc) {
   if (calc.isShort) {
     steps.add(
       RecoveryStep(
-        'Hold off on new spending',
+        'Short by ${CurrencyFormatter.format(calc.shortBy)}',
         '${shortMessage(calc)} Your next pay is on $payday.',
       ),
     );
     if (reserved > 0) {
       steps.add(
         RecoveryStep(
-          'Pay what is due first',
+          'Due before your next pay',
           '${CurrencyFormatter.format(reserved)} in ${_reservedKinds(calc)} '
-              'comes before anything else.',
+              'is due before $payday.',
         ),
       );
     }
     if (calc.savings > 0) {
       steps.add(
         const RecoveryStep(
-          'Pause a goal for now',
-          'A paused goal is not set aside, which gives you more room until '
-              'pay. Turn it on again in Goals.',
+          'A paused goal is not counted',
+          'Goal savings are part of what is held back. A paused goal is left '
+              'out until you turn it on again in Goals.',
         ),
       );
     }
   } else if (CurrencyFormatter.toPesos(calc.amount) == 0) {
     steps.add(
       RecoveryStep(
-        'Wait for your next pay if you can',
-        'Nothing is left to spend safely until $payday.',
+        'Nothing left after bills',
+        'Your cash is all taken by bills, savings and planned expenses until '
+            '$payday.',
       ),
     );
   } else {
     steps.add(
       RecoveryStep(
-        'Keep within ${CurrencyFormatter.format(calc.amount)} until $payday',
-        'That is all you can spend safely until your next pay, after bills, '
-            'savings and planned expenses.',
+        '${CurrencyFormatter.format(calc.amount)} after bills until $payday',
+        'This is what is left until your next pay, after bills, savings and '
+            'planned expenses.',
       ),
     );
   }
@@ -98,15 +99,16 @@ List<RecoveryStep> buildRecoverySteps(SafeToSpendCalculation calc) {
   if (!calc.isShort && reserved > 0) {
     steps.add(
       RecoveryStep(
-        'Keep ${CurrencyFormatter.format(reserved)} aside',
+        '${CurrencyFormatter.format(reserved)} is held back',
         'It covers the ${_reservedKinds(calc)} due before your next pay.',
       ),
     );
   }
   steps.add(
     const RecoveryStep(
-      'Check before a big buy',
-      'Use Test a purchase to see if it fits your safe to spend.',
+      'About a big buy',
+      'KasyaBa? shows how much of your money after bills a purchase would '
+          'use.',
     ),
   );
   return steps;

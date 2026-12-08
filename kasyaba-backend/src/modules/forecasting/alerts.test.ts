@@ -51,6 +51,79 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('alerts are plain sums, not guesses', () => {
+  it('budget alert is spent so far ÷ budget, with no month-end guess', async () => {
+    vi.mocked(prisma.billInstance.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.budget.findMany).mockResolvedValue([
+      { id: 'budget-1', amount: '1000.00', categoryId: null },
+    ] as never);
+    vi.mocked(prisma.financialSnapshot.findFirst).mockResolvedValue({
+      id: 'snapshot-1',
+      predictedMonthEndBalance: '1000.00',
+      expensesMonthToDate: '950.00',
+      incomeMonthToDate: '0.00',
+      actualBalance: '0.00',
+      healthGrade: 'Good',
+    } as never);
+
+    await generateAlertsFromSnapshot(userId);
+
+    expect(alertService.createAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'budget_overrun',
+        severity: 'info',
+        title: 'Budget almost used',
+        message: 'You have spent ₱950 of your ₱1,000 budget so far this month (95%).',
+      }),
+    );
+  });
+
+  it('a budget that is passed says it is used up', async () => {
+    vi.mocked(prisma.billInstance.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.budget.findMany).mockResolvedValue([
+      { id: 'budget-1', amount: '1000.00', categoryId: 'cat-1' },
+    ] as never);
+    vi.mocked(prisma.expenseEntry.groupBy).mockResolvedValue([
+      { categoryId: 'cat-1', _sum: { amount: '1200.00' } },
+    ] as never);
+
+    await generateAlertsFromSnapshot(userId);
+
+    expect(alertService.createAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'budget_overrun',
+        severity: 'critical',
+        title: 'Budget used up',
+        message: 'You have spent ₱1,200 of your ₱1,000 budget so far this month (120%).',
+      }),
+    );
+  });
+
+  it('month-end alerts give the amount and never tell the user what to do', async () => {
+    vi.mocked(prisma.billInstance.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.financialSnapshot.findFirst).mockResolvedValue({
+      id: 'snapshot-1',
+      predictedMonthEndBalance: '-500.00',
+      expensesMonthToDate: '0.00',
+      incomeMonthToDate: '0.00',
+      actualBalance: '0.00',
+      healthGrade: 'Good',
+    } as never);
+
+    await generateAlertsFromSnapshot(userId);
+
+    const messages = vi
+      .mocked(alertService.createAlert)
+      .mock.calls.map(([alert]) => `${alert.title} ${alert.message}`)
+      .join(' | ');
+    expect(messages).toContain('By the end of the month you will have -₱500');
+    expect(messages).toContain('Month end is short');
+    for (const word of ['projected', 'predicted', 'Review your', 'avoid']) {
+      expect(messages).not.toContain(word);
+    }
+  });
+});
+
 describe('generateAlertsFromSnapshot bill due window', () => {
   it('includes a bill due today after 00:00 UTC', async () => {
     const dueToday = {

@@ -319,7 +319,9 @@ class BudgetsScreen extends ConsumerWidget {
               style: GoogleFonts.bricolageGrotesque(
                 fontSize: 36,
                 fontWeight: FontWeight.w700,
-                color: remaining >= 0 ? colors.textPrimary : colors.danger,
+                color: remaining >= 0 || CurrencyFormatter.isZero(remaining)
+                    ? colors.textPrimary
+                    : colors.danger,
               ),
             ),
           ),

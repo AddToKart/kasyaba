@@ -87,7 +87,7 @@ void main() {
     );
 
     // Hero Card (Figma node 4:2054)
-    expect(find.textContaining('SAFE TO SPEND UNTIL'), findsOneWidget);
+    expect(find.textContaining('MONEY AFTER BILLS UNTIL'), findsOneWidget);
     expect(find.textContaining('/ day'), findsNothing);
     expect(find.text('of ₱825,150'), findsOneWidget);
     expect(find.text('Bills  ₱0'), findsOneWidget);

@@ -242,7 +242,7 @@ class _NextPayCard extends StatelessWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        '+${CurrencyFormatter.format(coming.payAmount)}',
+                        CurrencyFormatter.withSign('+', coming.payAmount),
                         key: const ValueKey('next-pay-amount'),
                         style: GoogleFonts.bricolageGrotesque(
                           fontSize: 38,
@@ -377,7 +377,7 @@ class _ItemRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            '+${CurrencyFormatter.format(item.amount)}',
+            CurrencyFormatter.withSign('+', item.amount),
             style: GoogleFonts.dmSans(
               fontSize: 15,
               fontWeight: FontWeight.bold,

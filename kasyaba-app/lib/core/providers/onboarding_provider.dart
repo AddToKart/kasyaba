@@ -91,7 +91,7 @@ class OnboardingNotifier extends StateNotifier<bool> {
   }
 
   /// Forgets the bills picked during setup, for someone who no longer pays
-  /// them, so safe-to-spend no longer waits for their amounts.
+  /// them, so money after bills no longer waits for their amounts.
   Future<void> forgetBills(String userId) => _write(_billsKey(userId), '[]');
 
   /// Keeps the phone's copy in step when the type is changed in Profile.
@@ -148,7 +148,7 @@ final onboardingBillsProvider = FutureProvider<List<String>>((ref) async {
 });
 
 /// Bills ticked during setup that still have no amount: none of the saved
-/// bills has their name. While any are left, safe-to-spend shows no number,
+/// bills has their name. While any are left, money after bills shows no number,
 /// because a bill without an amount would count as ₱0.
 final missingBillAmountsProvider = Provider<List<String>>((ref) {
   final picked = ref.watch(onboardingBillsProvider).valueOrNull ?? const [];

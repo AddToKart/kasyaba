@@ -7,9 +7,9 @@ test (`test/unit/`), so the app and this page cannot drift apart.
 Amounts are whole pesos. "Pay" is the salary or allowance you get each
 time, exactly as you entered it. "Next pay" is the next day you get it.
 
-## 1. Safe to spend (until your next pay)
+## 1. Money after bills (until your next pay)
 
-    Safe to spend = Cash
+    Money after bills = Cash
                     − Bills due by your next pay
                     − Savings for goals this pay
                     − Planned expenses before your next pay
@@ -20,13 +20,13 @@ expense ₱500.
 
 ## 2. Daily budget
 
-    Daily budget = (Safe to spend + Spent today) ÷ Days until your next pay
+    Daily budget = (Money after bills + Spent today) ÷ Days until your next pay
     Left today   = Daily budget − Spent today
 
 Rounded down to a whole peso. Spending today is added back first, so spending
 does not shrink the budget you started the day with.
 
-Example: safe to spend ₱15,000 after spending ₱400 today, 8 days to your next pay.
+Example: money after bills ₱15,000 after spending ₱400 today, 8 days to your next pay.
 (₱15,000 + ₱400) ÷ 8 = **₱1,925** a day. Left today ₱1,925 − ₱400 = **₱1,525**.
 
 ## 3. Saving for a goal
@@ -47,15 +47,15 @@ Interest ₱24,000 × 0.015 × 12 = ₱4,320. (₱24,000 + ₱4,320) ÷ 12 = **�
 
 ## 5. KasyaBa? answer
 
-    Percent used = Cost ÷ Safe to spend
+    Percent used = Cost ÷ Money after bills
 
 | Percent used | Answer |
 | --- | --- |
 | 50% or less | Kasya |
 | Over 50%, up to 100% | Medyo kasya |
-| Over 100%, or nothing safe | Hindi kasya |
+| Over 100%, or nothing left after bills | Hindi kasya |
 
-Example: safe to spend ₱15,000. A ₱6,000 purchase is 40% → Kasya. ₱9,000 is
+Example: money after bills ₱15,000. A ₱6,000 purchase is 40% → Kasya. ₱9,000 is
 60% → Medyo kasya. ₱16,000 is 107% → Hindi kasya.
 
 **Installments are checked twice, and the lower answer wins.** The first
@@ -100,7 +100,18 @@ Next pay = the next day you get paid and the pay for it. Days left = days
 from today to that day. The bar fills from the last pay to the next:
 (days since last pay) ÷ (days between the two pays).
 
-## 8. Spending tips (the only part worked out on the server)
+## 8. Alerts (worked out on the server, also plain sums)
+
+* **Budget:** Percent used = Spent so far this month ÷ Budget. An alert shows
+  from over 90%. Example: ₱950 spent of a ₱1,000 budget = 95%, "Budget almost
+  used". ₱1,200 of ₱1,000 = 120%, "Budget used up". There is no guess about
+  the days that are left.
+* **Month end:** the same sum as section 6 (money now + pay coming + extra
+  income − bills − goal savings − planned spending). It alerts when the answer
+  is below ₱0 or below your minimum.
+* **Spending vs pay:** this month's spending ÷ your monthly pay, shown from 80%.
+
+## 9. Spending tips (worked out on the server)
 
 Each tip shows its own numbers and appears only when there is enough data:
 

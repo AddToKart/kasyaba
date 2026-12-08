@@ -7,7 +7,7 @@ import 'app_sheet.dart';
 /// A small "?" that opens the formula behind a number. Put it next to the
 /// title of anything the app calculates.
 class FormulaHelp extends StatelessWidget {
-  /// Shown as the sheet title, e.g. "Safe to spend".
+  /// Shown as the sheet title, e.g. "Money after bills".
   final String title;
 
   /// One plain sentence about what the number means.
@@ -141,9 +141,9 @@ class FormulaHelp extends StatelessWidget {
 /// same way.
 abstract final class Formulas {
   static const safeToSpend = FormulaHelp(
-    title: 'Safe to spend',
-    meaning: 'The money you can spend until your next pay without missing '
-        'a bill or a savings goal.',
+    title: 'Money after bills',
+    meaning: 'The money you have left until your next pay after your bills '
+        'and savings goals are taken out.',
     formula: [
       'Cash in your wallets',
       '− bills due before your next pay',
@@ -154,8 +154,9 @@ abstract final class Formulas {
 
   static const dailyLimit = FormulaHelp(
     title: 'Daily budget',
-    meaning: 'The most you can spend each day and still reach your next pay.',
-    formula: ['Safe to spend ÷ days until your next pay'],
+    meaning: 'Your money after bills shared evenly over the days until your '
+        'next pay.',
+    formula: ['Money after bills ÷ days until your next pay'],
     note: 'The day you get paid counts as the last day.',
   );
 
@@ -167,20 +168,20 @@ abstract final class Formulas {
 
   static const goalPerPayday = FormulaHelp(
     title: 'Save each pay',
-    meaning: 'How much to put aside each pay to reach your goal on time.',
+    meaning: 'How much goes to your goal each pay to reach it on time.',
     formula: [
       '(Goal amount − saved so far)',
       '÷ pays left until the target date',
       'Rounded up to a whole peso',
     ],
-    note: 'A goal you pause or skip is not counted in your safe-to-spend.',
+    note: 'A goal you pause or skip is not counted in your money after bills.',
   );
 
   static const kasyaVerdict = FormulaHelp(
     title: 'Kasya, Medyo kasya, Hindi kasya',
-    meaning: 'Whether a purchase fits in your safe-to-spend.',
+    meaning: 'Whether a purchase fits in your money after bills.',
     formula: [
-      'Cost ÷ safe to spend',
+      'Cost ÷ money after bills',
       'Up to 50% → Kasya',
       'Up to 100% → Medyo kasya',
       'More than 100% → Hindi kasya',

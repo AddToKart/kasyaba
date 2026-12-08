@@ -7,7 +7,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/kasya_verdict.dart';
 
-/// "How we calculate?": safe to spend until payday and, when a [check] is
+/// "How we calculate?": money after bills until payday and, when a [check] is
 /// given, how the purchase compares with it. For an installment, [room] is the
 /// monthly check its monthly payment must also pass.
 Future<void> showKasyaCalculationDialog(
@@ -86,7 +86,7 @@ class _KasyaCalculationDialog extends StatelessWidget {
               context,
               'Based on your money today, ${DateFormat('MMM d').format(DateTime.now())}.',
             ),
-            _step(context, 1, 'Safe to spend until $payday'),
+            _step(context, 1, 'Money after bills until $payday'),
             _row(context, 'Cash', _money(calc.cash)),
             _row(
               context,
@@ -119,7 +119,7 @@ class _KasyaCalculationDialog extends StatelessWidget {
               ),
               child: _row(
                 context,
-                'Safe to spend',
+                'Money after bills',
                 _money(calc.amount),
                 valueColor: calc.isShort ? colors.danger : colors.success,
                 bold: true,
@@ -139,17 +139,17 @@ class _KasyaCalculationDialog extends StatelessWidget {
                 context,
                 'Percent used',
                 check.percentUsed == null
-                    ? 'Nothing safe to spend'
+                    ? 'Nothing left after bills'
                     : '${check.percentUsed}%',
                 bold: true,
-                detail: 'Price ÷ safe to spend × 100',
+                detail: 'Price ÷ money after bills × 100',
               ),
               _note(
                 context,
-                'Kasya: 50% or less · Medyo kasya: over 50% up to 100% · Hindi kasya: over 100%, or nothing safe to spend',
+                'Kasya: 50% or less · Medyo kasya: over 50% up to 100% · Hindi kasya: over 100%, or nothing left after bills',
               ),
               const SizedBox(height: 8),
-              _row(context, 'Safe to spend after buying', _money(check.safeCashLeft)),
+              _row(context, 'Left after buying', _money(check.safeCashLeft)),
             ],
             if (room != null) ...[
               _step(context, 3, 'Monthly check'),
@@ -182,7 +182,7 @@ class _KasyaCalculationDialog extends StatelessWidget {
             const SizedBox(height: 14),
             _note(
               context,
-              'Safe to spend = cash − bills due by your next pay − savings for this pay − planned expenses before your next pay. It is one total until your next pay, never divided by days.',
+              'Money after bills = cash − bills due by your next pay − savings for this pay − planned expenses before your next pay. It is one total until your next pay, never divided by days.',
             ),
             const SizedBox(height: 6),
             _note(context, 'These figures are calculated on your device.'),

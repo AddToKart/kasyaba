@@ -68,7 +68,7 @@ void main() {
       findsOneWidget,
     );
     expect(_checkButton(tester).onPressed, isNull);
-    expect(find.textContaining('of your safe money'), findsNothing);
+    expect(find.textContaining('of your money after bills'), findsNothing);
   });
 
   testWidgets('keypad to verdict, from the money on the device', (

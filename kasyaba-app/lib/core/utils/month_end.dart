@@ -53,7 +53,7 @@ class MonthEnd {
 
 /// The money left by the last day of the month of [today].
 ///
-/// * Money now is [cash]: what safe to spend starts from.
+/// * Money now is [cash]: what money after bills starts from.
 /// * Pay coming is the pay for each payday after today up to the last day.
 /// * Extra income is planned income that is not the regular pay.
 /// * Bills are unpaid ones due by the last day, overdue ones included.

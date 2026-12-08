@@ -151,8 +151,10 @@ class _PlannedDueCardState extends ConsumerState<PlannedDueCard> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '${entry.isTransfer ? '' : (entry.isExpense ? '−' : '+')}'
-                    '${CurrencyFormatter.format(entry.amount)}',
+                    CurrencyFormatter.withSign(
+                      entry.isTransfer ? '' : (entry.isExpense ? '−' : '+'),
+                      entry.amount,
+                    ),
                     style: strong(14.5),
                   ),
                 ],

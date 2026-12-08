@@ -268,7 +268,7 @@ void main() {
     });
   });
 
-  group('safe to spend until your next pay (formula 4)', () {
+  group('money after bills until your next pay (formula 4)', () {
     test(
       '2: the screen the panel flagged is ₱89,500 until Dec 6, one total',
       () {
@@ -293,7 +293,7 @@ void main() {
       },
     );
 
-    test('3: Juan has ₱11,700 safe to spend until Dec 15', () {
+    test('3: Juan has ₱11,700 money after bills until Dec 15', () {
       final calc = calculateSafeToSpend(
         cash: 18000,
         bills: [
@@ -560,7 +560,7 @@ void main() {
           paydaySchedule: '15th & 30th',
         );
 
-    test('is safe to spend over the days until your next pay, in whole pesos', () {
+    test('is money after bills over the days until your next pay, in whole pesos', () {
       final budget = calculateDailyBudget(calc());
       expect(budget.perDay, 1170); // 11,700 ÷ 10
       expect(budget.days, 10);

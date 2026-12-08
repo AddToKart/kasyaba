@@ -40,7 +40,7 @@ String goalPaceText(SavingsGoal goal, UserProfile? profile) {
   if (goal.remainingAmount <= 0) return 'Goal reached';
   if (goal.isFlexible) return 'Save when you can · no amount each pay';
   if (goal.status == GoalStatus.paused) {
-    return 'Nothing is set aside for it from your safe-to-spend.';
+    return 'Nothing is set aside for it from your money after bills.';
   }
   if (goal.status == GoalStatus.skipThisPayday && goal.skipUntilDay != null) {
     return 'Skipped this pay · counted again on '
@@ -53,7 +53,7 @@ String goalPaceText(SavingsGoal goal, UserProfile? profile) {
       : '$perPayday each pay · $left ${left == 1 ? 'pay' : 'pays'} left';
 }
 
-/// A grey "Paused" or "Skipped" tag for goals left out of safe-to-spend.
+/// A grey "Paused" or "Skipped" tag for goals left out of money after bills.
 class GoalStatusTag extends StatelessWidget {
   final SavingsGoal goal;
 
@@ -167,7 +167,7 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
               ListTile(
                 key: const ValueKey('goal-pause'),
                 title: const Text('Pause until I turn it back on'),
-                subtitle: const Text('Nothing is set aside for it from your safe-to-spend.'),
+                subtitle: const Text('Nothing is set aside for it from your money after bills.'),
                 onTap: () => Navigator.of(sheetContext).pop(GoalStatus.paused),
               ),
               TextButton(

@@ -33,7 +33,7 @@ SafeToSpendCalculation _calc({
 );
 
 void main() {
-  group('the safe-to-spend card (Home and the setup result)', () {
+  group('the money after bills card (Home and the setup result)', () {
     Future<void> pump(WidgetTester tester, Widget card) async {
       // Wide, because the test font is far wider than the app's real one.
       tester.view.physicalSize = const Size(700, 1000);
@@ -69,7 +69,7 @@ void main() {
       expect(find.text('/ day'), findsOneWidget);
       expect(
         find.text(
-          'Try not to spend more than this today, so your money lasts until '
+          'Your money after bills, shared over each day until '
           'your next pay (Dec 15).',
         ),
         findsOneWidget,

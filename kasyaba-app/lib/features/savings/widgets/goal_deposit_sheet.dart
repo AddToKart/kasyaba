@@ -358,7 +358,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text(
-                'This money is set aside for the goal and comes out of your safe-to-spend.',
+                'This money is set aside for the goal and comes out of your money after bills.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dmSans(
                   color: context.kColors.textSecondary,

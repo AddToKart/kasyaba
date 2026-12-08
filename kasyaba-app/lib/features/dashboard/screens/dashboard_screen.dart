@@ -202,7 +202,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       const SizedBox(height: 14),
                     ],
 
-                    // ── Hero Balance Card: "Safe to spend today" ──
+                    // ── Hero Balance Card: "Money after bills today" ──
                     FadeSlideEntrance.staggered(
                       index: 0,
                       child: LoadingSwap(

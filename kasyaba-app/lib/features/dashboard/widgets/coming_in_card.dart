@@ -101,7 +101,7 @@ class ComingInCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '+${CurrencyFormatter.format(first.amount)}',
+                  CurrencyFormatter.withSign('+', first.amount),
                   style: amountStyle(16),
                 ),
               ],
@@ -123,7 +123,7 @@ class ComingInCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '+${CurrencyFormatter.format(second.amount)}',
+                    CurrencyFormatter.withSign('+', second.amount),
                     style: amountStyle(14),
                   ),
                 ],

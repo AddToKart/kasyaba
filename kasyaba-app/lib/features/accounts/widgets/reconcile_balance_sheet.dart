@@ -101,7 +101,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
           context,
           '${account.name} fixed to $formattedActual',
           subtitle:
-              '${discrepancy < 0 ? '-' : '+'}${CurrencyFormatter.format(discrepancy.abs())} logged',
+              '${CurrencyFormatter.withSign(discrepancy < 0 ? '-' : '+', discrepancy)} logged',
         );
         Navigator.of(context).pop();
       }
@@ -544,9 +544,7 @@ class _ReconcileBalanceSheetState extends ConsumerState<ReconcileBalanceSheet> {
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    discrepancy < 0
-                                        ? 'Difference: -${CurrencyFormatter.format(discrepancy.abs())}'
-                                        : 'Difference: +${CurrencyFormatter.format(discrepancy)}',
+                                    'Difference: ${CurrencyFormatter.withSign(discrepancy < 0 ? '-' : '+', discrepancy)}',
                                     style: GoogleFonts.dmSans(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,

@@ -7,10 +7,11 @@ import * as alertService from '../alerts/service';
 import { ledgerDay, ledgerNow } from '../../lib/ledger-time';
 import { isPayday, payInMonth, paydaysBetween, type PaySettings } from '../../lib/paydays';
 import { countsInReserve, paydaysLeftForGoal, remainingFor, savePerPayday, type GoalForSavings } from '../../lib/goal-savings';
-import { averageDailySpending } from '../../lib/everyday-spending';
-import { PAY_SOURCE_PATTERN } from './projection';
 
 const DAY_MS = 86_400_000;
+
+/** A planned income whose source looks like the user's pay is the paycheck already counted. */
+export const PAY_SOURCE_PATTERN = /salary|payday|pay ?check|allowance|sweldo/i;
 
 type HealthGrade = 'Excellent' | 'Good' | 'Fair' | 'Needs Attention' | 'Not enough data';
 
@@ -39,14 +40,12 @@ export interface MonthEndInput {
   unpaidBills: Decimal;
   plannedExpenses: Decimal;
   goalSavings: Decimal;
-  avgDaily: Decimal;
-  /** Days after today through the end of the month. */
-  daysLeft: number;
 }
 
 /**
  * Month-end = Cash + Pay left + Planned income − Unpaid bills − Planned
- * expenses − Goal savings this month − Avg daily spending × Days left.
+ * expenses − Goal savings this month. A plain sum with no guess about
+ * everyday spending, the same as the "By the end of the month" card in the app.
  */
 export function computeMonthEnd(input: MonthEndInput): Decimal {
   return input.cash
@@ -54,8 +53,7 @@ export function computeMonthEnd(input: MonthEndInput): Decimal {
     .plus(input.plannedIncome)
     .minus(input.unpaidBills)
     .minus(input.plannedExpenses)
-    .minus(input.goalSavings)
-    .minus(input.avgDaily.times(input.daysLeft));
+    .minus(input.goalSavings);
 }
 
 /**
@@ -112,14 +110,12 @@ export async function computeSnapshot(
   const nowParts = getZonedParts(now, timeZone);
   const today = ledgerDay(now, timeZone);
   const lastDay = new Date(Date.UTC(nowParts.year, nowParts.month, 0));
-  const daysLeft = lastDay.getUTCDate() - nowParts.day;
   const thirtyDaysAgo = new Date(now.getTime() - 30 * DAY_MS);
   const threeMonthsAgo = new Date(Date.UTC(nowParts.year, nowParts.month - 4, nowParts.day));
 
   const [
     [incomeAgg, expenseAgg, savingsContribAgg],
     accounts,
-    billExpenses,
     unpaidBills,
     plannedIncome,
     plannedExpenseAgg,
@@ -145,10 +141,6 @@ export async function computeSnapshot(
     prisma.financialAccount.findMany({
       where: { userId },
       select: { id: true, openingBalance: true },
-    }),
-    prisma.billInstance.findMany({
-      where: { userId, expenseEntryId: { not: null } },
-      select: { expenseEntryId: true },
     }),
     prisma.billInstance.findMany({
       where: { userId, status: { in: ['upcoming', 'overdue'] }, dueDate: { lte: monthEnd } },
@@ -199,13 +191,9 @@ export async function computeSnapshot(
   const expensesMTD = toDecimalOrZero(expenseAgg._sum.amount);
   const savingsMTD = toDecimalOrZero(savingsContribAgg._sum.amount);
   const accountIds = accounts.map((a) => a.id);
-  const billExpenseIds = billExpenses.map((b) => b.expenseEntryId!).filter(Boolean);
 
-  const [
-    [incByAccount, expByAccount, savingsByAccount, outgoingByAccount, incomingByAccount],
-    recentEveryday,
-    firstRecord,
-  ] = await Promise.all([
+  const [[incByAccount, expByAccount, savingsByAccount, outgoingByAccount, incomingByAccount]] =
+    await Promise.all([
     accountIds.length === 0
       ? Promise.resolve([[], [], [], [], []])
       : Promise.all([
@@ -235,17 +223,6 @@ export async function computeSnapshot(
             _sum: { amount: true },
           }),
         ]),
-    // Everyday spending: posted, not a bill payment, in the last 30 days.
-    prisma.expenseEntry.findMany({
-      where: {
-        userId,
-        status: 'posted',
-        spentAt: { gte: new Date(today.getTime() - 30 * DAY_MS), lte: now },
-        ...(billExpenseIds.length > 0 ? { id: { notIn: billExpenseIds } } : {}),
-      },
-      select: { amount: true, spentAt: true },
-    }),
-    firstRecordOn(userId, now),
   ]);
 
   const incMap = new Map(incByAccount.map((r) => [r.accountId, toDecimalOrZero(r._sum.amount)]));
@@ -297,12 +274,7 @@ export async function computeSnapshot(
     pay,
   );
 
-  const average = averageDailySpending(
-    recentEveryday.map((e) => ({ date: e.spentAt, amount: toDecimalOrZero(e.amount) })),
-    firstRecord,
-    today,
-  );
-
+  // Plain sums: no guess about everyday spending in the days left.
   const predictedMonthEndBalance = computeMonthEnd({
     cash: actualBalance,
     payLeft,
@@ -310,15 +282,11 @@ export async function computeSnapshot(
     unpaidBills: unpaidBillsTotal,
     plannedExpenses: plannedExpensesTotal,
     goalSavings,
-    avgDaily: average.daily,
-    daysLeft,
   });
-  const everydayLeft = average.daily.times(daysLeft);
   const projectedMonthEndIncome = incomeMTD.plus(payLeft).plus(plannedIncomeTotal);
   const projectedMonthEndExpenses = expensesMTD
     .plus(unpaidBillsTotal)
-    .plus(plannedExpensesTotal)
-    .plus(everydayLeft);
+    .plus(plannedExpensesTotal);
 
   const health = computeHealthScore({
     income: toDecimalOrZero(income30._sum.amount),
@@ -339,7 +307,7 @@ export async function computeSnapshot(
     healthScore: health.score,
     healthGrade: health.grade,
     calculationDetails: {
-      version: '2.0.0',
+      version: '3.0.0',
       cash: actualBalance.toFixed(2),
       payPerPayout: payPerPayout.toFixed(2),
       paydaysLeft: paydaysLeft.length,
@@ -349,31 +317,9 @@ export async function computeSnapshot(
       unpaidBillsCount: unpaidBills.length,
       plannedExpenses: plannedExpensesTotal.toFixed(2),
       goalSavings: goalSavings.toFixed(2),
-      avgDailySpending: average.daily.toDecimalPlaces(2).toFixed(2),
-      averageDays: average.days,
-      daysLeft,
       health: health.parts,
     },
   };
-}
-
-/** The first posted income or expense, which starts the average's N. */
-export async function firstRecordOn(userId: string, now: Date): Promise<Date | null> {
-  const [income, expense] = await Promise.all([
-    prisma.incomeEntry.findFirst({
-      where: { userId, status: 'posted', receivedAt: { lte: now } },
-      orderBy: { receivedAt: 'asc' },
-      select: { receivedAt: true },
-    }),
-    prisma.expenseEntry.findFirst({
-      where: { userId, status: 'posted', spentAt: { lte: now } },
-      orderBy: { spentAt: 'asc' },
-      select: { spentAt: true },
-    }),
-  ]);
-  const dates = [income?.receivedAt, expense?.spentAt].filter((d): d is Date => d != null);
-  if (dates.length === 0) return null;
-  return new Date(Math.min(...dates.map((d) => d.getTime())));
 }
 
 export async function createDailySnapshot(
@@ -407,7 +353,7 @@ export async function createDailySnapshot(
       predictedMonthEndBalance: result.predictedMonthEndBalance,
       healthScore: result.healthScore,
       healthGrade: result.healthGrade,
-      calculationVersion: '2.0.0',
+      calculationVersion: '3.0.0',
       calculationDetails: result.calculationDetails,
     },
     create: {
@@ -422,7 +368,7 @@ export async function createDailySnapshot(
       predictedMonthEndBalance: result.predictedMonthEndBalance,
       healthScore: result.healthScore,
       healthGrade: result.healthGrade,
-      calculationVersion: '2.0.0',
+      calculationVersion: '3.0.0',
       calculationDetails: result.calculationDetails,
     },
   });
@@ -437,8 +383,6 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
   const monthEnd = endOfZonedMonth(now, timeZone);
   const nowParts = getZonedParts(now, timeZone);
   const currentYearMonth = `${nowParts.year}-${nowParts.month}`;
-  const elapsedDays = nowParts.day;
-  const totalDays = new Date(Date.UTC(nowParts.year, nowParts.month, 0)).getUTCDate();
 
   const snapshot = await prisma.financialSnapshot.findFirst({
     where: { userId, snapshotDate: { gte: monthStart } },
@@ -479,18 +423,14 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
 
   for (const budget of budgets) {
     const budgetAmount = toDecimalOrZero(budget.amount);
-    let projectedSpend: Decimal;
-    if (budget.categoryId) {
-      const mtdSpend = categoryExpenseTotals.get(budget.categoryId) ?? new Decimal(0);
-      const extrapolated = elapsedDays > 0
-        ? mtdSpend.div(elapsedDays).times(totalDays)
-        : mtdSpend;
-      projectedSpend = Decimal.max(mtdSpend, extrapolated);
-    } else {
-      projectedSpend = toDecimalOrZero(currentSnapshot.projectedMonthEndExpenses);
-    }
+    // Plain sum: what was spent so far this month, with no guess about the
+    // days that are left.
+    const spent = budget.categoryId
+      ? (categoryExpenseTotals.get(budget.categoryId) ?? new Decimal(0))
+      : toDecimalOrZero(currentSnapshot.expensesMonthToDate);
+    // Percent used = spent ÷ budget × 100.
     const percentUsed = budgetAmount.gt(0)
-      ? projectedSpend.div(budgetAmount).times(100).toNumber()
+      ? spent.div(budgetAmount).times(100).toNumber()
       : 0;
 
     if (percentUsed <= 90) continue; // No alert needed
@@ -503,11 +443,11 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       snapshotId: currentSnapshot.id,
       type: 'budget_overrun',
       severity,
-      title: severity === 'critical' ? 'Budget significantly overrun' : 'Budget nearly exceeded',
-      message: `Your projected month-end spending (${pesos(projectedSpend)}) is at ${percentUsed.toFixed(0)}% of your budget (${pesos(budgetAmount)}).`,
+      title: percentUsed > 100 ? 'Budget used up' : 'Budget almost used',
+      message: `You have spent ${pesos(spent)} of your ${pesos(budgetAmount)} budget so far this month (${percentUsed.toFixed(0)}%).`,
       reasonData: {
         budgetAmount: budgetAmount.toNumber(),
-        projectedSpend: projectedSpend.toNumber(),
+        spent: spent.toNumber(),
         percentUsed: Math.round(percentUsed * 10) / 10,
       },
       effectiveDate: now,
@@ -542,8 +482,8 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       snapshotId: currentSnapshot.id,
       type: 'low_balance',
       severity: projectedBalance.lt(0) ? 'critical' : 'warning',
-      title: projectedBalance.lt(0) ? 'Possible negative balance' : 'Low balance warning',
-      message: `Your projected month-end balance is ${pesos(projectedBalance)}. This is below your ${pesos(minThreshold)} threshold.`,
+      title: projectedBalance.lt(0) ? 'Month end is below zero' : 'Month end is below your minimum',
+      message: `By the end of the month you will have ${pesos(projectedBalance)} after your bills, goal savings and planned spending. Your minimum is ${pesos(minThreshold)}.`,
       reasonData: {
         projectedBalance: projectedBalance.toNumber(),
         minThreshold: minThreshold.toNumber(),
@@ -565,8 +505,8 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       snapshotId: currentSnapshot.id,
       type: 'month_end',
       severity: 'warning',
-      title: 'Month-end deficit predicted',
-      message: `Your predicted month-end balance is ${pesos(projectedBalance)}. Review your spending to avoid a deficit.`,
+      title: 'Month end is short',
+      message: `Money now + pay coming + other income − bills − goal savings − planned spending comes to ${pesos(projectedBalance)} by the end of the month.`,
       reasonData: { predictedMonthEndBalance: projectedBalance.toNumber() },
       effectiveDate: now,
       deduplicationKey: key,

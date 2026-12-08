@@ -288,7 +288,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'This bill was cancelled and no longer counts toward your safe-to-spend.',
+                                'This bill was cancelled and no longer counts toward your money after bills.',
                                 style: GoogleFonts.dmSans(
                                   fontSize: 13,
                                   color: colors.textSecondary,

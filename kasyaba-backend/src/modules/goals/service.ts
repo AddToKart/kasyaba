@@ -32,7 +32,7 @@ async function payContext(userId: string) {
 
 /**
  * A goal with its one savings rule: save per payday = remaining ÷ paydays left
- * until the goal date. Only Active goals are set aside from safe-to-spend.
+ * until the goal date. Only Active goals are set aside from money after bills.
  */
 function describeGoal(goal: GoalWithContributions, today: Date, pay: PaySettings) {
   const currentAmount = goal.contributions.reduce(

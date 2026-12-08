@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 /// KasyaBa? verdict (revision plan, formula 7). Percent used = price (or the
-/// monthly installment) ÷ safe to spend × 100: Kasya up to 50%, Medyo kasya up
-/// to 100%, Hindi kasya above that or when nothing is safe to spend.
+/// monthly installment) ÷ money after bills × 100: Kasya up to 50%, Medyo kasya up
+/// to 100%, Hindi kasya above that or when nothing is left after bills.
 enum KasyaVerdict { kasya, medyoKasya, hindiKasya }
 
 /// The lower of two verdicts.
@@ -30,7 +30,7 @@ class KasyaCheck {
     return KasyaVerdict.medyoKasya;
   }
 
-  /// Share of safe to spend used, or null when nothing is safe to spend.
+  /// Share of money after bills used, or null when nothing is left after bills.
   double? get shareUsed => _available > 0 ? costToday / _available : null;
 
   /// Percent used, rounded for display.

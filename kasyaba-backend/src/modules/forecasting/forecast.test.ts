@@ -14,21 +14,19 @@ const juan = {
   unpaidBills: d(12000),
   plannedExpenses: d(500),
   goalSavings: d(3600),
-  avgDaily: d(500),
-  daysLeft: 26,
 };
 
 describe('month-end forecast (formula 6)', () => {
-  it('11: Juan ends December with ₱28,900', () => {
-    expect(computeMonthEnd(juan).toFixed(2)).toBe('28900.00');
+  it('11: Juan ends December with ₱41,900', () => {
+    expect(computeMonthEnd(juan).toFixed(2)).toBe('41900.00');
   });
 
   it('12: a ₱2,000 allowance on Dec 20 adds to it', () => {
-    expect(computeMonthEnd({ ...juan, plannedIncome: d(2000) }).toFixed(2)).toBe('30900.00');
+    expect(computeMonthEnd({ ...juan, plannedIncome: d(2000) }).toFixed(2)).toBe('43900.00');
   });
 
-  it('with the phone goal paused, Juan ends December with ₱32,500', () => {
-    expect(computeMonthEnd({ ...juan, goalSavings: d(0) }).toFixed(2)).toBe('32500.00');
+  it('with the phone goal paused, Juan ends December with ₱45,500', () => {
+    expect(computeMonthEnd({ ...juan, goalSavings: d(0) }).toFixed(2)).toBe('45500.00');
   });
 
   it('sets aside save per payday × the paydays left this month, Active goals only', () => {

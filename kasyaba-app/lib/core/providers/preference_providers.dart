@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../storage/secure_storage_service.dart';
 
-/// Account ids that should be left out of the safe-to-spend calculation.
+/// Account ids that should be left out of the money after bills calculation.
 final excludedAccountsProvider =
     StateNotifierProvider<ExcludedAccountsNotifier, Set<String>>((ref) {
       return ExcludedAccountsNotifier(ref.watch(secureStorageProvider));

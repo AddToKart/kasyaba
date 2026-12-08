@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import '../providers/api_providers.dart';
 import 'deterministic_math.dart';
 
-/// Estimated safe money from the next paycheck, for a purchase made on payday.
+/// Estimated money after bills from the next paycheck, for a purchase made on payday.
 ///
 /// The rule is deliberately cautious: money left over from before payday is
 /// never counted, but a shortfall is carried forward. It covers everything due

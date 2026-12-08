@@ -233,7 +233,7 @@ class MathBreakdownScreen extends ConsumerWidget {
                               _CardTitle(badge: 'Σ', title: 'The formula'),
                               const SizedBox(height: 14),
                               _FormulaBox(
-                                'Safe to spend = Cash − Bills due by your next pay − Savings for this pay − Planned expenses before your next pay',
+                                'Money after bills = Cash − Bills due by your next pay − Savings for this pay − Planned expenses before your next pay',
                               ),
                               const SizedBox(height: 10),
                               Text(
@@ -361,7 +361,7 @@ class MathBreakdownScreen extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'SAFE TO SPEND UNTIL ${DateFormat('MMM d').format(calc.nextPayday).toUpperCase()}',
+                                      'MONEY AFTER BILLS UNTIL ${DateFormat('MMM d').format(calc.nextPayday).toUpperCase()}',
                                       style: GoogleFonts.dmSans(
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,

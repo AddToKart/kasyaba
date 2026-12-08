@@ -40,9 +40,9 @@ const List<TourStepInfo> kTourSteps = [
     route: '/dashboard',
     navTarget: TourTargets.navHome,
     pageTarget: TourTargets.hero,
-    title: 'Your safe to spend',
+    title: 'Your money after bills',
     body:
-        'This is how much you can safely spend until your next pay, after bills and savings. Tap Breakdown to see exactly how we calculate it.',
+        'This is how much money you have until your next pay, after bills and savings, shared over each day. Tap Breakdown to see exactly how we calculate it.',
   ),
   TourStepInfo(
     route: '/transactions',

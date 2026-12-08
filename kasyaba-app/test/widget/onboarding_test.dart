@@ -129,7 +129,7 @@ void main() {
     );
     // "Not sure" shows the tour, then comes back to question 1.
     await _tap(tester, 'Not sure, show me how it works');
-    expect(find.text('Your safe to spend'), findsOneWidget);
+    expect(find.text('Your money after bills'), findsOneWidget);
     await _tap(tester, 'Next');
     expect(find.text('Add an activity'), findsOneWidget);
     await _tap(tester, 'Skip');

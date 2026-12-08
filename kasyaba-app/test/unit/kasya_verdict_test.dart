@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/utils/kasya_verdict.dart';
 
 void main() {
-  // Juan: ₱11,700 safe to spend until Dec 15 (revision plan, formula 7).
+  // Juan: ₱11,700 money after bills until Dec 15 (revision plan, formula 7).
   KasyaCheck check(double price, {double safe = 11700}) =>
       KasyaCheck(costToday: price, safeCash: safe);
 
@@ -20,7 +20,7 @@ void main() {
     expect(check(11700).verdict, KasyaVerdict.medyoKasya);
   });
 
-  test('nothing safe to spend is Hindi kasya', () {
+  test('nothing left after bills is Hindi kasya', () {
     expect(check(10, safe: 0).verdict, KasyaVerdict.hindiKasya);
     expect(check(10, safe: -500).verdict, KasyaVerdict.hindiKasya);
     expect(check(10, safe: 0).percentUsed, isNull);

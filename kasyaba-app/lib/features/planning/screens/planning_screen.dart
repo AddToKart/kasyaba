@@ -135,7 +135,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                         if (isOnline)
                           KasyabaErrorCard(
                             message:
-                                'Could not load your bills, goals, or profile. Safe-to-spend is hidden until all inputs load.',
+                                'Could not load your bills, goals, or profile. Money after bills is hidden until all inputs load.',
                             onRetry: () {
                               ref.invalidate(billsProvider);
                               ref.invalidate(goalsProvider);
@@ -166,7 +166,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                       if (!hasInputError && missingBills == 0) ...[
                         const SizedBox(height: 13),
                         StepCarousel(
-                          label: 'Recovery steps',
+                          label: 'Where you stand',
                           items: [
                             for (final step in buildRecoverySteps(calc))
                               (step.title, step.detail),
@@ -297,7 +297,7 @@ class _SafeSpendHeroCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'SAFE TO SPEND UNTIL ${paydayDateStr.toUpperCase()}',
+                      'MONEY AFTER BILLS UNTIL ${paydayDateStr.toUpperCase()}',
                       style: GoogleFonts.dmSans(
                         color: colors.icon,
                         fontSize: 12,
@@ -316,7 +316,7 @@ class _SafeSpendHeroCard extends StatelessWidget {
               const SizedBox(height: 8),
               if (missingBills > 0) ...[
                 Text(
-                  'Add the amounts of your $missingBills ${missingBills == 1 ? 'bill' : 'bills'} to see your safe-to-spend.',
+                  'Add the amounts of your $missingBills ${missingBills == 1 ? 'bill' : 'bills'} to see your money after bills.',
                   style: GoogleFonts.dmSans(
                     color: colors.textPrimary,
                     fontSize: 16,
@@ -456,7 +456,7 @@ class _Dot extends StatelessWidget {
   );
 }
 
-/// How the balance splits into what is safe to spend and what is held back
+/// How the balance splits into what is money after bills and what is held back
 /// until payday.
 class _ReservedBar extends StatelessWidget {
   final SafeToSpendCalculation calc;
@@ -531,7 +531,7 @@ class _ReservedBar extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  item(colors.textPrimary, 'Safe  ${peso.format(safe)}'),
+                  item(colors.textPrimary, 'After bills  ${peso.format(safe)}'),
                   const SizedBox(width: 10),
                   item(colors.icon, '$heldLabel  ${peso.format(held)}'),
                   const SizedBox(width: 10),
@@ -677,15 +677,15 @@ class _ScheduledCardState extends ConsumerState<_ScheduledCard> {
                       ),
                       switch (kind) {
                         'income' => amount(
-                          '+${CurrencyFormatter.format(value)} (income)',
+                          '${CurrencyFormatter.withSign('+', value)} (income)',
                           colors.success,
                         ),
                         'bills' => amount(
-                          '-${CurrencyFormatter.format(value)} (bills)',
+                          '${CurrencyFormatter.withSign('-', value)} (bills)',
                           colors.textPrimary,
                         ),
                         _ => amount(
-                          '-${CurrencyFormatter.format(value)}',
+                          CurrencyFormatter.withSign('-', value),
                           colors.textPrimary,
                         ),
                       },

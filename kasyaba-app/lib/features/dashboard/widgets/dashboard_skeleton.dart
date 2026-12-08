@@ -167,7 +167,7 @@ class _Line extends StatelessWidget {
   );
 }
 
-/// "Safe to spend today".
+/// "Money after bills today".
 class HeroCardSkeleton extends StatelessWidget {
   const HeroCardSkeleton({super.key});
 

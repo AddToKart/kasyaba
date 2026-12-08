@@ -1,7 +1,7 @@
 # 🌿 KASYABA
 
 > **Personal Financial Runway & Intelligent Cash-Flow Tracker for Android**  
-> Built with Flutter and an Express/TypeScript backend. Features include daily safe-to-spend allowances, savings goals with a "Can I Buy This?" simulator, bill timeline tracking, and predictive cash-flow forecasting.
+> Built with Flutter and an Express/TypeScript backend. Features include daily money after bills allowances, savings goals with a "Can I Buy This?" simulator, bill timeline tracking, and predictive cash-flow forecasting.
 
 ---
 
@@ -239,7 +239,7 @@ kasyaba/
 │   │   ├── core/             # API clients, offline sync, auth tokens, currency formatters
 │   │   ├── features/
 │   │   │   ├── dashboard/    # Cash bridge, balance runway, month-end forecast
-│   │   │   ├── planning/     # Daily safe-to-spend allowance, runway milestones & what-if simulator
+│   │   │   ├── planning/     # Daily money after bills allowance, runway milestones & what-if simulator
 │   │   │   ├── transactions/ # Incomes, expenses, transfers
 │   │   │   ├── goals/        # Savings goals & "Can I Buy This?" card
 │   │   │   ├── bills/        # Recurring bill reminders & payment markers

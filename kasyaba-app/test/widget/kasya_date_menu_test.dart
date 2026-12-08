@@ -252,7 +252,7 @@ void main() {
     expect(find.text('Estimate for your next pay'), findsOneWidget);
     expect(find.text('Expected pay'), findsOneWidget);
     expect(find.text('Kasya.'), findsOneWidget);
-    expect(find.textContaining('Estimated safe to spend from'), findsOneWidget);
+    expect(find.textContaining('Estimated money after bills from'), findsOneWidget);
     expect(
       find.text('Paid on ${DateFormat('MMM d').format(later)}'),
       findsOneWidget,
@@ -279,14 +279,14 @@ void main() {
   testWidgets('an installment due on pay uses the money held now', (
     tester,
   ) async {
-    // Safe-to-spend holds a bill due on payday back from today's money.
+    // Money after bills holds a bill due on payday back from today's money.
     await open(tester, '9000', 30000);
     await tap(tester, find.text('Installment'));
     await pickKasyaDate(tester, nextPayday());
     await tap(tester, find.text('Check it'));
 
     expect(find.text('Estimate for your next pay'), findsNothing);
-    expect(find.textContaining('Safe to spend until'), findsOneWidget);
+    expect(find.textContaining('Money after bills until'), findsOneWidget);
   });
 
   testWidgets('an installment due after pay uses that pay', (
@@ -331,6 +331,6 @@ void main() {
     await tap(tester, find.text('Check it'));
 
     expect(find.text('Estimate for your next pay'), findsNothing);
-    expect(find.textContaining('Safe to spend until'), findsOneWidget);
+    expect(find.textContaining('Money after bills until'), findsOneWidget);
   });
 }

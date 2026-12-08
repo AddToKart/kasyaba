@@ -55,7 +55,7 @@ export function savePerPayday(goal: GoalForSavings, today: Date, pay: PaySetting
   return perPayday.toDecimalPlaces(0, Decimal.ROUND_UP);
 }
 
-/** Whether the goal is set aside in safe-to-spend, the forecast and Kasya Ba?. */
+/** Whether the goal is set aside in money after bills, the forecast and Kasya Ba?. */
 export function countsInReserve(goal: GoalForSavings, today: Date): boolean {
   if (remainingFor(goal).lte(0) || !goal.targetDate) return false;
   switch (goal.status) {

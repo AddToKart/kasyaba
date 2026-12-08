@@ -27,7 +27,7 @@ Widget _dashboardTestApp() {
 }
 
 void main() {
-  group('Safe to spend until your next pay card & breakdown', () {
+  group('Money after bills until your next pay card & breakdown', () {
     testWidgets('renders one total until your next pay and opens the breakdown', (tester) async {
       tester.view.physicalSize = const Size(800, 1200);
       tester.view.devicePixelRatio = 1.0;

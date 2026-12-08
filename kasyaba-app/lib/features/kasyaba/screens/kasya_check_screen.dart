@@ -45,8 +45,8 @@ const List<int> _tenureOptions = [3, 6, 12, 24];
 
 enum _Stage { input, checking, result }
 
-/// KasyaBa?: type a price, then see whether it fits in safe to spend.
-/// Percent used = price (or the monthly installment) ÷ safe to spend × 100.
+/// KasyaBa?: type a price, then see whether it fits in money after bills.
+/// Percent used = price (or the monthly installment) ÷ money after bills × 100.
 /// Everything is calculated on the device from the same inputs as safe to
 /// spend; an installment also gets a monthly check.
 class KasyaCheckScreen extends ConsumerStatefulWidget {
@@ -141,7 +141,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
       _isToday ? 'today' : 'on ${DateFormat('MMM d').format(_purchaseDate)}';
 
   /// The next paycheck's estimate when it is what pays for this, or null when
-  /// today's money does. This follows safe-to-spend: a bill due on payday is
+  /// today's money does. This follows money after bills: a bill due on payday is
   /// still held back from today's money, but a planned purchase that day comes
   /// out of the new pay. Without pay set up, it is always today's money.
   NextPaydayEstimate? _paycheckFor(
@@ -802,7 +802,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
             ),
             SizedBox(height: isShort ? 12 : 18),
             Text(
-              'Checked on your device, from the same numbers as your safe to spend.',
+              'Checked on your device, from the same numbers as your money after bills.',
               textAlign: TextAlign.center,
               style: _muted(12),
             ),
@@ -825,7 +825,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     final price = _price;
     final plan = _installment ? _installmentFor(_tenureMonths) : null;
     final cost = plan?.monthlyInstallment ?? price;
-    // The chosen date decides which safe money the price is compared with.
+    // The chosen date decides which money after bills the price is compared with.
     final later = _paycheckFor(calc, estimate);
     KasyaCheck checkOn(double amount, {bool withoutGoals = false}) => _checkOn(
       amount,
@@ -888,7 +888,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     final String message;
     if (verdict != check.verdict && room != null) {
       message =
-          'The first payment fits your safe to spend, but ${CurrencyFormatter.format(cost)} a month is too much of your free ${CurrencyFormatter.format(room.room)} each month, so the months after may not fit.';
+          'The first payment fits your money after bills, but ${CurrencyFormatter.format(cost)} a month is too much of your free ${CurrencyFormatter.format(room.room)} each month, so the months after may not fit.';
     } else {
       message = _verdictMessage(check, plan, later);
     }
@@ -976,8 +976,8 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 const SizedBox(height: 10),
                 Text(
                   hasPay
-                      ? 'This answer only covers your safe to spend.'
-                      : 'Add your salary in Profile to check that later payments fit too. This answer only covers your safe to spend.',
+                      ? 'This answer only covers your money after bills.'
+                      : 'Add your salary in Profile to check that later payments fit too. This answer only covers your money after bills.',
                   key: const ValueKey('kasya-room-unknown'),
                   style: _muted(12.5),
                 ),
@@ -1000,8 +1000,8 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
               Divider(height: 24, color: colors.divider),
               _line(
                 later == null
-                    ? 'Safe to spend until $payday'
-                    : 'Estimated safe to spend from $payday',
+                    ? 'Money after bills until $payday'
+                    : 'Estimated money after bills from $payday',
                 check.safeCash > 0 ? check.safeCash : 0,
               ),
               const SizedBox(height: 10),
@@ -1091,7 +1091,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
                 if (room != null)
                   _line('Free money each month', room.room),
               ],
-              _line('Safe to spend left', check.safeCashLeft),
+              _line('Left after buying', check.safeCashLeft),
             ],
           ),
         ),
@@ -1330,8 +1330,8 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
     NextPaydayEstimate? later,
   ) {
     final money = later == null
-        ? 'your safe to spend until your next pay'
-        : 'the estimated safe to spend from that pay';
+        ? 'your money after bills until your next pay'
+        : 'the estimated money after bills from that pay';
     final firstPayment = plan == null
         ? ''
         : ' Your first payment $_onDate is ${CurrencyFormatter.format(check.costToday)}.';
@@ -1342,7 +1342,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
         'You can buy it, but it uses more than half of $money.$firstPayment',
       KasyaVerdict.hindiKasya =>
         check.percentUsed == null
-            ? 'Nothing is safe to spend until your next pay.$firstPayment'
+            ? 'Nothing is left after bills until your next pay.$firstPayment'
             : 'This is more than $money, so you would run short.$firstPayment',
     };
   }
@@ -1379,7 +1379,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
           _line('Goal savings', -estimate.goalSavings),
           if (estimate.shortfall > 0)
             _line('Shortfall before your next pay', -estimate.shortfall),
-          _line('Estimated safe money', estimate.safeCash),
+          _line('Estimated money after bills', estimate.safeCash),
           const SizedBox(height: 4),
           Text(
             'This assumes you are paid as expected. Money left over from before your next pay is not counted, and your spending can still change.',

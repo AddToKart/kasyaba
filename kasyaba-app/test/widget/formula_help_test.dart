@@ -15,7 +15,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.help_outline_rounded));
     await qaSettle(tester);
 
-    expect(find.text('Safe to spend'), findsOneWidget);
+    expect(find.text('Money after bills'), findsOneWidget);
     expect(find.text('HOW WE WORK IT OUT'), findsOneWidget);
     expect(find.text('− bills due before your next pay'), findsOneWidget);
   });
@@ -29,6 +29,6 @@ void main() {
     await tester.tap(find.byIcon(Icons.help_outline_rounded));
     await qaSettle(tester);
 
-    expect(find.text('Safe to spend ÷ days until your next pay'), findsOneWidget);
+    expect(find.text('Money after bills ÷ days until your next pay'), findsOneWidget);
   });
 }

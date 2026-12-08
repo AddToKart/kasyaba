@@ -268,8 +268,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
           content: Text(
             'KasyaBa is for employees and students who get pay or allowance on '
-            'a set schedule and want to know how much they can safely spend '
-            'before the next one. It is not for business bookkeeping or '
+            'a set schedule and want to know how much money they have left '
+            'after bills before the next one. It is not for business bookkeeping or '
             'tracking investments.',
             style: GoogleFonts.dmSans(
               fontSize: 15,
@@ -602,7 +602,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   ],
                   const SizedBox(height: 8),
                   Text(
-                    'Safe-to-spend is calculated on your device.',
+                    'Money after bills is calculated on your device.',
                     textAlign: TextAlign.center,
                     style: _muted(12),
                   ),

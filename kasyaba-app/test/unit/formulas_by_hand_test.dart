@@ -39,7 +39,7 @@ void main() {
     ],
   );
 
-  test('1. safe to spend: 20,000 − 3,000 − 1,500 − 500 = 15,000', () {
+  test('1. money after bills: 20,000 − 3,000 − 1,500 − 500 = 15,000', () {
     final calc = safe();
     expect(calc.billsDue, 3000);
     expect(calc.savings, 1500);

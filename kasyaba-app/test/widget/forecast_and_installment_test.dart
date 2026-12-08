@@ -125,12 +125,12 @@ void main() {
       expect(find.byTooltip('How we calculate'), findsOneWidget);
       final tops = [
         for (final text in [
-          'SAFE TO SPEND UNTIL ${DateFormat('MMM d').format(calculateSafeToSpend(cash: 0, bills: const [], goals: const []).nextPayday).toUpperCase()}',
+          'MONEY AFTER BILLS UNTIL ${DateFormat('MMM d').format(calculateSafeToSpend(cash: 0, bills: const [], goals: const []).nextPayday).toUpperCase()}',
           'Test a purchase',
           'SCHEDULED',
           'Planned transactions',
           'TIP FOR YOU',
-          'RECOVERY STEPS',
+          'WHERE YOU STAND',
         ])
           tester.getTopLeft(find.text(text)).dy,
       ];
@@ -180,13 +180,13 @@ void main() {
       }
     });
 
-    testWidgets('recovery steps agree with safe to spend', (tester) async {
+    testWidgets('recovery steps agree with money after bills', (tester) async {
       await _open(tester, const PlanningScreen());
 
       final title = tester
-          .widget<Text>(find.textContaining('Keep within '))
+          .widget<Text>(find.textContaining(' after bills until '))
           .data!;
-      final total = title.replaceAll(RegExp(r'Keep within | until .*'), '');
+      final total = title.replaceAll(RegExp(r' after bills until .*'), '');
       // The same figure as the large one on the card above, never a daily one.
       expect(find.text(total), findsOneWidget);
       expect(find.textContaining('a day'), findsNothing);
@@ -297,7 +297,7 @@ void main() {
       expect(find.byKey(const ValueKey('kasya-room-unknown')), findsNothing);
     });
 
-    testWidgets('without a salary an installment only covers safe to spend', (
+    testWidgets('without a salary an installment only covers money after bills', (
       tester,
     ) async {
       await _open(tester, const KasyaCheckScreen(), salary: null);
