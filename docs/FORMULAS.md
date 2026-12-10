@@ -41,21 +41,23 @@ Example: Bills got ₱65,000. ₱50,000 of bills are paid and ₱15,000 is still
 on Dec 25, so Recurring bills has ₱0 left. Personal spending got ₱10,000 and you spent ₱8,800, so
 Personal spending has **₱1,200** left.
 
-## 4. Personal savings, and a day
+## 4. Personal spending, and a day
 
-    Personal savings = Left in every part except Savings
-    About a day = Personal savings ÷ Days until payday
+    Personal spending = Left in the Personal spending part
+    About a day = Personal spending ÷ Days until payday
 
 A day is rounded down to the centavo, so it never promises more than there is.
 Today counts as one of the days.
 
-Example: ₱0 + ₱1,200 = **₱1,200** personal savings. ₱1,200 ÷ 12 days =
-**₱100** a day.
+Money in other parts is not counted.
+
+Example: ₱10,000 − ₱8,800 spent = **₱1,200**. ₱1,200 ÷ 12 days = **₱100** a
+day.
 
 ## 5. At this pace
 
-    Spent a day = Spent this pay period ÷ Days tracked, counting today
-    Days it lasts = Personal savings ÷ Spent a day, rounded down
+    Spent a day = Spent from Personal spending ÷ Days tracked, counting today
+    Days it lasts = Personal spending ÷ Spent a day, rounded down
 
 It shows after 3 days of records, and only when the money would run out before
 payday.

@@ -131,7 +131,7 @@ void main() {
       final eye = find.byKey(const ValueKey('left-to-spend-visibility'));
       expect(
         tester.getTopLeft(eye).dx,
-        greaterThan(tester.getTopRight(find.text('PERSONAL SAVINGS')).dx + 36),
+        greaterThan(tester.getTopRight(find.text('PERSONAL SPENDING')).dx + 36),
       );
       // The money table comes after the spending habits.
       expect(
@@ -430,6 +430,39 @@ void main() {
       expect(harness.storage.values['access_token'], isNull);
     });
 
+    testWidgets('having no monthly bills goes on to the split', (
+      tester,
+    ) async {
+      final harness = QaHarness();
+      await harness.pumpScreen(
+        tester,
+        const SetupScreen(),
+        overrides: _data(qaSplitJson()),
+        viewport: _tall,
+      );
+      final none = find.byKey(const ValueKey('setup-no-bills'));
+
+      await tester.tap(find.text('Employee'));
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await qaSettle(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-monthly-pay')),
+        '10000',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await qaSettle(tester);
+      await tester.tap(none);
+      await qaSettle(tester);
+
+      expect(find.text('STEP 4 OF 4'), findsOneWidget);
+      expect(
+        find.textContaining('You have no monthly bills.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a half-filled bill is not let through', (tester) async {
       final harness = QaHarness();
       await harness.pumpScreen(
@@ -617,7 +650,7 @@ void main() {
 
       expect(
         find.text(
-          'Your Recurring bills take 0%. Split the rest between Savings and '
+          'You have no monthly bills. Split your pay between Savings and '
           'Personal spending so the total is 100%.',
         ),
         findsOneWidget,

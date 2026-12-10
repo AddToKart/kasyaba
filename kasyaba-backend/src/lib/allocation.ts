@@ -199,12 +199,17 @@ export function computeLedger(input: LedgerInput) {
     };
   });
 
+  // What can be spent until payday is the Personal spending part alone. A split
+  // saved without one counts everything but Savings.
+  const wantsKey = plan.buckets.find((b) => b.kind === 'wants')?.key;
+  const isSpending = (key: string) => (wantsKey ? key === wantsKey : key !== savingsKey);
   const spendable = Decimal.max(
     ZERO,
-    sum(buckets.filter((b) => b.kind !== 'savings').map((b) => b.left)),
+    sum(buckets.filter((b) => isSpending(b.key)).map((b) => b.left)),
   );
+  const personal = everyday.filter((s) => isSpending(known(s.bucketKey)));
   const spentToday = sum(
-    everyday.filter((s) => s.spentAt.getTime() === today.getTime()).map((s) => s.amount),
+    personal.filter((s) => s.spentAt.getTime() === today.getTime()).map((s) => s.amount),
   );
   const daysLeft = Math.max(1, Math.round((period.end.getTime() - today.getTime()) / DAY_MS));
   // What is left, shared over the days up to payday. Today counts as one.
@@ -216,11 +221,12 @@ export function computeLedger(input: LedgerInput) {
   const paceStart = Math.max(period.start.getTime(), Math.min(input.trackingStart.getTime(), firstSpend));
   const daysElapsed = Math.max(1, Math.round((today.getTime() - paceStart) / DAY_MS) + 1);
   const spentThisPeriod = sum(everyday.map((s) => s.amount));
-  const pace = spentThisPeriod.div(daysElapsed).toDecimalPlaces(2, Decimal.ROUND_DOWN);
+  const personalSpent = sum(personal.map((s) => s.amount));
+  const pace = personalSpent.div(daysElapsed).toDecimalPlaces(2, Decimal.ROUND_DOWN);
   let runsOutOn: Date | null = null;
   if (daysElapsed >= 3 && pace.gt(0) && spendable.gt(0)) {
     // From the unrounded pace, so a rounded centavo cannot move the date.
-    const days = spendable.mul(daysElapsed).div(spentThisPeriod).floor().toNumber();
+    const days = spendable.mul(daysElapsed).div(personalSpent).floor().toNumber();
     if (today.getTime() + days * DAY_MS < period.end.getTime()) {
       runsOutOn = new Date(today.getTime() + days * DAY_MS);
     }

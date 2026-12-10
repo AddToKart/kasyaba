@@ -178,7 +178,26 @@ describe('computeLedger, the designed example', () => {
       }),
     );
     expect(part(ledger, 'savings').left.toFixed(2)).toBe('27000.00');
-    expect(ledger.spendable.toFixed(2)).toBe('75000.00');
+    // Only Personal spending: Recurring bills and Savings are not counted.
+    expect(ledger.spendable.toFixed(2)).toBe('10000.00');
+  });
+
+  it('keeps spending from other parts out of the daily figures', () => {
+    const ledger = computeLedger(
+      input({
+        unpaidBills: [{ amount: money(65000), dueDate: day('2026-12-20') }],
+        spends: [
+          spend(8800, '2026-12-10'),
+          spend(5000, '2026-12-18', { bucketKey: 'needs' }),
+        ],
+      }),
+    );
+    expect(ledger.spendable.toFixed(2)).toBe('1200.00');
+    expect(ledger.spentToday.toFixed(2)).toBe('0.00');
+    expect(ledger.pace.toFixed(2)).toBe('463.15');
+    expect(ledger.runsOutOn).toEqual(day('2026-12-20'));
+    // Spending habits still shows everything.
+    expect(ledger.spentThisPeriod.toFixed(2)).toBe('13800.00');
   });
 
   it('applies a split changed for the next payday only from that pay', () => {

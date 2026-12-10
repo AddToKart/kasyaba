@@ -40,9 +40,9 @@ const List<TourStepInfo> kTourSteps = [
     route: '/dashboard',
     navTarget: TourTargets.navHome,
     pageTarget: TourTargets.hero,
-    title: 'Your personal savings',
+    title: 'Your personal spending',
     body:
-        'This is what you can still spend until your next pay, and about how much that is a day. Bills and the Savings part are left out. Tap the number to see how we got it.',
+        'This is what you can still spend until your next pay, and about how much that is a day. Only your Personal spending part is counted. Tap the number to see how we got it.',
   ),
   TourStepInfo(
     route: '/transactions',

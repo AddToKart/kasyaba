@@ -405,7 +405,8 @@ class LeftToSpendCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.kColors;
     final left = summary.spendable;
-    final total = left + summary.spentThisPeriod;
+    final spent = summary.spending?.spent ?? summary.spentThisPeriod;
+    final total = left + spent;
     final share = total > 0 ? (left / total).clamp(0.0, 1.0) : 0.0;
     final usedUp = summary.isPaid && CurrencyFormatter.isZero(left);
     final low =
@@ -433,7 +434,7 @@ class LeftToSpendCard extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        'PERSONAL SAVINGS',
+                        'PERSONAL SPENDING',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: setupMuted(context, 12).copyWith(
@@ -444,10 +445,7 @@ class LeftToSpendCard extends StatelessWidget {
                     ),
                     // Hidden amounts stay hidden in the sum too.
                     isVisible && summary.isPaid
-                        ? FormulaExamples.leftToSpend([
-                            for (final p in summary.parts)
-                              if (!p.isSavings) p.left,
-                          ], left)
+                        ? FormulaExamples.leftToSpend(left, spent)
                         : Formulas.leftToSpend,
                   ],
                 ),
@@ -1114,10 +1112,6 @@ class MoneyThisMonthCard extends ConsumerWidget {
 Future<void> showSplitExplanation(BuildContext context, SplitSummary summary) {
   final plan = summary.plan!;
   final pay = summary.payAmount ?? plan.monthlyIncome;
-  final spending = [
-    for (final p in summary.parts)
-      if (!p.isSavings) p,
-  ];
   final sections = <(String, List<String>)>[
     (
       'Each part of your pay',
@@ -1140,11 +1134,10 @@ Future<void> showSplitExplanation(BuildContext context, SplitSummary summary) {
       ),
     if (summary.isPaid)
       (
-        'Personal savings',
+        'Personal spending',
         [
-          '${spending.map((p) => _money(p.left)).join(' + ')} '
-              '= ${_money(summary.spendable)}',
-          'Savings is not counted.',
+          '${_money(summary.spendable)} left in this part',
+          'Other parts are not counted.',
         ],
       ),
     if (summary.isPaid)

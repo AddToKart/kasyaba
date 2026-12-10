@@ -208,7 +208,7 @@ class SplitSummary {
   final int daysLeft;
   final List<SplitPart> parts;
 
-  /// Left across every part except Savings.
+  /// Left in Personal spending: what can be spent until payday.
   final double spendable;
   final double spentToday;
   final double perDay;
@@ -255,6 +255,21 @@ class SplitSummary {
 
   SplitPart? get savings => partOfKind(kSavings);
 
+  /// The Personal spending part.
+  SplitPart? get spending => partOfKind(kWants);
+
+  /// Whether [part] counts toward [spendable]. A split saved without Personal
+  /// spending counts everything but Savings.
+  static bool _isSpending(List<SplitPart> parts, SplitPart part) =>
+      parts.any((p) => p.kind == kWants) ? part.kind == kWants : !part.isSavings;
+
+  static double _spendableIn(List<SplitPart> parts) {
+    final left = parts
+        .where((p) => _isSpending(parts, p))
+        .fold<double>(0, (sum, p) => sum + p.left);
+    return left < 0 ? 0 : left;
+  }
+
   /// "from Wants" or "to Savings", for a line in Activity.
   String? noteFor(TransactionEntry entry) {
     if (entry.isGoalDeposit) {
@@ -290,6 +305,10 @@ class SplitSummary {
     final period = (json['period'] as Map).cast<String, dynamic>();
     final pay = (json['pay'] as Map?)?.cast<String, dynamic>();
     final pending = (json['pending'] as Map?)?.cast<String, dynamic>();
+    final parts = [
+      for (final raw in json['buckets'] as List? ?? const [])
+        SplitPart.fromJson((raw as Map).cast<String, dynamic>()),
+    ];
     return SplitSummary(
       plan: SplitPlan.fromJson((json['plan'] as Map).cast<String, dynamic>()),
       pending: pending == null ? null : SplitPlan.fromJson(pending),
@@ -297,11 +316,9 @@ class SplitSummary {
       periodStart: calendarDay(period['start']) ?? DateTime.now(),
       periodEnd: calendarDay(period['end']) ?? DateTime.now(),
       daysLeft: (period['daysLeft'] as num?)?.toInt() ?? 1,
-      parts: [
-        for (final raw in json['buckets'] as List? ?? const [])
-          SplitPart.fromJson((raw as Map).cast<String, dynamic>()),
-      ],
-      spendable: _num(json['spendable']),
+      parts: parts,
+      // Worked out from the parts, so it is right even if the server is older.
+      spendable: _spendableIn(parts),
       spentToday: _num(json['spentToday']),
       perDay: _num(json['perDay']),
       spentThisPeriod: _num(json['spentThisPeriod']),
@@ -355,6 +372,7 @@ class SplitSummary {
     if (!isConfigured) return this;
     var parts = this.parts;
     var spentNow = 0.0;
+    var personalNow = 0.0;
     for (final entry in waiting) {
       if (!entry.isExpense || entry.date.isAfter(today)) continue;
       final target =
@@ -366,11 +384,9 @@ class SplitSummary {
       ];
       parts = _covered(parts, target.key, entry);
       if (!target.isSavings) spentNow += entry.amount;
+      if (_isSpending(parts, target)) personalNow += entry.amount;
     }
     if (identical(parts, this.parts)) return this;
-    final left = parts
-        .where((p) => !p.isSavings)
-        .fold<double>(0, (sum, p) => sum + p.left);
     return SplitSummary(
       plan: plan,
       pending: pending,
@@ -379,8 +395,8 @@ class SplitSummary {
       periodEnd: periodEnd,
       daysLeft: daysLeft,
       parts: parts,
-      spendable: left < 0 ? 0 : left,
-      spentToday: spentToday + spentNow,
+      spendable: _spendableIn(parts),
+      spentToday: spentToday + personalNow,
       perDay: perDay,
       spentThisPeriod: spentThisPeriod + spentNow,
       pace: pace,

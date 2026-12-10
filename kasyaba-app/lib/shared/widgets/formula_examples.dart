@@ -83,8 +83,12 @@ abstract final class FormulaExamples {
     '= ${_m(total)}',
   ]);
 
-  static FormulaHelp leftToSpend(List<double> left, double total) =>
-      _sum(Formulas.leftToSpend, left, total);
+  /// [spent] is what already came out of Personal spending this month.
+  static FormulaHelp leftToSpend(double left, double spent) =>
+      Formulas.leftToSpend.withExample([
+        if (spent > 0) '${_m(left + spent)} \u2212 ${_m(spent)} spent',
+        '= ${_m(left)}',
+      ]);
 
   static FormulaHelp spent(List<double> byCategory, double total) =>
       _sum(Formulas.spentThisMonthTotal, byCategory, total);

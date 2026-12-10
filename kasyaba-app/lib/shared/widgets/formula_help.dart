@@ -154,21 +154,21 @@ abstract final class Formulas {
   );
 
   static const leftToSpend = FormulaHelp(
-    title: 'Personal savings',
+    title: 'Personal spending',
     meaning: 'What you can spend until payday.',
-    formula: ['Everything left, except Savings'],
+    formula: ['Personal spending money \u2212 what you spent'],
   );
 
   static const perDay = FormulaHelp(
     title: 'About a day',
     meaning: 'What you can spend each day.',
-    formula: ['Personal savings \u00f7 days until payday'],
+    formula: ['Personal spending \u00f7 days until payday'],
   );
 
   static const spendingPace = FormulaHelp(
     title: 'At this pace',
     meaning: 'When your money would run out.',
-    formula: ['Personal savings \u00f7 what you spend a day'],
+    formula: ['Personal spending \u00f7 what you spend a day'],
   );
 
   static const payBack = FormulaHelp(

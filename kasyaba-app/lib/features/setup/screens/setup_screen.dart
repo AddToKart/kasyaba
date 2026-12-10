@@ -1032,6 +1032,20 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           ],
         ),
       ),
+      // Only while nothing is listed, so it can never drop a typed bill.
+      if (_listed.isEmpty && _otherBills == 0) ...[
+        const SizedBox(height: 6),
+        Center(
+          child: TextButton(
+            key: const ValueKey('setup-no-bills'),
+            onPressed: () => _goTo(_index + 1),
+            child: Text(
+              "I don't have monthly bills",
+              style: setupStrong(context, 15),
+            ),
+          ),
+        ),
+      ],
     ];
   }
 
@@ -1266,6 +1280,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 '$share.';
       return '$what Fix ${_savings.name} or $_otherNames so the total is '
           '100%.';
+    }
+    if (_billsTotal == 0) {
+      return 'You have no monthly bills. Split your pay between '
+          '${_savings.name} and $_otherNames so the total is 100%.';
     }
     return 'Your $bills take $share. Split the rest between ${_savings.name} '
         'and $_otherNames so the total is 100%.';

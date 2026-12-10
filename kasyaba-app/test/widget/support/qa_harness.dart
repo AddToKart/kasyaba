@@ -638,9 +638,9 @@ Map<String, dynamic> qaSplitJson({
       'daysLeft': 12,
     },
     'buckets': parts,
-    'spendable': needsLeft + wantsLeft,
+    'spendable': wantsLeft,
     'spentToday': 0,
-    'perDay': (needsLeft + wantsLeft) / 12,
+    'perDay': wantsLeft / 12,
     'spentThisPeriod': 8800,
     'pace': 490,
     'spentByCategory': <Map<String, dynamic>>[
