@@ -125,7 +125,13 @@ void main() {
         ),
         findsWidgets,
       );
-      expect(find.byKey(const ValueKey('split-breakdown')), findsOneWidget);
+      expect(find.byKey(const ValueKey('money-this-month')), findsOneWidget);
+      expect(find.text('Your split'), findsNothing);
+      // The money table comes after the spending habits.
+      expect(
+        tester.getTopLeft(find.text('Your money this month')).dy,
+        greaterThan(tester.getTopLeft(find.text('Spending habits')).dy),
+      );
       expect(find.byKey(const ValueKey('payday-card')), findsNothing);
       expect(find.byKey(const ValueKey('savings-used-card')), findsNothing);
       expect(tester.takeException(), isNull);

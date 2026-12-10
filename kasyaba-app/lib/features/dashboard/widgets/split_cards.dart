@@ -832,10 +832,12 @@ class MoneyThisMonthCard extends ConsumerWidget {
     super.key,
     required this.summary,
     required this.isVisible,
+    required this.onExplain,
   });
 
   final SplitSummary summary;
   final bool isVisible;
+  final VoidCallback onExplain;
 
   static const double _leftWidth = 100;
   static const double _totalWidth = 82;
@@ -1050,98 +1052,34 @@ class MoneyThisMonthCard extends ConsumerWidget {
             ),
           ),
         ),
-      ],
-    );
-  }
-}
-
-/// The monthly pay and what each part has left.
-class SplitBreakdownCard extends ConsumerWidget {
-  const SplitBreakdownCard({
-    super.key,
-    required this.summary,
-    required this.onExplain,
-  });
-
-  final SplitSummary summary;
-  final VoidCallback onExplain;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final plan = summary.plan!;
-    final pay = summary.payAmount ?? plan.monthlyIncome;
-    return SetupCard(
-      key: const ValueKey('split-breakdown'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Monthly pay',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: setupMuted(context, 13),
-                      ),
-                    ),
-                    FormulaExamples.splitShare(pay, [
-                      for (final (i, part) in summary.parts.indexed)
-                        (
-                          name: part.name,
-                          percent: part.percent,
-                          amount: splitAmounts(pay, summary.parts)[i],
-                        ),
-                    ]),
-                  ],
-                ),
-              ),
-              Text(_short(pay), style: setupStrong(context, 16)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SplitBar(
-            shares: [
-              for (var i = 0; i < plan.parts.length; i++)
-                (
-                  partColor(context, plan.parts[i].kind, i),
-                  plan.parts[i].percent,
-                ),
-            ],
-          ),
-          for (var i = 0; i < summary.parts.length; i++)
-            _row(context, summary.parts[i], i, pay),
-          if (summary.pending != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                'Your new split starts on '
-                '${_day(summary.pending!.effectiveFrom)}.',
-                style: setupMuted(context, 12),
-              ),
+        if (summary.pending != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              'Your new split starts on '
+              '${_day(summary.pending!.effectiveFrom)}.',
+              textAlign: TextAlign.center,
+              style: setupMuted(context, 12),
             ),
-          const SizedBox(height: 4),
-          Wrap(
-            alignment: WrapAlignment.center,
-            children: [
-              if (summary.parts.any((p) => p.left > 0))
-                TextButton(
-                  key: const ValueKey('move-money'),
-                  onPressed: () => _moveMoney(context, ref),
-                  child: const Text('Move money'),
-                ),
-              TextButton(
-                key: const ValueKey('how-we-got-this'),
-                onPressed: onExplain,
-                child: const Text('How we got this'),
-              ),
-            ],
           ),
-        ],
-      ),
+        const SizedBox(height: 4),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            if (summary.parts.any((p) => p.left > 0))
+              TextButton(
+                key: const ValueKey('move-money'),
+                onPressed: () => _moveMoney(context, ref),
+                child: const Text('Move money'),
+              ),
+            TextButton(
+              key: const ValueKey('how-we-got-this'),
+              onPressed: onExplain,
+              child: const Text('How we got this'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1160,52 +1098,6 @@ class SplitBreakdownCard extends ConsumerWidget {
       done:
           'Moved ${_short(move.amount)} from ${move.from.name} to '
           '${move.to.name}.',
-    );
-  }
-
-  Widget _row(BuildContext context, SplitPart part, int index, double pay) {
-    final share = splitAmounts(pay, summary.parts)[index];
-    final String note;
-    if (!summary.isPaid) {
-      note = partPurpose(part.kind).toLowerCase();
-    } else if (part.isSavings) {
-      note =
-          '${_short(part.left)} saved'
-          '${part.note.isEmpty ? '' : ' · ${part.note}'}';
-    } else if (part.reserved > 0) {
-      note = '${_short(part.left)} left · ${_short(part.reserved)} for bills';
-    } else {
-      note = '${_short(part.left)} left';
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(
-              color: partColor(context, part.kind, index),
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(part.name, style: setupStrong(context, 14)),
-                Text(
-                  '${percentText(part.percent)}% · $note',
-                  key: ValueKey('split-note-${part.key}'),
-                  style: setupMuted(context, 12),
-                ),
-              ],
-            ),
-          ),
-          Text(_short(share), style: setupStrong(context, 14)),
-        ],
-      ),
     );
   }
 }

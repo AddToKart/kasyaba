@@ -316,9 +316,22 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
                   width: double.infinity,
                   color: context.kColors.icon.withValues(alpha: 0.2),
                   alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: goal.progress.clamp(0.0, 1.0),
-                    child: ColoredBox(color: context.kColors.success),
+                  // Fills up to the percentage, and moves when it changes.
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: goal.progress.clamp(0.0, 1.0)),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 700),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, filled, _) => FractionallySizedBox(
+                      widthFactor: filled,
+                      // Without this the fill is drawn with no height.
+                      heightFactor: 1,
+                      child: ColoredBox(
+                        key: const ValueKey('goal-progress-fill'),
+                        color: context.kColors.success,
+                      ),
+                    ),
                   ),
                 ),
               ),

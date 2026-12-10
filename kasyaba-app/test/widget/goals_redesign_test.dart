@@ -85,6 +85,14 @@ void main() {
 
     expect(find.text('Vacation Trip'), findsAtLeastNWidgets(1));
     expect(find.text('20%'), findsOneWidget);
+    // The bar is really drawn, a fifth of the way along.
+    final fill = find.byKey(const ValueKey('goal-progress-fill'));
+    final track = find.ancestor(of: fill, matching: find.byType(ClipRRect));
+    expect(tester.getSize(fill).height, 8);
+    expect(
+      tester.getSize(fill).width,
+      closeTo(tester.getSize(track.first).width * 0.2, 1),
+    );
     expect(find.text('Details'), findsOneWidget);
     for (final label in [
       'Goal price',

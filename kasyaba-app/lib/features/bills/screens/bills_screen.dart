@@ -695,7 +695,9 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
               if (DateUtils.isSameMonth(b.dueDate, m)) b,
           ],
           brief: true,
-          heading: i == 0 ? 'PAID' : null,
+          // The Paid tab needs only the months. Under "All" the word keeps
+          // paid bills apart from the ones still to pay.
+          heading: i == 0 && _activeFilter != 'Paid' ? 'PAID' : null,
         ),
     ].where((s) => s.bills.isNotEmpty).toList();
   }

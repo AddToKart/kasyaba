@@ -135,8 +135,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(height: 14),
           ],
       const PlannedDueCard(),
-      MoneyThisMonthCard(summary: summary, isVisible: _showAmounts),
-      const SizedBox(height: 18),
       Text('Spending habits', style: setupStrong(context, 16)),
       const SizedBox(height: 8),
       SpendingHabitsCard(
@@ -144,9 +142,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         onSeeAll: () => context.go('/transactions'),
       ),
       const SizedBox(height: 18),
-      Text('Your split', style: setupStrong(context, 16)),
-      const SizedBox(height: 8),
-      SplitBreakdownCard(summary: summary, onExplain: explain),
+      MoneyThisMonthCard(
+        summary: summary,
+        isVisible: _showAmounts,
+        onExplain: explain,
+      ),
     ];
   }
 

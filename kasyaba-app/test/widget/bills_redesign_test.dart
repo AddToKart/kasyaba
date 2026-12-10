@@ -193,5 +193,12 @@ void main() {
     expect(find.textContaining('Due '), findsNothing);
     // Two months ahead is not listed yet.
     expect(find.text('Internet'), findsNothing);
+
+    // On the Paid tab the months stand on their own.
+    await tester.tap(find.text('Paid'));
+    await qaSettle(tester);
+    expect(find.text('PAID'), findsNothing);
+    expect(find.text(month(0)), findsOneWidget);
+    expect(find.text(month(-1)), findsOneWidget);
   });
 }
