@@ -408,6 +408,19 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
             ),
           ),
           const SizedBox(height: 22),
+          if (remaining > 0) ...[
+            Text(
+              'Tips',
+              style: GoogleFonts.bricolageGrotesque(
+                color: context.kColors.textPrimary,
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 10),
+            _TipsCard(goal: goal),
+            const SizedBox(height: 22),
+          ],
         ],
 
         // ── Deposits Section Header (Node 11:1939) ───────────────
@@ -600,6 +613,102 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
           );
         }).toList(),
       ),
+    );
+  }
+}
+
+/// What to save each pay and how many pays are left, apart from the details.
+class _TipsCard extends ConsumerWidget {
+  final SavingsGoal goal;
+
+  const _TipsCard({required this.goal});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(userProfileProvider).valueOrNull;
+    final perPay = goalPerPayday(goal, profile);
+    final pays = goalPaydaysLeft(goal, profile);
+    final until = goal.skipUntilDay;
+    final remaining = goal.remainingAmount;
+
+    Widget tip(IconData icon, String text, {Widget? help}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: context.kColors.textSecondary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              text,
+              style: GoogleFonts.dmSans(
+                color: context.kColors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                height: 1.4,
+              ),
+            ),
+          ),
+          ?help,
+        ],
+      ),
+    );
+
+    final List<Widget> tips;
+    if (goal.isFlexible) {
+      tips = [
+        tip(
+          Icons.lightbulb_outline_rounded,
+          'Save when you can. This goal has no set amount each pay.',
+        ),
+      ];
+    } else if (goal.status == GoalStatus.paused) {
+      tips = [
+        tip(
+          Icons.lightbulb_outline_rounded,
+          'Saving is paused. Turn it on to see what to save each pay.',
+        ),
+      ];
+    } else if (goal.status == GoalStatus.skipThisPayday &&
+        until != null &&
+        DateTime.now().isBefore(until)) {
+      tips = [
+        tip(
+          Icons.lightbulb_outline_rounded,
+          'This pay is skipped. Saving counts again on '
+          '${DateFormat('MMM d').format(until)}.',
+        ),
+      ];
+    } else if (pays == 0) {
+      tips = [
+        tip(
+          Icons.lightbulb_outline_rounded,
+          'No pay is left before your date. '
+          '${CurrencyFormatter.format(remaining)} is still needed.',
+        ),
+      ];
+    } else {
+      tips = [
+        tip(
+          Icons.lightbulb_outline_rounded,
+          'Save ${CurrencyFormatter.format(perPay)} each pay.',
+          help: FormulaExamples.goalPerPayday(
+            remaining: remaining,
+            paysLeft: pays,
+            perPayday: perPay,
+          ),
+        ),
+        tip(
+          Icons.event_available_outlined,
+          '$pays more ${pays == 1 ? 'pay' : 'pays'} and your goal is complete.',
+          help: FormulaExamples.paysLeft(pays, goal.targetDay),
+        ),
+      ];
+    }
+
+    return KasyabaCard(
+      key: const ValueKey('goal-tips'),
+      padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 11),
+      child: Column(children: tips),
     );
   }
 }

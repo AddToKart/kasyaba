@@ -94,8 +94,16 @@ void main() {
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
-    expect(find.text('Save each pay'), findsNothing);
-    expect(find.text('Pays left'), findsNothing);
+    // What to save and how many pays are left sit apart, as tips.
+    expect(find.text('Tips'), findsOneWidget);
+    final tips = find.byKey(const ValueKey('goal-tips'));
+    for (final part in ['each pay', 'your goal is complete']) {
+      expect(
+        find.descendant(of: tips, matching: find.textContaining(part)),
+        findsOneWidget,
+        reason: part,
+      );
+    }
     expect(find.text('Delete goal'), findsOneWidget);
   });
 
