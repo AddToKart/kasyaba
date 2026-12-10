@@ -1,8 +1,11 @@
 import { prisma } from '../../config/database';
+import { ledgerDay } from '../../lib/ledger-time';
 import { ConflictError, NotFoundError } from '../../lib/errors';
 import { Prisma } from '@prisma/client';
 import { parseDateOnlyEnd, parseDateOnlyStart, parseTransactionDate } from '../../lib/transaction-dates';
 import { inferTransactionStatus } from '../../lib/transaction-status';
+import { defaultAccountId } from '../accounts/default-account';
+import { loadLedger } from '../allocation/service';
 import type { CreateIncomeInput, UpdateIncomeInput } from './validation';
 
 function incomeSelect() {
@@ -15,6 +18,8 @@ function incomeSelect() {
     receivedAt: true,
     status: true,
     notes: true,
+    payPeriod: true,
+    bucketKey: true,
     clientMutationId: true,
     createdAt: true,
     updatedAt: true,
@@ -79,14 +84,25 @@ export async function createIncome(userId: string, input: CreateIncomeInput) {
     }
   }
 
-  await assertAccountOwned(userId, input.accountId, true);
+  if (input.accountId) await assertAccountOwned(userId, input.accountId, true);
   const receivedAt = parseTransactionDate(input.receivedAt);
+  const accountId = input.accountId ?? (await defaultAccountId(prisma, userId));
+  let bucketKey: string | null = null;
+  const split = await loadLedger(prisma, userId);
+  // Money received before the split began is not part of it.
+  if (split && ledgerDay(receivedAt) >= split.plans[0].effectiveFrom) {
+    const { buckets } = split.ledger;
+    bucketKey =
+      buckets.find((b) => b.key === input.bucketKey)?.key ??
+      (buckets.find((b) => b.kind === 'wants') ?? buckets.find((b) => b.kind === 'savings'))!.key;
+  }
 
   try {
     return await prisma.incomeEntry.create({
       data: {
         userId,
-        accountId: input.accountId,
+        accountId,
+        bucketKey,
         amount: input.amount,
         source: input.source,
         receivedAt,
@@ -120,6 +136,10 @@ export async function updateIncome(userId: string, id: string, input: UpdateInco
   if (input.receivedAt) {
     data.receivedAt = parseTransactionDate(input.receivedAt);
     if (!input.status) data.status = inferTransactionStatus(data.receivedAt, undefined);
+    // Moved to before the split began, money other than pay is not part of it.
+    const row = await prisma.incomeEntry.findUnique({ where: { id }, select: { bucketKey: true } });
+    const split = row?.bucketKey ? await loadLedger(prisma, userId) : null;
+    if (split && ledgerDay(data.receivedAt) < split.plans[0].effectiveFrom) data.bucketKey = null;
   }
   return prisma.incomeEntry.update({
     where: { id },

@@ -18,6 +18,10 @@ export interface UnifiedTransaction {
   categoryName: string;
   notes: string | null;
   isBill: boolean;
+  /** The part of the split it came out of or went into. */
+  bucketKey: string | null;
+  /** The part that covered it when its own ran short. */
+  coveredFrom: string | null;
   createdAt: Date;
 }
 
@@ -83,7 +87,7 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
 
   // A deposit toward a goal: money leaves the account it came from. Deposits
   // are always posted, so they only appear when posted entries are wanted.
-  const depositConditions: Prisma.Sql[] = [Prisma.sql`d."userId" = ${userId}`, Prisma.sql`d."accountId" IS NOT NULL`];
+  const depositConditions: Prisma.Sql[] = [Prisma.sql`d."userId" = ${userId}`];
   if (query.from) depositConditions.push(Prisma.sql`d."contributedAt" >= ${parseDateOnlyStart(query.from)}`);
   if (query.to) depositConditions.push(Prisma.sql`d."contributedAt" <= ${parseDateOnlyEnd(query.to)}`);
   if (query.accountId) depositConditions.push(Prisma.sql`d."accountId" = ${query.accountId}`);
@@ -110,6 +114,12 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
         SELECT 1 FROM "bill_instances" b
         WHERE b."userId" = e."userId" AND b."expenseEntryId" = e."id"
       ) AS "isBill",
+      e."bucketKey",
+      (
+        SELECT m."fromKey" FROM "bucket_moves" m
+        WHERE m."expenseEntryId" = e."id" AND m."reason" = 'cover'
+        LIMIT 1
+      ) AS "coveredFrom",
       e."createdAt"
     FROM "expense_entries" e
     JOIN "expense_categories" c ON c."id" = e."categoryId"
@@ -129,6 +139,8 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
       'Income'::text AS "categoryName",
       i."notes",
       FALSE AS "isBill",
+      i."bucketKey",
+      NULL::text AS "coveredFrom",
       i."createdAt"
     FROM "income_entries" i
     WHERE ${Prisma.join(incomeConditions, ' AND ')}
@@ -147,6 +159,8 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
       'Transfer'::text AS "categoryName",
       t."notes",
       FALSE AS "isBill",
+      NULL::text AS "bucketKey",
+      NULL::text AS "coveredFrom",
       t."createdAt"
     FROM "account_transfers" t
     JOIN "financial_accounts" to_account ON to_account."id" = t."toAccountId"
@@ -166,6 +180,8 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
       'Goal deposit'::text AS "categoryName",
       d."notes",
       FALSE AS "isBill",
+      NULL::text AS "bucketKey",
+      NULL::text AS "coveredFrom",
       d."createdAt"
     FROM "savings_contributions" d
     JOIN "savings_goals" g ON g."id" = d."goalId"

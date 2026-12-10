@@ -2,7 +2,6 @@ import 'package:flutter/material.dart' show TimeOfDay;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/notifications/notification_preferences.dart';
-import 'package:kasyaba/core/providers/preference_providers.dart';
 import 'package:kasyaba/core/storage/secure_storage_service.dart';
 
 class _FakeSecureStorage extends SecureStorageService {
@@ -160,56 +159,4 @@ void main() {
     });
   });
 
-  group('ExcludedAccountsNotifier', () {
-    test('defaults to empty and hydrates a stored set', () async {
-      final storage = _FakeSecureStorage({
-        ExcludedAccountsNotifier.storageKey: '["a2","a3"]',
-      });
-      final container = ProviderContainer(
-        overrides: [secureStorageProvider.overrideWithValue(storage)],
-      );
-      addTearDown(container.dispose);
-
-      container.read(excludedAccountsProvider);
-      await _flushAsyncWork();
-
-      expect(container.read(excludedAccountsProvider), {'a2', 'a3'});
-    });
-
-    test('ignores malformed storage', () async {
-      final storage = _FakeSecureStorage({
-        ExcludedAccountsNotifier.storageKey: 'not-json',
-      });
-      final container = ProviderContainer(
-        overrides: [secureStorageProvider.overrideWithValue(storage)],
-      );
-      addTearDown(container.dispose);
-
-      container.read(excludedAccountsProvider);
-      await _flushAsyncWork();
-
-      expect(container.read(excludedAccountsProvider), isEmpty);
-    });
-
-    test('toggles and persists account exclusions', () async {
-      final storage = _FakeSecureStorage({
-        ExcludedAccountsNotifier.storageKey: '["a2"]',
-      });
-      final container = ProviderContainer(
-        overrides: [secureStorageProvider.overrideWithValue(storage)],
-      );
-      addTearDown(container.dispose);
-
-      final notifier = container.read(excludedAccountsProvider.notifier);
-      await _flushAsyncWork();
-
-      expect(notifier.isExcluded('a2'), true);
-      notifier.toggle('a2');
-      notifier.toggle('a9');
-      await _flushAsyncWork();
-
-      expect(container.read(excludedAccountsProvider), {'a9'});
-      expect(storage.values[ExcludedAccountsNotifier.storageKey], '["a9"]');
-    });
-  });
 }

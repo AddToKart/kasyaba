@@ -14,7 +14,8 @@ import '../../../shared/widgets/pill_button.dart';
 Future<String?> showTransactionDetailSheet(
   BuildContext context, {
   required TransactionEntry transaction,
-  String? accountName,
+  /// "from Wants" or "to Savings".
+  String? partNote,
 }) {
   return showKasyabaSheet<String>(
     context: context,
@@ -40,12 +41,14 @@ Future<String?> showTransactionDetailSheet(
       );
 
       final rows = [
-        // A transfer or a goal deposit says where the money came from and
-        // where it went.
-        if (t.isMovement && accountName != null) ('From', accountName),
+        // The part the money came out of or went into.
+        if (partNote != null)
+          (
+            partNote.startsWith('from ') ? 'From' : 'To',
+            partNote.substring(partNote.indexOf(' ') + 1),
+          ),
         if (t.isMovement && destination != null)
           ('To', t.isGoalDeposit ? '$destination (goal)' : destination),
-        if (!t.isMovement && accountName != null) ('Account', accountName),
         if (!t.isMovement) ('Category', t.categoryName),
         ('Date', date),
         if (notes.isNotEmpty) ('Note', notes),

@@ -6,10 +6,10 @@ import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
+import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/percent.dart';
-import '../../../shared/widgets/account_picker_sheet.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
@@ -45,7 +45,6 @@ class _GoalDepositModal extends ConsumerStatefulWidget {
 
 class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
   final _amountController = TextEditingController();
-  String? _selectedAccountId;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -60,14 +59,6 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
         0.0;
   }
 
-  String? _effectiveAccountId(List<Account> accounts) {
-    if (accounts.isEmpty) return null;
-    for (final account in accounts) {
-      if (account.id == _selectedAccountId) return account.id;
-    }
-    return accounts.first.id;
-  }
-
   Future<void> _handleSaveDeposit() async {
     final amount = _enteredAmount;
     if (amount <= 0) {
@@ -75,22 +66,15 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
       return;
     }
 
-    final accounts =
-        ref.read(accountsProvider).valueOrNull ?? const <Account>[];
-    final accountId = _effectiveAccountId(accounts);
-    if (accountId == null) {
-      setState(() => _errorMessage = 'No wallets available yet');
-      return;
-    }
-
-    // The money has to be in the wallet it comes from.
-    final balance = ref.read(accountBalancesProvider).valueOrNull?[accountId];
-    if (balance != null && amount > balance) {
-      final name = accounts.firstWhere((a) => a.id == accountId).name;
+    // Goals are paid from Savings, never from the money for bills.
+    final savings = ref.read(allocationProvider).valueOrNull?.savings;
+    if (savings != null &&
+        CurrencyFormatter.toCentavos(amount) >
+            CurrencyFormatter.toCentavos(savings.left)) {
       setState(
         () => _errorMessage =
-            '$name only has ${CurrencyFormatter.format(balance < 0 ? 0 : balance)}. '
-            'Pick a wallet with enough money.',
+            '${savings.name} only has '
+            '${CurrencyFormatter.format(savings.left < 0 ? 0 : savings.left)}.',
       );
       return;
     }
@@ -107,7 +91,6 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
           .addGoalContribution(
             goalId: widget.goal.id,
             amount: amount,
-            accountId: accountId,
           );
       if (mounted) {
         // Toast first: this sheet's context unmounts right after the pop.
@@ -136,27 +119,9 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
     }
   }
 
-  /// Opens the shared wallet picker and stores the chosen wallet so deposits
-  /// are not locked to the first wallet in the list.
-  Future<void> _pickWallet(
-    List<Account> accounts,
-    Map<String, double>? balances,
-  ) async {
-    if (accounts.isEmpty) return;
-    final chosen = await showKasyabaAccountPicker(
-      context: context,
-      accounts: accounts,
-      selectedId: _effectiveAccountId(accounts),
-      balances: balances,
-    );
-    if (chosen == null || !mounted) return;
-    setState(() => _selectedAccountId = chosen.id);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final accountsAsync = ref.watch(accountsProvider);
-    final balancesAsync = ref.watch(accountBalancesProvider);
+    final savings = ref.watch(allocationProvider).valueOrNull?.savings;
     final isOnline = ref.watch(isOnlineProvider);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
@@ -165,27 +130,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
         ? (bottomInset + 20.0)
         : DashboardTokens.dockClearance;
 
-    final accounts = accountsAsync.valueOrNull ?? const <Account>[];
-    final effectiveAccountId = _effectiveAccountId(accounts);
-    Account? selectedAccount;
-    for (final account in accounts) {
-      if (account.id == effectiveAccountId) {
-        selectedAccount = account;
-        break;
-      }
-    }
-
-    final balances = balancesAsync.valueOrNull ?? const <String, double>{};
-    final selectedBalance = selectedAccount != null
-        ? balances[selectedAccount.id]
-        : null;
-    final walletUnavailableMessage = accountsAsync.hasError
-        ? friendlyErrorMessage(
-            accountsAsync.error,
-            fallback: 'Could not load your wallets.',
-          )
-        : 'No wallets available yet';
-    final canSubmit = !_isSubmitting && selectedAccount != null;
+    final canSubmit = !_isSubmitting;
 
     final depositAmt = _enteredAmount;
     final projectedCurrent = widget.goal.currentAmount + depositAmt;
@@ -256,66 +201,34 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
             ),
             const SizedBox(height: 14),
 
-            // ── From: the wallet the money comes out of ──────────
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: accounts.isEmpty
-                  ? null
-                  : () => _pickWallet(accounts, balances),
-              child: selectedAccount != null
-                  ? PopupRowCard(
-                      label: 'From',
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  selectedAccount.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.dmSans(
-                                    color: context.kColors.textPrimary,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                Text(
-                                  selectedBalance != null
-                                      ? CurrencyFormatter.format(
-                                          selectedBalance,
-                                        )
-                                      : '—',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.dmSans(
-                                    color: context.kColors.textSecondary,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            color: context.kColors.textSecondary,
-                          ),
-                        ],
-                      ),
-                    )
-                  : PopupRowCard(
-                      label: 'From',
-                      child: Text(
-                        walletUnavailableMessage,
-                        style: GoogleFonts.dmSans(
-                          color: accountsAsync.hasError
-                              ? context.kColors.danger
-                              : context.kColors.textSecondary,
-                          fontSize: 14,
-                        ),
+            // ── From: always the Savings part ────────────────────
+            PopupRowCard(
+              key: const ValueKey('deposit-from'),
+              label: 'From',
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      savings?.name ?? 'Savings',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.dmSans(
+                        color: context.kColors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
+                  ),
+                  if (savings != null)
+                    Text(
+                      CurrencyFormatter.format(savings.left),
+                      style: GoogleFonts.dmSans(
+                        color: context.kColors.textSecondary,
+                        fontSize: 14,
+                      ),
+                    ),
+                ],
+              ),
             ),
             const SizedBox(height: 10),
 
@@ -353,7 +266,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text(
-                'This money is set aside for the goal and comes out of your money after bills.',
+                'This money is set aside for the goal. It comes from your Savings, never from the money for bills.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dmSans(
                   color: context.kColors.textSecondary,

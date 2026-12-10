@@ -13,10 +13,8 @@ import 'package:kasyaba/app/theme/kasyaba_tokens.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/features/alerts/screens/alerts_screen.dart';
 import 'package:kasyaba/features/bills/screens/bills_screen.dart';
-import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
 import 'package:kasyaba/features/dashboard/screens/dashboard_screen.dart';
 import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
-import 'package:kasyaba/features/planning/screens/planning_screen.dart';
 import 'package:kasyaba/features/savings/screens/goals_screen.dart';
 import 'package:kasyaba/features/savings/widgets/goal_deposit_sheet.dart';
 import 'package:kasyaba/features/settings/screens/settings_screen.dart';
@@ -45,7 +43,6 @@ void main() {
     });
   }
 
-  registerScreenClearanceTest('PlanningScreen', () => const PlanningScreen());
   registerScreenClearanceTest(
     'TransactionsScreen',
     () => const TransactionsScreen(),
@@ -60,7 +57,6 @@ void main() {
     () => const DashboardScreen(),
   );
   registerScreenClearanceTest('GoalsScreen', () => const GoalsScreen());
-  registerScreenClearanceTest('BudgetsScreen', () => const BudgetsScreen());
   registerScreenClearanceTest('AlertsScreen', () => const AlertsScreen());
   registerScreenClearanceTest('SettingsScreen', () => const SettingsScreen());
 

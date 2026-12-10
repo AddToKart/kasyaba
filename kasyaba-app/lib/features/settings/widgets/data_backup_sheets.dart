@@ -254,11 +254,6 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
                         runSpacing: 8,
                         children: [
                           _MetricPill(
-                            label: 'Wallets',
-                            count: validation.accountCount,
-                            color: context.kColors.icon,
-                          ),
-                          _MetricPill(
                             label: 'Expenses',
                             count: validation.expenseCount,
                             color: context.kColors.danger,
@@ -277,11 +272,6 @@ class _ExportBackupSheetState extends ConsumerState<_ExportBackupSheet> {
                             label: 'Goals',
                             count: validation.goalCount,
                             color: context.kColors.warning,
-                          ),
-                          _MetricPill(
-                            label: 'Budgets',
-                            count: validation.budgetCount,
-                            color: context.kColors.accentViolet,
                           ),
                           _MetricPill(
                             label: 'Bills',
@@ -412,7 +402,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
       context,
       title: 'Confirm Restore',
       message:
-          'This will restore ${res.totalRecordsCount} records (${res.accountCount} wallets, ${res.expenseCount} expenses, ${res.incomeCount} incomes) into your active ledger.\n\nProceed?',
+          'This will restore ${res.totalRecordsCount} records (${res.expenseCount} expenses, ${res.incomeCount} incomes) into your active ledger.\n\nProceed?',
       confirmLabel: 'Restore Now',
     );
 
@@ -442,7 +432,7 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
           context,
           'Data restored.',
           subtitle:
-              '${restoreRes["counts"]?["accounts"] ?? res.accountCount} wallets and ${restoreRes["counts"]?["expenses"] ?? res.expenseCount} expenses synchronized.',
+              '${restoreRes["counts"]?["expenses"] ?? res.expenseCount} expenses synchronized.',
         );
         Navigator.of(context).pop();
       }
@@ -615,11 +605,6 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
                         runSpacing: 8,
                         children: [
                           _MetricPill(
-                            label: 'Wallets',
-                            count: res.accountCount,
-                            color: context.kColors.icon,
-                          ),
-                          _MetricPill(
                             label: 'Expenses',
                             count: res.expenseCount,
                             color: context.kColors.danger,
@@ -638,11 +623,6 @@ class _RestoreBackupSheetState extends ConsumerState<_RestoreBackupSheet> {
                             label: 'Goals',
                             count: res.goalCount,
                             color: context.kColors.warning,
-                          ),
-                          _MetricPill(
-                            label: 'Budgets',
-                            count: res.budgetCount,
-                            color: context.kColors.accentViolet,
                           ),
                           _MetricPill(
                             label: 'Bills',
@@ -728,8 +708,6 @@ class _ExportCsvSheetState extends ConsumerState<_ExportCsvSheet> {
 
     try {
       final dio = ref.read(dioProvider);
-      final accounts = await ref.read(accountsProvider.future);
-      final accountMap = {for (final a in accounts) a.id: a.name};
 
       // The server rejects `limit` values above 100, so page at its cap and
       // keep a hard safety ceiling on total requests/rows.
@@ -771,10 +749,7 @@ class _ExportCsvSheetState extends ConsumerState<_ExportCsvSheet> {
         page++;
       }
 
-      final csv = DataExportHelper.generateTransactionsCsv(
-        transactions: all,
-        accountNames: accountMap,
-      );
+      final csv = DataExportHelper.generateTransactionsCsv(transactions: all);
 
       if (mounted) {
         setState(() {

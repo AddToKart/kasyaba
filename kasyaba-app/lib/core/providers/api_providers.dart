@@ -12,6 +12,7 @@ import '../utils/currency_formatter.dart';
 import '../api/category_resolver.dart';
 import '../auth/auth_provider.dart';
 import 'onboarding_provider.dart';
+import 'allocation_provider.dart';
 import '../connectivity/connectivity_service.dart';
 
 part 'api_providers.freezed.dart';
@@ -807,6 +808,10 @@ class TransactionEntry with _$TransactionEntry {
     String? notes,
     @Default(false) bool isBill,
     @Default(false) bool plannedAhead,
+    // The part of the split it came out of or went into, and the part that
+    // covered it when its own ran short.
+    String? bucketKey,
+    String? coveredFrom,
   }) = _TransactionEntry;
 
   factory TransactionEntry.fromJson(Map<String, dynamic> json) =>
@@ -915,6 +920,8 @@ TransactionEntry offlineTransactionToEntry(OfflineTransaction ot) {
       accountId:
           data['accountId']?.toString() ?? data['fromAccountId']?.toString(),
       categoryId: data['categoryId']?.toString(),
+      bucketKey: data['bucketKey']?.toString(),
+      coveredFrom: data['coverFrom']?.toString(),
       notes: isFailed
           ? (ot.lastError ?? 'Failed to sync')
           : data['notes']?.toString(),
@@ -1047,6 +1054,8 @@ Future<PaginatedTransactions> _loadTransactions(
         categoryId: item['categoryId']?.toString(),
         notes: item['notes']?.toString(),
         isBill: item['isBill'] == true,
+        bucketKey: item['bucketKey']?.toString(),
+        coveredFrom: item['coveredFrom']?.toString(),
         plannedAhead: wasPlannedAhead(
           item['createdAt'],
           _parseTransactionDate(item['date']),
@@ -1448,6 +1457,8 @@ class BillItem with _$BillItem {
     String? recurrence,
     @Default(1) int reminderLeadDays,
     DateTime? endsOn,
+    // Set when the bill is paid from a part other than Needs.
+    String? bucketKey,
   }) = _BillItem;
 
   factory BillItem.fromJson(Map<String, dynamic> json) {
@@ -1471,6 +1482,7 @@ class BillItem with _$BillItem {
       endsOn: DateTime.tryParse(
         (json['endsOn'] ?? template?['endsOn'])?.toString() ?? '',
       ),
+      bucketKey: template?['bucketKey']?.toString(),
     );
   }
 }
@@ -1529,6 +1541,14 @@ class TransactionMutator {
 
   TransactionMutator(this._dio, this._ref);
 
+  /// The expense just sent, so it can be undone.
+  String? lastCreatedExpenseId;
+
+  Future<void> deleteExpense(String id) async {
+    await _dio.delete('/expenses/$id');
+    _afterTransactionMutation();
+  }
+
   static const _uuid = Uuid();
 
   String _currentUserId() {
@@ -1554,7 +1574,11 @@ class TransactionMutator {
   }
 
   Future<TransactionSaveStatus> addExpense({
-    required String accountId,
+    String? accountId,
+    // The part to take the difference from when this one runs short.
+    String? coverFrom,
+    // The part to take it from, when it is not the category's own.
+    String? bucketKey,
     required String categoryId,
     String? categoryName,
     required double amount,
@@ -1597,7 +1621,9 @@ class TransactionMutator {
     final formattedAmount = amount.toStringAsFixed(2);
     final dateIso = _dateOnlyPayload(spentAt);
     final data = {
-      'accountId': accountId,
+      'accountId': ?accountId,
+      'coverFrom': ?coverFrom,
+      'bucketKey': ?bucketKey,
       'categoryId': realCategoryId,
       'amount': formattedAmount,
       'description': description,
@@ -1610,6 +1636,7 @@ class TransactionMutator {
     };
 
     var status = TransactionSaveStatus.saved;
+    lastCreatedExpenseId = null;
     if (queueDirectly) {
       await cacheService.queueTransaction(
         type: 'expense',
@@ -1619,7 +1646,11 @@ class TransactionMutator {
       status = TransactionSaveStatus.queued;
     } else {
       try {
-        await _dio.post('/expenses', data: data);
+        final response = await _dio.post('/expenses', data: data);
+        final body = response.data;
+        if (body is Map && body['data'] is Map) {
+          lastCreatedExpenseId = (body['data'] as Map)['id']?.toString();
+        }
       } on DioException catch (error) {
         if (!_canQueue(error)) rethrow;
         await cacheService.queueTransaction(
@@ -1636,7 +1667,8 @@ class TransactionMutator {
   }
 
   Future<TransactionSaveStatus> addIncome({
-    required String accountId,
+    String? accountId,
+    String? bucketKey,
     required double amount,
     required String source,
     required DateTime receivedAt,
@@ -1648,7 +1680,8 @@ class TransactionMutator {
     final formattedAmount = amount.toStringAsFixed(2);
     final dateIso = _dateOnlyPayload(receivedAt);
     final data = {
-      'accountId': accountId,
+      'accountId': ?accountId,
+      'bucketKey': ?bucketKey,
       'amount': formattedAmount,
       'source': source,
       'receivedAt': dateIso,
@@ -1676,7 +1709,9 @@ class TransactionMutator {
 
   Future<void> updateExpense({
     required String id,
-    required String accountId,
+    String? accountId,
+    String? coverFrom,
+    String? bucketKey,
     required String categoryId,
     required double amount,
     required String description,
@@ -1690,7 +1725,9 @@ class TransactionMutator {
     await _dio.patch(
       '/expenses/$id',
       data: {
-        'accountId': accountId,
+        'accountId': ?accountId,
+        'coverFrom': ?coverFrom,
+        'bucketKey': ?bucketKey,
         'categoryId': realCategoryId,
         'amount': amount.toStringAsFixed(2),
         'description': description,
@@ -1704,7 +1741,7 @@ class TransactionMutator {
 
   Future<void> updateIncome({
     required String id,
-    required String accountId,
+    String? accountId,
     required double amount,
     required String source,
     required DateTime receivedAt,
@@ -1713,7 +1750,7 @@ class TransactionMutator {
     await _dio.patch(
       '/income/$id',
       data: {
-        'accountId': accountId,
+        'accountId': ?accountId,
         'amount': amount.toStringAsFixed(2),
         'source': source,
         'receivedAt': _dateOnlyPayload(receivedAt),
@@ -1858,7 +1895,11 @@ class TransactionMutator {
     _ref.invalidate(alertsProvider);
   }
 
+  /// Reloads every number after money moved.
+  void refreshMoney() => _afterTransactionMutation();
+
   void _afterTransactionMutation() {
+    _ref.invalidate(allocationProvider);
     _ref.invalidate(plannedTransactionsProvider);
     _ref.invalidate(forecastInsightsProvider);
     _ref.invalidate(dashboardProvider);
@@ -1960,6 +2001,7 @@ class TransactionMutator {
     _ref.invalidate(planningProvider);
     _ref.invalidate(goalDetailProvider(goalId));
     _ref.invalidate(alertsProvider);
+    _ref.invalidate(allocationProvider);
   }
 
   Future<void> addGoalContribution({
@@ -1992,6 +2034,7 @@ class TransactionMutator {
       );
     }
 
+    _ref.invalidate(allocationProvider);
     _ref.invalidate(goalsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(accountsProvider);
@@ -2011,6 +2054,8 @@ class TransactionMutator {
     String? categoryId,
     int reminderLeadDays = 1,
     DateTime? endsOn,
+    // The part that pays it; Needs when left out.
+    String? bucketKey,
   }) async {
     final normalizedRecurrence = recurrence.toLowerCase() == 'once'
         ? 'none'
@@ -2026,10 +2071,12 @@ class TransactionMutator {
       if (categoryId != null && categoryId.isNotEmpty) 'categoryId': categoryId,
       'reminderLeadDays': reminderLeadDays,
       if (endsOn != null) 'endsOn': _dateOnlyPayload(endsOn),
+      if (bucketKey != null) 'bucketKey': bucketKey,
     };
 
     await _dio.post('/bill-templates', data: data);
 
+    _ref.invalidate(allocationProvider);
     _ref.invalidate(billsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(planningProvider);
@@ -2038,9 +2085,10 @@ class TransactionMutator {
 
   Future<void> markBillPaid({
     required String billId,
-    required String accountId,
+    String? accountId,
   }) async {
-    await _dio.post('/bills/$billId/mark-paid', data: {'accountId': accountId});
+    await _dio.post('/bills/$billId/mark-paid', data: {'accountId': ?accountId});
+    _ref.invalidate(allocationProvider);
     _ref.invalidate(billsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(accountsProvider);
@@ -2054,6 +2102,7 @@ class TransactionMutator {
 
   Future<void> markBillUnpaid(String billId) async {
     await _dio.post('/bills/$billId/mark-unpaid');
+    _ref.invalidate(allocationProvider);
     _ref.invalidate(billsProvider);
     _ref.invalidate(dashboardProvider);
     _ref.invalidate(accountsProvider);

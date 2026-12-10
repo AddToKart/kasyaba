@@ -5,8 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/connectivity/connectivity_service.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/features/bills/screens/bills_screen.dart';
-import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
-import 'package:kasyaba/features/planning/screens/planning_screen.dart';
 import 'package:kasyaba/features/settings/screens/backup_export_screen.dart';
 import 'package:kasyaba/features/settings/screens/delete_account_screen.dart';
 import 'package:kasyaba/shared/widgets/offline_status.dart';
@@ -71,35 +69,6 @@ void main() {
     );
 
     expect(find.byType(NeedsInternetNotice), findsWidgets);
-  });
-
-  testWidgets('budgets screen explains online-only actions while offline',
-      (tester) async {
-    await harness.pumpScreen(
-      tester,
-      const BudgetsScreen(),
-      overrides: [
-        ...qaDefaultDataOverrides(),
-        isOnlineProvider.overrideWithValue(false),
-      ],
-    );
-
-    expect(find.byType(NeedsInternetNotice), findsWidgets);
-  });
-
-  testWidgets('planning screen shows the connection notice instead of a '
-      'generic error while offline', (tester) async {
-    await harness.pumpScreen(
-      tester,
-      const PlanningScreen(),
-      overrides: [
-        ...qaDefaultDataOverrides(),
-        isOnlineProvider.overrideWithValue(false),
-      ],
-    );
-
-    expect(find.byType(NeedsInternetNotice), findsWidgets);
-    expect(find.textContaining('connection'), findsWidgets);
   });
 
   testWidgets('backup export disables its actions while offline',

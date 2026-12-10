@@ -105,6 +105,8 @@ model User {
   financialSnapshots    FinancialSnapshot[]
   financialAlerts       FinancialAlert[]
   passwordResetOtps     PasswordResetOtp[]
+  allocationPlans       AllocationPlan[]
+  bucketMoves           BucketMove[]
 
   @@index([deletionScheduledAt])
   @@map("users")
@@ -160,6 +162,10 @@ model IncomeEntry {
   notes                String?
   recurringTemplateId  String?
   clientMutationId     String?  @unique
+  // The payday this is the monthly pay for; empty for other money.
+  payPeriod            DateTime?
+  // Where other money was put in the split.
+  bucketKey            String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -199,12 +205,15 @@ model ExpenseEntry {
   notes                String?
   recurringTemplateId  String?
   clientMutationId     String?  @unique
+  // The part of the split it came out of. Empty for entries made before setup.
+  bucketKey            String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
   user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   account  FinancialAccount @relation(fields: [accountId], references: [id])
   category ExpenseCategory  @relation(fields: [categoryId], references: [id])
+  moves    BucketMove[]
 
   @@index([userId, spentAt])
   @@index([clientMutationId])
@@ -306,6 +315,8 @@ model BillTemplate {
   endsOn          DateTime?
   reminderLeadDays Int            @default(1)
   isActive        Boolean        @default(true)
+  // The part of the split that pays it; null means Needs.
+  bucketKey       String?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -414,4 +425,47 @@ model PasswordResetOtp {
 
   @@index([userId])
   @@map("password_reset_otps")
+}
+
+// How the monthly pay is split. A new row is added when the split changes and
+// applies to every pay from `effectiveFrom` on.
+model AllocationPlan {
+  id            String   @id @default(uuid())
+  userId        String
+  effectiveFrom DateTime
+  monthlyIncome Decimal  @db.Decimal(14, 2)
+  payday        Int
+  // [{ key, name, kind, percent, categoryIds }]
+  buckets       Json
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, effectiveFrom])
+  @@map("allocation_plans")
+}
+
+// Money moved from one part of the split to another.
+model BucketMove {
+  id             String    @id @default(uuid())
+  userId         String
+  fromKey        String
+  toKey          String
+  amount         Decimal   @db.Decimal(14, 2)
+  movedAt        DateTime
+  // 'cover' (a part ran out), 'payback', 'leftover' or 'move'.
+  reason         String
+  expenseEntryId String?
+  // For a cover: whether to give it back on the next pay, and when that was decided.
+  payBack        Boolean   @default(true)
+  settledAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expense ExpenseEntry? @relation(fields: [expenseEntryId], references: [id], onDelete: Cascade)
+
+  @@index([userId, movedAt])
+  @@index([expenseEntryId])
+  @@map("bucket_moves")
 }

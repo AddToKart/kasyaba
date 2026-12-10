@@ -95,7 +95,7 @@ void main() {
     expect(find.text('No notifications yet'), findsOneWidget);
     expect(
         find.text(
-            'You\'re all caught up! Predictive insights and budget updates will appear here.'),
+            'You\'re all caught up! Bill and goal reminders will appear here.'),
         findsOneWidget);
   });
 }

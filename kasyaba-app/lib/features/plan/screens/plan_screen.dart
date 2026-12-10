@@ -12,11 +12,9 @@ import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/motion_components.dart';
 import '../../../shared/widgets/week_strip.dart';
 import '../../bills/screens/bills_screen.dart';
-import '../../budgets/screens/budgets_screen.dart';
 import '../../savings/screens/goals_screen.dart';
 
 enum PlanTab {
-  budgets('Budgets', '/budgets'),
   goals('Goals', '/goals'),
   bills('Bills', '/bills');
 
@@ -26,7 +24,7 @@ enum PlanTab {
   final String path;
 }
 
-/// Plan tab: one header and segmented control over Budgets, Goals and Bills.
+/// Plan tab: one header and segmented control over Goals and Bills.
 class PlanScreen extends ConsumerWidget {
   final PlanTab tab;
 
@@ -97,8 +95,8 @@ class PlanScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              // One calendar for the whole tab. It filters only Bills; budgets
-              // are monthly and goals have their own dates.
+              // One calendar for the whole tab. It filters only Bills; goals have
+              // their own dates.
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
                 child: tab == PlanTab.bills
@@ -119,7 +117,6 @@ class PlanScreen extends ConsumerWidget {
                   child: KeyedSubtree(
                     key: ValueKey(tab),
                     child: switch (tab) {
-                      PlanTab.budgets => const BudgetsScreen(embedded: true),
                       PlanTab.goals => const GoalsScreen(embedded: true),
                       PlanTab.bills => const BillsScreen(embedded: true),
                     },
@@ -171,17 +168,6 @@ class PlanScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              _AddOption(
-                icon: Icons.shopping_bag_outlined,
-                title: 'Budget',
-                subtitle: isOnline
-                    ? 'Limit what you spend on a category each month'
-                    : 'Needs an internet connection',
-                onTap: isOnline
-                    ? () => choose(() => showCreateBudgetSheet(context))
-                    : null,
-              ),
-              const SizedBox(height: 14),
               _AddOption(
                 icon: Icons.track_changes_rounded,
                 title: 'Savings goal',

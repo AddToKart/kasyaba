@@ -25,12 +25,11 @@ class AppShell extends ConsumerWidget {
   int _getSelectedIndex() {
     if (location.startsWith('/transactions')) return 1;
     if (location.startsWith('/planning')) return 2;
-    if (location.startsWith('/budgets') ||
-        location.startsWith('/goals') ||
+    if (location.startsWith('/goals') ||
         location.startsWith('/bills')) {
       return 3;
     }
-    if (location.startsWith('/settings') || location.startsWith('/accounts')) {
+    if (location.startsWith('/settings')) {
       return 4;
     }
     // /dashboard and /alerts belong to the Home tab.
@@ -46,7 +45,7 @@ class AppShell extends ConsumerWidget {
       case 2:
         context.go('/planning');
       case 3:
-        context.go('/budgets');
+        context.go('/goals');
       case 4:
         context.go('/settings');
     }
@@ -153,7 +152,7 @@ class _LuxuryFloatingDock extends StatelessWidget {
     _NavDestination(
       svgAsset: 'assets/images/nav_forecast.svg',
       fallbackIcon: Icons.insights_rounded,
-      label: 'Forecast',
+      label: 'KasyaBa?',
     ),
     _NavDestination(
       svgAsset: 'assets/images/nav_plan.svg',

@@ -5,6 +5,7 @@ vi.mock('../../config/database', () => ({
     user: { findUnique: vi.fn() },
     financialSnapshot: { findFirst: vi.fn(), upsert: vi.fn() },
     budget: { findMany: vi.fn() },
+    allocationPlan: { count: vi.fn() },
     expenseEntry: { groupBy: vi.fn() },
     savingsGoal: { findMany: vi.fn() },
     savingsContribution: { groupBy: vi.fn() },
@@ -42,6 +43,7 @@ beforeEach(() => {
     healthGrade: 'Good',
   } as never);
   vi.mocked(prisma.budget.findMany).mockResolvedValue([] as never);
+  vi.mocked(prisma.allocationPlan.count).mockResolvedValue(0 as never);
   vi.mocked(prisma.expenseEntry.groupBy).mockResolvedValue([] as never);
   vi.mocked(prisma.savingsGoal.findMany).mockResolvedValue([] as never);
   vi.mocked(prisma.savingsContribution.groupBy).mockResolvedValue([] as never);
@@ -178,5 +180,25 @@ describe('generateAlertsFromSnapshot bill due window', () => {
         }),
       }),
     );
+  });
+});
+
+describe('with a monthly split', () => {
+  it('raises no budget or month-end warnings', async () => {
+    vi.mocked(prisma.allocationPlan.count).mockResolvedValue(1 as never);
+    vi.mocked(prisma.billInstance.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.budget.findMany).mockResolvedValue([
+      { id: 'budget-1', amount: '1000.00', categoryId: null },
+    ] as never);
+    vi.mocked(prisma.financialSnapshot.findFirst).mockResolvedValue({
+      id: 'snapshot-1',
+      predictedMonthEndBalance: '-500.00',
+      expensesMonthToDate: '5000.00',
+      incomeMonthToDate: '100.00',
+    } as never);
+
+    await generateAlertsFromSnapshot(userId);
+
+    expect(alertService.createAlert).not.toHaveBeenCalled();
   });
 });

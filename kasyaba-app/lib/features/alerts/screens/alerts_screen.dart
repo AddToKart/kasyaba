@@ -447,7 +447,7 @@ class _NotificationsEmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'You\'re all caught up! Predictive insights and budget updates will appear here.',
+            'You\'re all caught up! Bill and goal reminders will appear here.',
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
               color: context.kColors.textSecondary,

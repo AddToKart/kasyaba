@@ -8,7 +8,9 @@ const dateOnlySchema = z.string().refine((value) => {
 const transactionStatusSchema = z.enum(['planned', 'posted', 'cancelled']);
 
 export const createIncomeSchema = z.object({
-  accountId: z.string().uuid(),
+  accountId: z.string().uuid().optional(),
+  // The part of the split this money goes to; Wants when not said.
+  bucketKey: z.string().min(1).max(40).optional(),
   amount: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, 'Invalid amount format')
     .refine((value) => Number(value) > 0, 'Amount must be greater than zero'),
   source: z.string().min(1, 'Source is required').max(200),

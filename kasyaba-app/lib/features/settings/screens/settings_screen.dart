@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../auth/widgets/auth_widgets.dart';
 import '../widgets/edit_income_type_sheet.dart';
-import '../widgets/edit_money_sheet.dart';
-import '../widgets/edit_pay_sheet.dart';
 import '../widgets/edit_profile_sheet.dart';
 import '../widgets/profile_avatar.dart';
 import '../../../core/utils/profile_summary.dart';
@@ -18,11 +16,12 @@ import '../../../app/theme/kasyaba_tokens.dart';
 import '../../../core/app_info.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/errors/error_messages.dart';
+import '../../../core/providers/allocation_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/theme_provider.dart';
 import '../../../core/utils/password_rules.dart';
 import '../../../shared/widgets/app_sheet.dart';
-import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/motion_components.dart';
 import '../../../shared/widgets/pill_button.dart';
@@ -461,9 +460,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: _MySetup(
                   profileAsync: profileAsync,
                   onEditType: _editIncomeType,
-                  onEditPay: _editPay,
-                  onEditMoney: () => showEditMoneySheet(context),
-                  moneyText: _moneyText(),
                 ),
               ),
               const SizedBox(height: 20),
@@ -588,19 +584,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  /// "Cash, Banks, E-wallets · ₱17,750", once both figures have loaded.
-  String _moneyText() {
-    final accounts = ref.watch(accountsProvider).valueOrNull;
-    final balances = ref.watch(accountBalancesProvider).valueOrNull;
-    if (accounts == null || balances == null) return 'Cash, banks and e-wallets';
-    return describeMoney(
-      accounts: [
-        for (final a in accounts)
-          (type: a.type, balance: balances[a.id] ?? 0.0),
-      ],
-    );
-  }
-
   /// The type the person gave: the account's own answer, or the one kept on
   /// this phone for older accounts.
   String? _incomeTypeOf(UserProfile profile) =>
@@ -612,17 +595,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       current: _incomeTypeOf(profile),
     );
     if (changedTo == null || !mounted) return;
-    // The answer changed, so the salary or allowance is asked about again.
-    final fresh = await ref.read(userProfileProvider.future);
-    if (!mounted) return;
-    await showEditPaySheet(context, profile: fresh, incomeType: changedTo);
+    ref.invalidate(userProfileProvider);
   }
-
-  Future<void> _editPay(UserProfile profile) => showEditPaySheet(
-    context,
-    profile: profile,
-    incomeType: _incomeTypeOf(profile),
-  );
 
   Widget _sectionHeader(String label) {
     return Padding(
@@ -837,153 +811,52 @@ class _EditPill extends StatelessWidget {
   }
 }
 
-/// "My setup": what was answered when the person started, each with Edit.
+/// "My setup": the split entered in quick setup, and who the person is.
 class _MySetup extends ConsumerWidget {
   final AsyncValue<UserProfile> profileAsync;
   final void Function(UserProfile) onEditType;
-  final void Function(UserProfile) onEditPay;
-  final VoidCallback onEditMoney;
-  final String moneyText;
 
-  const _MySetup({
-    required this.profileAsync,
-    required this.onEditType,
-    required this.onEditPay,
-    required this.onEditMoney,
-    required this.moneyText,
-  });
+  const _MySetup({required this.profileAsync, required this.onEditType});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.kColors;
     final profile = profileAsync.valueOrNull;
     final remembered = ref.watch(incomeTypeProvider).valueOrNull;
-    final type = profile?.incomeType ?? remembered;
-    final noun = payNoun(type);
-    final salary = profile == null
-        ? null
-        : describeSalary(
-            salary: profile.salaryAmount,
-            dailyRate: profile.dailyRate,
-            frequency: profile.paydayFrequency,
-            schedule: profile.paydaySchedule,
-          );
+    final type = incomeTypeLabel(profile?.incomeType ?? remembered);
+    final plan = ref.watch(allocationProvider).valueOrNull?.plan;
+    final summary = [
+      ?type,
+      plan == null
+          ? 'Set up your split'
+          : '${CurrencyFormatter.format(plan.monthlyIncome)} a month',
+    ].join(' · ');
 
     Widget row({
       required IconData icon,
-      required String label,
-      required String value,
-      String? extra,
-      required String keyName,
-      required VoidCallback? onEdit,
-    }) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: colors.canvas.withValues(alpha: 0.5),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, size: 22, color: colors.textPrimary),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: GoogleFonts.dmSans(
-                    fontSize: 13,
-                    color: colors.textSecondary,
-                  ),
-                ),
-                Text(
-                  value,
-                  key: ValueKey('$keyName-value'),
-                  style: GoogleFonts.dmSans(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                if (extra != null)
-                  Text(
-                    extra,
-                    key: ValueKey('$keyName-extra'),
-                    style: GoogleFonts.dmSans(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: colors.success,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          _EditPill(
-            keyName: keyName,
-            label: 'Edit',
-            semantics: 'Edit $label',
-            onTap: onEdit ?? () {},
-          ),
-        ],
-      ),
-    );
-
-    final Widget body;
-    if (profileAsync.hasError && profile == null) {
-      body = Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Text(
-          'Could not load your setup.',
-          style: GoogleFonts.dmSans(fontSize: 14, color: colors.textSecondary),
+      required String title,
+      required String subtitle,
+      required Key key,
+      required VoidCallback? onTap,
+    }) => ListTile(
+      key: key,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: colors.textPrimary),
+      title: Text(
+        title,
+        style: GoogleFonts.dmSans(
+          fontSize: 15.5,
+          fontWeight: FontWeight.w700,
+          color: colors.textPrimary,
         ),
-      );
-    } else if (profile == null) {
-      body = const Padding(
-        padding: EdgeInsets.symmetric(vertical: 14),
-        child: KasyabaLoadingSkeleton(lines: 3),
-      );
-    } else {
-      body = Column(
-        children: [
-          row(
-            icon: Icons.work_outline_rounded,
-            label: 'I am',
-            value: incomeTypeLabel(type) ?? 'Not set',
-            keyName: 'setup-type',
-            onEdit: () => onEditType(profile),
-          ),
-          Container(height: 1, color: colors.divider),
-          row(
-            icon: Icons.payments_outlined,
-            label: noun,
-            value: salary ?? 'Not set',
-            extra: salary == null
-                ? null
-                : nextPayText(
-                    today: DateTime.now(),
-                    frequency: profile.paydayFrequency,
-                    schedule: profile.paydaySchedule,
-                  ),
-            keyName: 'setup-pay',
-            onEdit: () => onEditPay(profile),
-          ),
-          Container(height: 1, color: colors.divider),
-          row(
-            icon: Icons.account_balance_wallet_outlined,
-            label: 'Where my money is',
-            value: moneyText,
-            keyName: 'setup-money',
-            onEdit: onEditMoney,
-          ),
-        ],
-      );
-    }
+      ),
+      subtitle: Text(
+        subtitle,
+        style: GoogleFonts.dmSans(fontSize: 13, color: colors.textSecondary),
+      ),
+      trailing: Icon(Icons.chevron_right_rounded, color: colors.textSecondary),
+      onTap: onTap,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -991,33 +864,45 @@ class _MySetup extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
-            'My setup',
-            style: GoogleFonts.bricolageGrotesque(
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: colors.textPrimary,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-          child: Text(
-            'Everything you answered when you started. Tap Edit to change it.',
+            'MY SETUP',
             style: GoogleFonts.dmSans(
-              fontSize: 14,
-              height: 1.4,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1,
               color: colors.textSecondary,
             ),
           ),
         ),
+        const SizedBox(height: 6),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           decoration: BoxDecoration(
             color: colors.card,
             borderRadius: BorderRadius.circular(KasyabaTokens.radiusCard),
             border: Border.all(color: colors.cardBorder),
           ),
-          child: body,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                row(
+                  key: const ValueKey('my-setup-row'),
+                  icon: Icons.pie_chart_outline_rounded,
+                  title: 'My setup',
+                  subtitle: summary,
+                  onTap: () => context.push('/settings/setup'),
+                ),
+                Divider(height: 1, color: colors.divider),
+                row(
+                  key: const ValueKey('setup-type-row'),
+                  icon: Icons.work_outline_rounded,
+                  title: 'I am',
+                  subtitle: type ?? 'Not set',
+                  onTap: profile == null ? null : () => onEditType(profile),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );

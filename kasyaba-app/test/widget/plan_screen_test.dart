@@ -24,10 +24,10 @@ void main() {
     }
   }
 
-  testWidgets('Plan add button offers a budget, goal and bill', (tester) async {
+  testWidgets('Plan add button offers a goal and a bill', (tester) async {
     await QaHarness().pumpScreen(
       tester,
-      const PlanScreen(tab: PlanTab.budgets),
+      const PlanScreen(tab: PlanTab.goals),
       overrides: qaDefaultDataOverrides(),
     );
 
@@ -35,7 +35,7 @@ void main() {
     await qaSettle(tester);
 
     expect(find.text('What do you want to add?'), findsOneWidget);
-    expect(find.text('Budget'), findsOneWidget);
+    expect(find.text('Budget'), findsNothing);
     expect(find.text('Savings goal'), findsOneWidget);
     expect(find.text('Bill'), findsOneWidget);
   });

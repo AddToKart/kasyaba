@@ -4,6 +4,8 @@ import { toDecimalOrZero } from '../../lib/decimal';
 import { Prisma } from '@prisma/client';
 import { parseDateOnlyEnd, parseDateOnlyStart, parseTransactionDate } from '../../lib/transaction-dates';
 import { inferTransactionStatus } from '../../lib/transaction-status';
+import { defaultAccountId } from '../accounts/default-account';
+import { bucketKeyFor, coverShortfall } from '../allocation/service';
 import type { CreateExpenseInput, UpdateExpenseInput } from './validation';
 
 function expenseSelect() {
@@ -17,6 +19,7 @@ function expenseSelect() {
     spentAt: true,
     status: true,
     notes: true,
+    bucketKey: true,
     clientMutationId: true,
     createdAt: true,
     updatedAt: true,
@@ -97,24 +100,31 @@ export async function createExpense(userId: string, input: CreateExpenseInput) {
     }
   }
 
-  await assertAccountOwned(userId, input.accountId, true);
+  if (input.accountId) await assertAccountOwned(userId, input.accountId, true);
   await assertCategoryOwned(userId, input.categoryId);
   const spentAt = parseTransactionDate(input.spentAt);
 
   try {
-    return await prisma.expenseEntry.create({
-      data: {
-        userId,
-        accountId: input.accountId,
-        categoryId: input.categoryId,
-        amount: input.amount,
-        description: input.description,
-        spentAt,
-        status: inferTransactionStatus(spentAt, input.status),
-        notes: input.notes,
-        clientMutationId: input.clientMutationId,
-      },
-      select: expenseSelect(),
+    return await prisma.$transaction(async (tx) => {
+      const entry = await tx.expenseEntry.create({
+        data: {
+          userId,
+          accountId: input.accountId ?? (await defaultAccountId(tx, userId)),
+          categoryId: input.categoryId,
+          amount: input.amount,
+          description: input.description,
+          spentAt,
+          status: inferTransactionStatus(spentAt, input.status),
+          notes: input.notes,
+          bucketKey: await bucketKeyFor(tx, userId, input.categoryId, input.bucketKey, spentAt),
+          clientMutationId: input.clientMutationId,
+        },
+        select: expenseSelect(),
+      });
+      if (input.coverFrom && entry.status === 'posted') {
+        await coverShortfall(tx, userId, entry, input.coverFrom);
+      }
+      return entry;
     });
   } catch (error) {
     // The initial lookup and insert are intentionally separate for the common
@@ -137,24 +147,63 @@ export async function createExpense(userId: string, input: CreateExpenseInput) {
 }
 
 export async function updateExpense(userId: string, id: string, input: UpdateExpenseInput) {
-  await getExpense(userId, id);
+  const before = await getExpense(userId, id);
   if (input.accountId) await assertAccountOwned(userId, input.accountId, true);
   if (input.categoryId) await assertCategoryOwned(userId, input.categoryId);
-  const data: any = { ...input };
+  const { coverFrom, bucketKey, ...changes } = input;
+  const data: any = { ...changes };
   if (input.spentAt) {
     data.spentAt = parseTransactionDate(input.spentAt);
     if (!input.status) data.status = inferTransactionStatus(data.spentAt, undefined);
   }
-  return prisma.expenseEntry.update({
-    where: { id },
-    data,
-    select: expenseSelect(),
+  return prisma.$transaction(async (tx) => {
+    // The part follows the category unless one was chosen, for entries made
+    // since setup. Moving the date to before the split began takes it out.
+    const newCategory = input.categoryId && input.categoryId !== before.categoryId;
+    const newDay = data.spentAt && data.spentAt.getTime() !== before.spentAt.getTime();
+    if (newCategory || bucketKey || newDay) {
+      data.bucketKey = await bucketKeyFor(
+        tx,
+        userId,
+        input.categoryId ?? before.categoryId,
+        bucketKey ?? (newCategory ? undefined : (before.bucketKey ?? undefined)),
+        data.spentAt ?? before.spentAt,
+      );
+    }
+    const entry = await tx.expenseEntry.update({
+      where: { id },
+      data,
+      select: expenseSelect(),
+    });
+    // What was taken to cover the old figures is worked out again. An edit that
+    // changes none of them leaves it alone.
+    const newAmount = input.amount && !toDecimalOrZero(input.amount).eq(toDecimalOrZero(before.amount));
+    const newPart = data.bucketKey !== undefined && data.bucketKey !== before.bucketKey;
+    if (newAmount || newPart || newDay || coverFrom) {
+      const covers = await tx.bucketMove.findMany({
+        where: { userId, expenseEntryId: id, reason: 'cover', settledAt: null },
+      });
+      await tx.bucketMove.deleteMany({ where: { id: { in: covers.map((c) => c.id) } } });
+      const source = coverFrom ?? covers[0]?.fromKey;
+      if (source && entry.status === 'posted') {
+        await coverShortfall(tx, userId, entry, source);
+      }
+    }
+    return entry;
   });
 }
 
 export async function deleteExpense(userId: string, id: string) {
   await getExpense(userId, id);
-  await prisma.expenseEntry.delete({ where: { id } });
+  await prisma.$transaction(async (tx) => {
+    // A cover already paid back stays on record. Removing it with the expense
+    // would leave the payback behind and move that money a second time.
+    await tx.bucketMove.updateMany({
+      where: { userId, expenseEntryId: id, settledAt: { not: null } },
+      data: { expenseEntryId: null },
+    });
+    await tx.expenseEntry.delete({ where: { id } });
+  });
 }
 
 export async function getCategorySummary(userId: string, from?: string, to?: string) {

@@ -1,0 +1,542 @@
+import Decimal from 'decimal.js';
+import { Prisma } from '@prisma/client';
+import { prisma } from '../../config/database';
+import { ValidationError } from '../../lib/errors';
+import { toDecimalOrZero } from '../../lib/decimal';
+import { ledgerDay } from '../../lib/ledger-time';
+import {
+  Bucket,
+  Ledger,
+  Plan,
+  bucketForCategory,
+  computeLedger,
+  payPeriod,
+  planOn,
+} from '../../lib/allocation';
+import { defaultAccountId } from '../accounts/default-account';
+import { generateBillInstances } from '../bills/service';
+import type { ConfirmPayInput, MoveInput, SavePlanInput } from './validation';
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+const PAY_SOURCE = 'Monthly pay';
+// The names pay goes by in entries made before setup, and by this module.
+const PAY_SOURCES = [PAY_SOURCE, 'Salary', 'Allowance'];
+const money = (value: Decimal) => value.toFixed(2);
+const isoDay = (value: Date) => value.toISOString().slice(0, 10);
+
+const ordinal = (n: number) => {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th';
+  return `${n}${suffix}`;
+};
+
+async function loadPlans(db: Db, userId: string) {
+  const rows = await db.allocationPlan.findMany({
+    where: { userId },
+    orderBy: { effectiveFrom: 'asc' },
+  });
+  return {
+    rows,
+    plans: rows.map<Plan>((row) => ({
+      effectiveFrom: row.effectiveFrom,
+      monthlyIncome: toDecimalOrZero(row.monthlyIncome),
+      payday: row.payday,
+      buckets: row.buckets as unknown as Bucket[],
+    })),
+  };
+}
+
+/** The split's state today, or null before setup. */
+export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
+  const { rows, plans } = await loadPlans(db, userId);
+  if (plans.length === 0) return null;
+  const setUpAt = rows.reduce((a, b) => (a.createdAt < b.createdAt ? a : b)).createdAt;
+
+  const [incomes, expenses, moves, deposits, bills] = await Promise.all([
+    db.incomeEntry.findMany({
+      where: {
+        userId,
+        status: 'posted',
+        OR: [{ payPeriod: { not: null } }, { bucketKey: { not: null } }],
+      },
+    }),
+    db.expenseEntry.findMany({
+      where: { userId, status: 'posted', bucketKey: { not: null } },
+      include: { category: { select: { name: true } } },
+    }),
+    db.bucketMove.findMany({ where: { userId } }),
+    // Goal money put aside since setup. Setup itself brings in what was put
+    // aside earlier in that period.
+    db.savingsContribution.findMany({
+      where: { userId, createdAt: { gte: setUpAt } },
+      select: { amount: true },
+    }),
+    db.billInstance.findMany({
+      where: { userId, status: { in: ['upcoming', 'overdue'] } },
+      select: { amount: true, dueDate: true, template: { select: { bucketKey: true } } },
+    }),
+  ]);
+
+  const billExpenses = new Set(
+    (
+      await db.billInstance.findMany({
+        where: { userId, expenseEntryId: { not: null } },
+        select: { expenseEntryId: true },
+      })
+    ).map((b) => b.expenseEntryId),
+  );
+
+  const ledger = computeLedger({
+    today,
+    plans,
+    trackingStart: ledgerDay(setUpAt),
+    incomes: incomes.map((i) => ({
+      amount: toDecimalOrZero(i.amount),
+      payPeriod: i.payPeriod,
+      bucketKey: i.bucketKey,
+    })),
+    spends: expenses.map((e) => ({
+      amount: toDecimalOrZero(e.amount),
+      spentAt: ledgerDay(e.spentAt),
+      bucketKey: e.bucketKey!,
+      categoryId: e.categoryId,
+      categoryName: e.category.name,
+      isBill: billExpenses.has(e.id),
+    })),
+    moves: moves.map((m) => ({
+      fromKey: m.fromKey,
+      toKey: m.toKey,
+      amount: toDecimalOrZero(m.amount),
+      reason: m.reason,
+      payBack: m.payBack,
+      settled: m.settledAt != null,
+    })),
+    goalDeposits: deposits.map((d) => toDecimalOrZero(d.amount)),
+    unpaidBills: bills.map((b) => ({
+      amount: toDecimalOrZero(b.amount),
+      dueDate: ledgerDay(b.dueDate),
+      bucketKey: b.template?.bucketKey ?? null,
+    })),
+  });
+
+  const payEntry =
+    incomes.find((i) => i.payPeriod?.getTime() === ledger.period.start.getTime()) ?? null;
+  return { ledger, plans, payEntry, today };
+}
+
+function planView(plan: Plan) {
+  return {
+    effectiveFrom: isoDay(plan.effectiveFrom),
+    monthlyIncome: money(plan.monthlyIncome),
+    payday: plan.payday,
+    buckets: plan.buckets,
+  };
+}
+
+/** What is not spent and could be moved to Savings at the next pay. */
+function leftover(ledger: Ledger) {
+  return ledger.buckets
+    .filter((b) => b.kind !== 'savings')
+    .reduce((sum, b) => sum.plus(Decimal.max(0, b.left)), new Decimal(0));
+}
+
+export async function getSummary(userId: string) {
+  await generateBillInstances(userId);
+  const state = await loadLedger(prisma, userId);
+  if (!state) return { configured: false as const };
+  const { ledger, payEntry, today } = state;
+
+  return {
+    configured: true as const,
+    today: isoDay(today),
+    plan: planView(ledger.plan),
+    pending: ledger.pending ? planView(ledger.pending) : null,
+    period: { start: isoDay(ledger.period.start), end: isoDay(ledger.period.end), daysLeft: ledger.daysLeft },
+    buckets: ledger.buckets.map((b) => ({
+      ...b,
+      amount: money(b.amount),
+      balance: money(b.balance),
+      reserved: money(b.reserved),
+      left: money(b.left),
+      spent: money(b.spent),
+    })),
+    spendable: money(ledger.spendable),
+    spentToday: money(ledger.spentToday),
+    perDay: money(ledger.perDay),
+    spentThisPeriod: money(ledger.spentThisPeriod),
+    pace: money(ledger.pace),
+    runsOutOn: ledger.runsOutOn ? isoDay(ledger.runsOutOn) : null,
+    spentByCategory: ledger.spentByCategory.map((c) => ({ ...c, total: money(c.total) })),
+    pay: payEntry
+      ? { id: payEntry.id, amount: money(toDecimalOrZero(payEntry.amount)) }
+      : null,
+    // Only asked when the pay is not in yet.
+    leftover: money(payEntry ? new Decimal(0) : leftover(ledger)),
+    owedToSavings: money(ledger.owedToSavings),
+    owedByPart: Object.fromEntries(
+      Object.entries(ledger.owedByPart).map(([key, value]) => [key, money(value)]),
+    ),
+    payBackOn: ledger.payBackOn,
+    payBackAmount: money(ledger.payBackAmount),
+  };
+}
+
+export async function savePlan(userId: string, input: SavePlanInput) {
+  const today = ledgerDay();
+  const { rows, plans } = await loadPlans(prisma, userId);
+  const first = plans.length === 0;
+  const setUpAt = first ? null : rows.reduce((a, b) => (a.createdAt < b.createdAt ? a : b)).createdAt;
+  // The first split always starts with the period already under way.
+  const period = payPeriod(today, input.payday);
+  const effectiveFrom = first || input.startNow ? period.start : period.end;
+  const data = {
+    monthlyIncome: input.monthlyIncome,
+    payday: input.payday,
+    buckets: input.buckets as unknown as Prisma.InputJsonValue,
+  };
+
+  // The pay already confirmed for the month under way stays that month's pay,
+  // even when the new payday moves where the month starts.
+  const paid = !first && input.startNow ? (await loadLedger(prisma, userId))?.payEntry : null;
+
+  await prisma.$transaction(async (tx) => {
+    // A change that was still waiting is replaced by this one.
+    await tx.allocationPlan.deleteMany({
+      where: { userId, effectiveFrom: { gt: today } },
+    });
+    if (first || input.startNow) {
+      await tx.allocationPlan.deleteMany({ where: { userId, effectiveFrom: { gt: effectiveFrom } } });
+    }
+    await tx.allocationPlan.upsert({
+      where: { userId_effectiveFrom: { userId, effectiveFrom } },
+      create: { userId, effectiveFrom, ...data },
+      update: data,
+    });
+    if (setUpAt) {
+      // When tracking began must survive plans being replaced.
+      await tx.allocationPlan.updateMany({ where: { userId, effectiveFrom }, data: { createdAt: setUpAt } });
+    } else {
+      await bringInThisPeriod(tx, userId, effectiveFrom, input);
+    }
+    if (paid) {
+      await tx.incomeEntry.update({ where: { id: paid.id }, data: { payPeriod: effectiveFrom } });
+    }
+    // The rest of the app reads pay from the profile.
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        salaryAmount: input.monthlyIncome,
+        paydayFrequency: 'monthly',
+        paydaySchedule: ordinal(input.payday),
+        dailyRate: null,
+        workdaysPerWeek: null,
+      },
+    });
+  });
+  return getSummary(userId);
+}
+
+/**
+ * Entries made earlier in the period, before there was a split: they came out of
+ * this month's money, so they are given their part.
+ */
+async function bringInThisPeriod(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  start: Date,
+  input: SavePlanInput,
+) {
+  const plan: Plan = {
+    effectiveFrom: start,
+    monthlyIncome: new Decimal(input.monthlyIncome),
+    payday: input.payday,
+    buckets: input.buckets as Bucket[],
+  };
+  const needs = plan.buckets.find((b) => b.kind === 'needs')!;
+  const savings = plan.buckets.find((b) => b.kind === 'savings')!;
+  const wants = plan.buckets.find((b) => b.kind === 'wants');
+
+  const expenses = await tx.expenseEntry.findMany({
+    where: { userId, bucketKey: null, spentAt: { gte: start } },
+    select: { id: true, categoryId: true, category: { select: { name: true } } },
+  });
+  const bills = await tx.billInstance.findMany({
+    where: { userId, expenseEntryId: { in: expenses.map((e) => e.id) } },
+    select: { expenseEntryId: true },
+  });
+  const isBill = new Set(bills.map((b) => b.expenseEntryId));
+  for (const expense of expenses) {
+    const bucketKey = isBill.has(expense.id)
+      ? needs.key
+      : bucketForCategory(plan, expense.categoryId, expense.category.name);
+    await tx.expenseEntry.update({ where: { id: expense.id }, data: { bucketKey } });
+  }
+
+  // Other money received. Pay itself is taken in when it is confirmed.
+  await tx.incomeEntry.updateMany({
+    where: {
+      userId,
+      bucketKey: null,
+      payPeriod: null,
+      receivedAt: { gte: start },
+      source: { notIn: PAY_SOURCES },
+    },
+    data: { bucketKey: (wants ?? savings).key },
+  });
+
+  // Money put toward goals this period, but not what was typed in as saved
+  // before the goal was made.
+  const row = await tx.allocationPlan.findFirst({
+    where: { userId, effectiveFrom: start },
+    select: { createdAt: true },
+  });
+  await tx.savingsContribution.updateMany({
+    where: {
+      userId,
+      contributedAt: { gte: start },
+      OR: [{ notes: null }, { notes: { not: 'Initial savings deposit' } }],
+    },
+    data: { createdAt: row!.createdAt },
+  });
+}
+
+/** Records the monthly pay for the current period, or changes its amount. */
+export async function confirmPay(userId: string, input: ConfirmPayInput) {
+  await prisma.$transaction(
+    async (tx) => {
+      const state = await loadLedger(tx, userId);
+      if (!state) throw new ValidationError('Finish your setup first.');
+      const { ledger, payEntry, today } = state;
+
+      if (payEntry) {
+        await tx.incomeEntry.update({ where: { id: payEntry.id }, data: { amount: input.amount } });
+        return;
+      }
+
+      const savings = ledger.buckets.find((b) => b.kind === 'savings')!.key;
+      if (input.leftoverTo) {
+        const target = ledger.buckets.find((b) => b.key === input.leftoverTo);
+        if (!target) throw new ValidationError('That part is not in your split.');
+        for (const bucket of ledger.buckets) {
+          // What is already in Savings stays saved.
+          if (bucket.key === savings || bucket.key === target.key || bucket.left.lte(0)) continue;
+          await tx.bucketMove.create({
+            data: {
+              userId,
+              fromKey: bucket.key,
+              toKey: target.key,
+              amount: money(bucket.left),
+              movedAt: today,
+              reason: 'leftover',
+              settledAt: new Date(),
+            },
+          });
+        }
+      }
+
+      // Pay already written down this period, before there was a split, is
+      // this month's pay. Making a second entry would count it twice.
+      const written = await tx.incomeEntry.findFirst({
+        where: {
+          userId,
+          status: 'posted',
+          bucketKey: null,
+          payPeriod: null,
+          source: { in: PAY_SOURCES },
+          receivedAt: { gte: ledger.period.start, lt: ledger.period.end },
+        },
+        orderBy: { receivedAt: 'desc' },
+        select: { id: true },
+      });
+      if (written) {
+        await tx.incomeEntry.update({
+          where: { id: written.id },
+          data: { amount: input.amount, payPeriod: ledger.period.start },
+        });
+      } else {
+        await tx.incomeEntry.create({
+          data: {
+            userId,
+            accountId: await defaultAccountId(tx, userId),
+            amount: input.amount,
+            source: PAY_SOURCE,
+            receivedAt: today,
+            payPeriod: ledger.period.start,
+          },
+        });
+      }
+
+      const covers = await tx.bucketMove.findMany({
+        where: { userId, reason: 'cover', fromKey: savings, settledAt: null },
+      });
+      // Asked on the payday card, the answer covers everything. From anywhere
+      // else, each follows its own "pay it back" switch.
+      const returning = covers.filter((c) => input.payBack ?? c.payBack);
+      if (returning.length > 0) {
+        // Paid back into Savings out of the part that ran short.
+        const owed = new Map<string, Decimal>();
+        for (const cover of returning) {
+          owed.set(cover.toKey, (owed.get(cover.toKey) ?? new Decimal(0)).plus(toDecimalOrZero(cover.amount)));
+        }
+        for (const [fromKey, amount] of owed) {
+          await tx.bucketMove.create({
+            data: {
+              userId,
+              fromKey,
+              toKey: savings,
+              amount: money(amount),
+              movedAt: today,
+              reason: 'payback',
+              settledAt: new Date(),
+            },
+          });
+        }
+      }
+      await tx.bucketMove.updateMany({
+        where: { id: { in: covers.map((c) => c.id) } },
+        data: { settledAt: new Date() },
+      });
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
+  return getSummary(userId);
+}
+
+export async function move(userId: string, input: MoveInput) {
+  await prisma.$transaction(
+    async (tx) => {
+      const state = await loadLedger(tx, userId);
+      if (!state) throw new ValidationError('Finish your setup first.');
+      const from = state.ledger.buckets.find((b) => b.key === input.fromKey);
+      const to = state.ledger.buckets.find((b) => b.key === input.toKey);
+      if (!from || !to) throw new ValidationError('That part is not in your split.');
+      if (from.left.lt(input.amount)) throw new ValidationError(`${from.name} does not have that much.`);
+      // Money going back to Savings pays off what was taken for that part, so
+      // payday does not ask for it a second time.
+      if (to.kind === 'savings') await settleCovers(tx, userId, to.key, from.key, new Decimal(input.amount));
+      await tx.bucketMove.create({
+        data: {
+          userId,
+          fromKey: from.key,
+          toKey: to.key,
+          amount: input.amount,
+          movedAt: state.today,
+          reason: from.kind === 'savings' ? 'cover' : 'move',
+        },
+      });
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
+  return getSummary(userId);
+}
+
+/** Marks up to `amount` of what `toKey` still owes `savingsKey` as given back. */
+async function settleCovers(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  savingsKey: string,
+  toKey: string,
+  amount: Decimal,
+) {
+  const covers = await tx.bucketMove.findMany({
+    where: { userId, reason: 'cover', fromKey: savingsKey, toKey, settledAt: null },
+    orderBy: { createdAt: 'asc' },
+  });
+  let remaining = amount;
+  for (const cover of covers) {
+    if (remaining.lte(0)) break;
+    const owed = toDecimalOrZero(cover.amount);
+    if (owed.lte(remaining)) {
+      await tx.bucketMove.update({ where: { id: cover.id }, data: { settledAt: new Date() } });
+      remaining = remaining.minus(owed);
+      continue;
+    }
+    // Part of it: split the record in two, so the balances stay as they were.
+    await tx.bucketMove.update({ where: { id: cover.id }, data: { amount: money(owed.minus(remaining)) } });
+    await tx.bucketMove.create({
+      data: {
+        userId,
+        fromKey: cover.fromKey,
+        toKey: cover.toKey,
+        amount: money(remaining),
+        movedAt: cover.movedAt,
+        reason: 'cover',
+        expenseEntryId: cover.expenseEntryId,
+        settledAt: new Date(),
+      },
+    });
+    remaining = new Decimal(0);
+  }
+}
+
+export async function setPayBack(userId: string, enabled: boolean) {
+  await prisma.bucketMove.updateMany({
+    where: { userId, reason: 'cover', settledAt: null },
+    data: { payBack: enabled },
+  });
+  return getSummary(userId);
+}
+
+/**
+ * The part a new expense comes out of: the one asked for when the split has it,
+ * otherwise the category's. Null before setup, and for money spent before the
+ * first split began.
+ */
+export async function bucketKeyFor(
+  db: Db,
+  userId: string,
+  categoryId: string,
+  asked?: string,
+  spentAt?: Date,
+) {
+  const { plans } = await loadPlans(db, userId);
+  if (plans.length === 0) return null;
+  if (spentAt && ledgerDay(spentAt) < plans[0].effectiveFrom) return null;
+  if (asked && planOn(plans, ledgerDay()).buckets.some((b) => b.key === asked)) return asked;
+  const category = await db.expenseCategory.findUnique({
+    where: { id: categoryId },
+    select: { name: true },
+  });
+  return bucketForCategory(planOn(plans, ledgerDay()), categoryId, category?.name ?? '');
+}
+
+/**
+ * When an expense is more than its part has left, moves the difference from the
+ * part the user chose. Call after the expense is saved, in the same transaction.
+ */
+export async function coverShortfall(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  expense: { id: string; bucketKey: string | null; spentAt: Date; amount: Prisma.Decimal | number | string },
+  coverFrom: string,
+) {
+  if (!expense.bucketKey || expense.bucketKey === coverFrom) return;
+  const state = await loadLedger(tx, userId);
+  if (!state) return;
+  const parts = state.ledger.buckets;
+  // A part since removed from the split counts in Wants.
+  const target =
+    parts.find((b) => b.key === expense.bucketKey) ??
+    parts.find((b) => b.kind === 'wants') ??
+    parts.find((b) => b.kind === 'savings')!;
+  const source = parts.find((b) => b.key === coverFrom);
+  if (!source) throw new ValidationError('That part is not in your split.');
+  if (target.key === source.key) return;
+  // `left` already includes this expense, so a negative value is the shortfall.
+  // Only this expense's share of it is covered here.
+  const short = Decimal.min(target.left.neg(), toDecimalOrZero(expense.amount));
+  if (short.lte(0)) return;
+  if (source.left.lt(short)) throw new ValidationError(`${source.name} does not have enough.`);
+  await tx.bucketMove.create({
+    data: {
+      userId,
+      fromKey: source.key,
+      toKey: target.key,
+      amount: money(short),
+      movedAt: ledgerDay(expense.spentAt),
+      reason: 'cover',
+      expenseEntryId: expense.id,
+    },
+  });
+}

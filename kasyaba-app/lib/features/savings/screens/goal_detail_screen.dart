@@ -60,7 +60,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
       context,
       title: 'Delete ${goal.name}?',
       message:
-          'This will delete the goal and its deposit tracking history. Your wallet balances remain untouched.',
+          'This will delete the goal and its deposit tracking history. The money goes back to your Savings.',
       confirmLabel: 'Delete',
       destructive: true,
     );

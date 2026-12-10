@@ -11,6 +11,15 @@ import 'package:kasyaba/core/utils/month_end.dart';
 int ceilDiv(int a, int b) => (a + b - 1) ~/ b;
 int c(double pesos) => (pesos * 100).round();
 
+/// The payday after [next] for "15th & 30th", worked out on its own: the 30th
+/// (or the last day of a shorter month) after the 15th, else the next 15th.
+DateTime followingPayday(DateTime next) {
+  final lastOfMonth = DateTime(next.year, next.month + 1, 0).day;
+  return next.day == 15
+      ? DateTime(next.year, next.month, min(30, lastOfMonth))
+      : DateTime(next.year, next.month + 1, 15);
+}
+
 void main() {
   test('3000 random scenarios match the integer-centavo reference', () {
     final r = Random(7);
@@ -100,7 +109,19 @@ void main() {
         }
       }
       final totalC = cashC - billsC - savingsC - plannedC;
-      final poolC = totalC < 0 ? 0 : totalC + spentTodayC;
+      // With payday 2 days away or less, bills due after it, up to the payday
+      // after, are set aside before the money is shared.
+      final following = followingPayday(next);
+      var heldC = 0;
+      if (days <= 2) {
+        for (final b in bills) {
+          final d = DateTime(b.dueDate.year, b.dueDate.month, b.dueDate.day);
+          if (b.status != 'paid' && d.isAfter(next) && !d.isAfter(following)) {
+            heldC += c(b.amount);
+          }
+        }
+      }
+      final poolC = totalC < 0 ? 0 : max(0, totalC + spentTodayC - heldC);
       final perDayC = poolC ~/ days; // floor
 
       final calc = calculateSafeToSpend(

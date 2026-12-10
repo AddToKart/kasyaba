@@ -132,7 +132,7 @@ void main() {
     expect(source, contains('Server-backed with offline cache'));
     expect(
       source,
-      contains('Daily math on-device; planning & forecasts on server'),
+      contains('Plain sums, on our server and your device'),
     );
     expect(source, contains('Online-first + on-device math'));
     expect(source, contains('encrypted in transit (HTTPS/TLS)'));

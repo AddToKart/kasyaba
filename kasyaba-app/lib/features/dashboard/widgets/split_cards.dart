@@ -1,0 +1,913 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../../app/theme/kasyaba_color_scheme.dart';
+import '../../../core/errors/error_messages.dart';
+import '../../../core/providers/allocation_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/split_math.dart';
+import '../../../core/utils/validated_input.dart';
+import '../../../shared/widgets/app_sheet.dart';
+import '../../../shared/widgets/kasyaba_toast.dart';
+import '../../../shared/widgets/pill_button.dart';
+import '../../setup/widgets/setup_widgets.dart';
+import '../../transactions/widgets/category_picker_sheet.dart'
+    show CategoryChoicePill;
+import 'move_money_sheet.dart';
+
+String _money(double value) => CurrencyFormatter.format(value);
+
+/// "₱100,000" without the centavos when there are none.
+String _short(double value) => CurrencyFormatter.format(
+  value,
+  decimalDigits: CurrencyFormatter.toCentavos(value) % 100 == 0 ? 0 : 2,
+);
+
+String _day(DateTime date) => DateFormat('MMM d').format(date);
+
+/// Runs a change and says why if it could not be saved.
+Future<void> _attempt(
+  BuildContext context,
+  Future<void> Function() change, {
+  String? done,
+}) async {
+  try {
+    await change();
+    if (done != null && context.mounted) {
+      KasyabaToast.showSuccess(context, done);
+    }
+  } catch (e) {
+    if (context.mounted) {
+      KasyabaToast.showError(
+        context,
+        friendlyErrorMessage(e, fallback: 'Could not save. Try again.'),
+      );
+    }
+  }
+}
+
+/// Asks for an amount; null when cancelled.
+Future<double?> askAmount(
+  BuildContext context, {
+  required String title,
+  double? initial,
+}) {
+  final controller = TextEditingController(
+    text: initial == null ? '' : NumberFormat('0.##').format(initial),
+  );
+  return showDialog<double>(
+    context: context,
+    builder: (dialogContext) {
+      void submit() {
+        final value = double.tryParse(
+          controller.text.replaceAll(',', '').trim(),
+        );
+        if (value != null && value > 0) {
+          Navigator.of(dialogContext).pop(value);
+        }
+      }
+
+      return AlertDialog(
+        title: Text(title),
+        content: TextField(
+          key: const ValueKey('amount-dialog-field'),
+          controller: controller,
+          autofocus: true,
+          keyboardType: kAmountKeyboard,
+          inputFormatters: [currencyAmountInputFormatter],
+          decoration: const InputDecoration(prefixText: '₱ '),
+          onSubmitted: (_) => submit(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(onPressed: submit, child: const Text('Save')),
+        ],
+      );
+    },
+  );
+}
+
+/// "Did you get paid?" Nothing counts as income until the user says yes.
+class PaydayCard extends ConsumerStatefulWidget {
+  const PaydayCard({super.key, required this.summary});
+
+  final SplitSummary summary;
+
+  @override
+  ConsumerState<PaydayCard> createState() => _PaydayCardState();
+}
+
+class _PaydayCardState extends ConsumerState<PaydayCard> {
+  double? _amount;
+
+  /// Where last month's leftover is gathered; null leaves it where it is.
+  String? _leftoverTo;
+  bool _saving = false;
+
+  Future<void> _confirm({required bool payBack}) async {
+    setState(() => _saving = true);
+    final amount = _amount ?? widget.summary.plan!.monthlyIncome;
+    await _attempt(
+      context,
+      () => ref
+          .read(splitActionsProvider)
+          .confirmPay(
+            amount: amount,
+            payBack: payBack,
+            leftoverTo: _leftoverTo,
+          ),
+      done: '${_short(amount)} added and split.',
+    );
+    if (mounted) setState(() => _saving = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    final summary = widget.summary;
+    final plan = summary.plan!;
+    final amount = _amount ?? plan.monthlyIncome;
+    final isToday = summary.periodStart == summary.today;
+    final owed = summary.owedToSavings;
+
+    return SetupCard(
+      key: const ValueKey('payday-card'),
+      borderColor: colors.success,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${_day(summary.periodStart).toUpperCase()} · PAYDAY',
+            style: setupMuted(
+              context,
+              12,
+            ).copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isToday ? 'Did you get paid today?' : 'Did you get paid?',
+            style: setupDisplay(context, 22),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Your pay: +${_short(amount)}',
+                style: setupStrong(context, 14).copyWith(color: colors.success),
+              ),
+              TextButton(
+                key: const ValueKey('payday-change-amount'),
+                onPressed: () async {
+                  final value = await askAmount(
+                    context,
+                    title: 'How much did you get?',
+                    initial: amount,
+                  );
+                  if (value != null && mounted) {
+                    setState(() => _amount = value);
+                  }
+                },
+                child: const Text('Different amount'),
+              ),
+            ],
+          ),
+          if (summary.leftover > 0) ...[
+            const SizedBox(height: 6),
+            Text(
+              'You still have ${_money(summary.leftover)} from before. Where '
+              'should it go?',
+              style: setupMuted(context, 13),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                CategoryChoicePill(
+                  key: const ValueKey('leftover-keep'),
+                  label: 'Keep it where it is',
+                  isSelected: _leftoverTo == null,
+                  onTap: () => setState(() => _leftoverTo = null),
+                ),
+                for (final part in summary.parts)
+                  CategoryChoicePill(
+                    key: ValueKey(
+                      part.isSavings ? 'leftover-save' : 'leftover-${part.key}',
+                    ),
+                    label: 'Move to ${part.name}',
+                    isSelected: _leftoverTo == part.key,
+                    onTap: () => setState(() => _leftoverTo = part.key),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (owed > 0) ...[
+            Text(
+              'Pay back ${_short(owed)} to ${summary.savings?.name}?',
+              style: setupStrong(context, 16),
+            ),
+            Text(
+              'You used it when your money ran out.',
+              style: setupMuted(context, 13),
+            ),
+            const SizedBox(height: 10),
+            Text('THIS MONTH\'S SPLIT', style: setupMuted(context, 11)),
+            for (final (i, part) in plan.parts.indexed)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(part.name, style: setupMuted(context, 14)),
+                    ),
+                    Text(
+                      _short(
+                        splitAmounts(amount, plan.parts)[i] +
+                            (part.isSavings ? owed : 0) -
+                            (summary.owedByPart[part.key] ?? 0),
+                      ),
+                      key: ValueKey('payback-preview-${part.key}'),
+                      style: setupStrong(context, 14),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 12),
+            PillButton(
+              label: 'Yes, pay it back',
+              isLoading: _saving,
+              onPressed: _saving ? null : () => _confirm(payBack: true),
+            ),
+            const SizedBox(height: 8),
+            PillButton(
+              label: 'Not this time',
+              variant: PillButtonVariant.secondary,
+              onPressed: _saving ? null : () => _confirm(payBack: false),
+            ),
+          ] else
+            PillButton(
+              label: 'Yes, I got paid',
+              isLoading: _saving,
+              onPressed: _saving ? null : () => _confirm(payBack: true),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The hero: what is left to spend, and what that is a day.
+class LeftToSpendCard extends StatelessWidget {
+  const LeftToSpendCard({
+    super.key,
+    required this.summary,
+    required this.isVisible,
+    required this.onToggleVisibility,
+    required this.onExplain,
+  });
+
+  final SplitSummary summary;
+  final bool isVisible;
+  final VoidCallback onToggleVisibility;
+  final VoidCallback onExplain;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    final left = summary.spendable;
+    final total = left + summary.spentThisPeriod;
+    final share = total > 0 ? (left / total).clamp(0.0, 1.0) : 0.0;
+    final usedUp = summary.isPaid && CurrencyFormatter.isZero(left);
+    final low =
+        summary.isPaid && !usedUp && (summary.runsOutOn != null || share < 0.2);
+    final badge = usedUp
+        ? 'Used up'
+        : low
+        ? 'Running low'
+        : null;
+    final tone = usedUp ? colors.danger : colors.warning;
+    // Rounded down: the days must never add up to more than there is.
+    final aDay = (CurrencyFormatter.toCentavos(left) ~/ summary.daysLeft) / 100;
+    String shown(double value) => isVisible ? _short(value) : '₱•••••';
+
+    return SetupCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              // The label and eye take the room the badge does not need.
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'LEFT TO SPEND',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: setupMuted(context, 12).copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('left-to-spend-visibility'),
+                      tooltip: isVisible ? 'Hide amounts' : 'Show amounts',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: onToggleVisibility,
+                      icon: Icon(
+                        isVisible
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 18,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (badge != null)
+                Container(
+                  key: const ValueKey('left-to-spend-badge'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tone.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    badge,
+                    style: setupStrong(context, 12).copyWith(color: tone),
+                  ),
+                ),
+            ],
+          ),
+          Semantics(
+            button: true,
+            hint: 'Shows how this is worked out',
+            child: InkWell(
+              onTap: onExplain,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: shown(left),
+                        style: setupDisplay(context, 40),
+                      ),
+                      TextSpan(
+                        text: '  of ${shown(total)}',
+                        style: setupMuted(context, 14),
+                      ),
+                    ],
+                  ),
+                  key: const ValueKey('left-to-spend-amount'),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SplitBar(shares: [(colors.textPrimary, share * 100)]),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Icon(
+                Icons.calendar_today_outlined,
+                size: 18,
+                color: colors.textSecondary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  !summary.isPaid
+                      ? 'Confirm your pay to see your daily amount.'
+                      : 'About ${shown(aDay)} a day until '
+                            '${_day(summary.periodEnd)}',
+                  key: const ValueKey('left-to-spend-daily'),
+                  style: setupStrong(context, 14),
+                ),
+              ),
+            ],
+          ),
+          if (summary.spentToday > 0)
+            Padding(
+              padding: const EdgeInsets.only(left: 28, top: 2),
+              child: Text(
+                'Spent today ${shown(summary.spentToday)}',
+                style: setupMuted(context, 13),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown while money taken from Savings has not been given back.
+class SavingsUsedCard extends ConsumerWidget {
+  const SavingsUsedCard({super.key, required this.summary});
+
+  final SplitSummary summary;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.kColors;
+    final savings = summary.savings!;
+    final owed = _short(summary.owedToSavings);
+    return SetupCard(
+      key: const ValueKey('savings-used-card'),
+      borderColor: colors.danger,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'You used $owed of your ${savings.name.toLowerCase()}',
+            style: setupStrong(context, 15),
+          ),
+          Text(
+            '${savings.name}: ${_short(savings.left)} left',
+            style: setupMuted(context, 13),
+          ),
+          SwitchListTile(
+            key: const ValueKey('pay-back-switch'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'Pay it back on ${_day(summary.periodEnd)}',
+              style: setupStrong(context, 14),
+            ),
+            subtitle: Text(
+              'We will put $owed back into ${savings.name} on payday.',
+              style: setupMuted(context, 12),
+            ),
+            value: summary.payBackOn,
+            onChanged: (on) => _attempt(
+              context,
+              () => ref.read(splitActionsProvider).setPayBack(on),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A part with less money than its bills or spending need. The user picks which
+/// part makes up the difference.
+class ShortPartCard extends ConsumerWidget {
+  const ShortPartCard({super.key, required this.summary, required this.part});
+
+  final SplitSummary summary;
+  final SplitPart part;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.kColors;
+    final short = -part.left;
+    final sources = [
+      for (final p in summary.parts)
+        if (p.key != part.key && p.left > 0) p,
+    ];
+    return SetupCard(
+      key: ValueKey('short-${part.key}'),
+      borderColor: colors.danger,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${part.name} is short by ${_money(short)}',
+            style: setupStrong(context, 15),
+          ),
+          Text(
+            sources.isEmpty
+                ? 'Add money, or move a bill to next month.'
+                : 'Choose where to take it from.',
+            style: setupMuted(context, 13),
+          ),
+          if (sources.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final source in sources)
+                  OutlinedButton(
+                    onPressed: () => _attempt(
+                      context,
+                      () => ref
+                          .read(splitActionsProvider)
+                          .move(
+                            fromKey: source.key,
+                            toKey: part.key,
+                            amount: short < source.left ? short : source.left,
+                          ),
+                    ),
+                    child: Text('${source.name} (${_short(source.left)})'),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// How much went out this month, on what, and where this pace leads.
+class SpendingHabitsCard extends StatelessWidget {
+  const SpendingHabitsCard({
+    super.key,
+    required this.summary,
+    required this.onSeeAll,
+  });
+
+  final SplitSummary summary;
+  final VoidCallback onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    final spent = summary.spentThisPeriod;
+    final shades = [
+      colors.textPrimary,
+      colors.accentTeal,
+      colors.accentViolet,
+      colors.warning,
+    ];
+    final top = summary.byCategory.take(3).toList();
+    final rest = summary.byCategory
+        .skip(3)
+        .fold<double>(0, (sum, c) => sum + c.total);
+    final rows = [
+      for (var i = 0; i < top.length; i++)
+        (shades[i], top[i].name, top[i].total),
+      if (rest > 0) (shades[3], 'Everything else', rest),
+    ];
+    final runsOut = summary.runsOutOn;
+
+    return SetupCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: _short(spent), style: setupDisplay(context, 26)),
+                TextSpan(
+                  text: '  spent this month',
+                  style: setupMuted(context, 13),
+                ),
+              ],
+            ),
+            key: const ValueKey('spent-this-month'),
+          ),
+          const SizedBox(height: 10),
+          if (rows.isEmpty)
+            Text(
+              'Nothing spent yet this month.',
+              style: setupMuted(context, 14),
+            )
+          else ...[
+            SplitBar(
+              shares: [
+                for (final (color, _, total) in rows)
+                  (color, spent > 0 ? total / spent * 100 : 0),
+              ],
+            ),
+            for (final (color, name, total) in rows)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(name, style: setupMuted(context, 14))),
+                    Text(_short(total), style: setupStrong(context, 14)),
+                  ],
+                ),
+              ),
+          ],
+          if (runsOut != null) ...[
+            const SizedBox(height: 12),
+            SetupCard(
+              key: const ValueKey('pace-warning'),
+              borderColor: colors.warning,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'At this pace, your money runs out around '
+                    '${_day(runsOut)}.',
+                    style: setupStrong(context, 14),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'That is ${_days(summary.periodEnd.difference(runsOut).inDays)} '
+                    'before payday. You spend about '
+                    '${_short(summary.pace.floorToDouble())} a day, and only '
+                    '${_short(summary.spendable)} is left. Try to keep it near '
+                    '${_short((summary.spendable / summary.daysLeft).floorToDouble())} '
+                    'a day.',
+                    style: setupMuted(context, 13),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: onSeeAll,
+            child: const Text('See where it went'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _days(int n) => n == 1 ? '1 day' : '$n days';
+}
+
+/// The monthly pay and what each part has left.
+class SplitBreakdownCard extends ConsumerWidget {
+  const SplitBreakdownCard({
+    super.key,
+    required this.summary,
+    required this.onExplain,
+  });
+
+  final SplitSummary summary;
+  final VoidCallback onExplain;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.kColors;
+    final plan = summary.plan!;
+    final pay = summary.payAmount ?? plan.monthlyIncome;
+    return SetupCard(
+      key: const ValueKey('split-breakdown'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Monthly pay',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: setupMuted(context, 13),
+                      ),
+                    ),
+                    if (summary.isPaid)
+                      IconButton(
+                        key: const ValueKey('edit-pay-received'),
+                        tooltip: 'Edit pay received',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          Icons.edit_outlined,
+                          size: 16,
+                          color: colors.textMuted,
+                        ),
+                        onPressed: () async {
+                          final value = await askAmount(
+                            context,
+                            title: 'Pay you received',
+                            initial: pay,
+                          );
+                          if (value == null || !context.mounted) return;
+                          await _attempt(
+                            context,
+                            () => ref
+                                .read(splitActionsProvider)
+                                .confirmPay(amount: value),
+                            done: 'Pay updated.',
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+              Text(_short(pay), style: setupStrong(context, 16)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SplitBar(
+            shares: [
+              for (var i = 0; i < plan.parts.length; i++)
+                (
+                  partColor(context, plan.parts[i].kind, i),
+                  plan.parts[i].percent,
+                ),
+            ],
+          ),
+          for (var i = 0; i < summary.parts.length; i++)
+            _row(context, summary.parts[i], i, pay),
+          if (summary.pending != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                'Your new split starts on '
+                '${_day(summary.pending!.effectiveFrom)}.',
+                style: setupMuted(context, 12),
+              ),
+            ),
+          const SizedBox(height: 4),
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              if (summary.parts.any((p) => p.left > 0))
+                TextButton(
+                  key: const ValueKey('move-money'),
+                  onPressed: () => _moveMoney(context, ref),
+                  child: const Text('Move money'),
+                ),
+              TextButton(
+                key: const ValueKey('how-we-got-this'),
+                onPressed: onExplain,
+                child: const Text('How we got this'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _moveMoney(BuildContext context, WidgetRef ref) async {
+    final move = await showMoveMoneySheet(context, summary);
+    if (move == null || !context.mounted) return;
+    await _attempt(
+      context,
+      () => ref
+          .read(splitActionsProvider)
+          .move(
+            fromKey: move.from.key,
+            toKey: move.to.key,
+            amount: move.amount,
+          ),
+      done:
+          'Moved ${_short(move.amount)} from ${move.from.name} to '
+          '${move.to.name}.',
+    );
+  }
+
+  Widget _row(BuildContext context, SplitPart part, int index, double pay) {
+    final share = splitAmounts(pay, summary.parts)[index];
+    final String note;
+    if (!summary.isPaid) {
+      note = partPurpose(part.kind).toLowerCase();
+    } else if (part.isSavings) {
+      note =
+          '${_short(part.left)} saved'
+          '${part.note.isEmpty ? '' : ' · ${part.note}'}';
+    } else if (part.reserved > 0) {
+      note = '${_short(part.left)} left · ${_short(part.reserved)} for bills';
+    } else {
+      note = '${_short(part.left)} left';
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: partColor(context, part.kind, index),
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(part.name, style: setupStrong(context, 14)),
+                Text(
+                  '${percentText(part.percent)}% · $note',
+                  key: ValueKey('split-note-${part.key}'),
+                  style: setupMuted(context, 12),
+                ),
+              ],
+            ),
+          ),
+          Text(_short(share), style: setupStrong(context, 14)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Every number on Home as a worked sum with the user's own amounts.
+Future<void> showSplitExplanation(BuildContext context, SplitSummary summary) {
+  final plan = summary.plan!;
+  final pay = summary.payAmount ?? plan.monthlyIncome;
+  final spending = [
+    for (final p in summary.parts)
+      if (!p.isSavings) p,
+  ];
+  final sections = <(String, List<String>)>[
+    (
+      'Each part of your pay',
+      [
+        for (final (i, p) in plan.parts.indexed)
+          '${p.name}: ${_money(pay)} × ${percentText(p.percent)}% = '
+              '${_money(splitAmounts(pay, plan.parts)[i])}',
+      ],
+    ),
+    if (summary.isPaid)
+      (
+        'What is left in each part',
+        [
+          for (final p in summary.parts)
+            p.reserved > 0
+                ? '${p.name}: ${_money(p.balance)} in it − '
+                      '${_money(p.reserved)} for unpaid bills = '
+                      '${_money(p.left)}'
+                : '${p.name}: ${_money(p.left)}',
+          'Money not spent last month stays in its part until you move it.',
+        ],
+      ),
+    if (summary.isPaid)
+      (
+        'Left to spend',
+        [
+          '${spending.map((p) => '${p.name} ${_money(p.left)}').join(' + ')} '
+              '= ${_money(summary.spendable)}',
+          'Savings is not counted.',
+        ],
+      ),
+    if (summary.isPaid)
+      (
+        'About a day',
+        [
+          '${_money(summary.spendable)} ÷ ${summary.daysLeft} days until '
+              '${_day(summary.periodEnd)} = '
+              '${_money((CurrencyFormatter.toCentavos(summary.spendable) ~/ summary.daysLeft) / 100)}, '
+              'rounded down to the centavo.',
+        ],
+      ),
+    if (summary.runsOutOn != null)
+      (
+        'When it runs out',
+        [
+          'You have spent ${_money(summary.spentThisPeriod)} this month, about '
+              '${_money(summary.pace)} a day.',
+          '${_money(summary.spendable)} ÷ ${_money(summary.pace)} lasts until '
+              '${_day(summary.runsOutOn!)}.',
+        ],
+      ),
+  ];
+
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) => AppSheet(
+      padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('How we got this', style: setupDisplay(sheetContext, 22)),
+          for (final (title, lines) in sections) ...[
+            const SizedBox(height: 16),
+            Text(title, style: setupStrong(sheetContext, 15)),
+            for (final line in lines)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(line, style: setupMuted(sheetContext, 14)),
+              ),
+          ],
+          const SizedBox(height: 18),
+          PillButton(
+            label: 'Got it',
+            onPressed: () => Navigator.of(sheetContext).pop(),
+          ),
+        ],
+      ),
+    ),
+  );
+}

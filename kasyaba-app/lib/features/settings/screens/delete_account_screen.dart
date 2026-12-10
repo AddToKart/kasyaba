@@ -209,7 +209,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '• Your account and profile\n• All transactions, goals, bills and budgets\n• Every account and wallet',
+                        '• Your account and profile\n• All transactions, goals and bills\n• Your monthly split',
                         style: GoogleFonts.dmSans(
                           fontSize: 14,
                           fontWeight: FontWeight.w400,

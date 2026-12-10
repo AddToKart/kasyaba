@@ -3,6 +3,7 @@ import { prisma } from '../../config/database';
 import { ConflictError, NotFoundError } from '../../lib/errors';
 import { ledgerDay } from '../../lib/ledger-time';
 import { endOfZonedDay, startOfZonedDay, zonedDateAnchorUtc } from '../../lib/zoned-dates';
+import { defaultAccountId } from '../accounts/default-account';
 import type { CreateBillTemplateInput, UpdateBillTemplateInput } from './validation';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -148,6 +149,7 @@ export async function createBillTemplate(userId: string, input: CreateBillTempla
       endsOn: input.endsOn ? new Date(input.endsOn) : null,
       reminderLeadDays: input.reminderLeadDays,
       isActive: input.isActive,
+      bucketKey: input.bucketKey ?? null,
     },
   });
   await generateBillInstances(userId);
@@ -195,6 +197,10 @@ export async function updateBillTemplate(userId: string, id: string, input: Upda
 export async function archiveBillTemplate(userId: string, id: string) {
   const existing = await prisma.billTemplate.findFirst({ where: { id, userId } });
   if (!existing) throw new NotFoundError('Bill template not found');
+  // A removed bill is no longer set aside. Paid and cancelled ones stay as history.
+  await prisma.billInstance.deleteMany({
+    where: { userId, templateId: id, status: { notIn: ['paid', 'cancelled'] } },
+  });
   return prisma.billTemplate.update({
     where: { id },
     data: { isActive: false },
@@ -231,6 +237,7 @@ export async function listBills(userId: string, query: Record<string, any>) {
             reminderLeadDays: true,
             // When the last payment of a loan or installment falls.
             endsOn: true,
+            bucketKey: true,
           },
         },
       },
@@ -240,13 +247,23 @@ export async function listBills(userId: string, query: Record<string, any>) {
   return { rows, page, limit, total };
 }
 
-export async function markBillPaid(userId: string, billId: string, accountId: string) {
+export async function markBillPaid(userId: string, billId: string, accountId?: string) {
   return prisma.$transaction(async (tx) => {
-    const account = await tx.financialAccount.findFirst({
-      where: { id: accountId, userId, isArchived: false },
-      select: { id: true },
-    });
+    const account = accountId
+      ? await tx.financialAccount.findFirst({
+          where: { id: accountId, userId, isArchived: false },
+          select: { id: true },
+        })
+      : { id: await defaultAccountId(tx, userId) };
     if (!account) throw new NotFoundError('Account not found');
+    // Bills come out of the part kept for them.
+    // The split in use today, not one still waiting for payday.
+    const plan = await tx.allocationPlan.findFirst({
+      where: { userId, effectiveFrom: { lte: ledgerDay() } },
+      orderBy: { effectiveFrom: 'desc' },
+      select: { buckets: true },
+    });
+    const parts = (plan?.buckets ?? []) as unknown as { key: string; kind: string }[];
 
     const bill = await tx.billInstance.findFirst({ where: { id: billId, userId } });
     if (!bill) throw new NotFoundError('Bill not found');
@@ -263,13 +280,19 @@ export async function markBillPaid(userId: string, billId: string, accountId: st
     if (claimed.count !== 1) throw new ConflictError('Bill is already paid');
 
     let categoryId: string | null = null;
+    let chosenPart: string | null = null;
     if (bill.templateId) {
       const template = await tx.billTemplate.findFirst({
         where: { id: bill.templateId, userId },
-        select: { categoryId: true },
+        select: { categoryId: true, bucketKey: true },
       });
       categoryId = template?.categoryId ?? null;
+      chosenPart = template?.bucketKey ?? null;
     }
+    const bucketKey =
+      parts.find((p) => p.key === chosenPart)?.key ??
+      parts.find((p) => p.kind === 'needs')?.key ??
+      null;
 
     if (categoryId) {
       const category = await tx.expenseCategory.findFirst({
@@ -288,6 +311,7 @@ export async function markBillPaid(userId: string, billId: string, accountId: st
       data: {
         userId,
         accountId: account.id,
+        bucketKey,
         categoryId,
         amount: bill.amount,
         description: `${bill.name} (paid bill)`,
@@ -385,7 +409,12 @@ export async function generateBillInstances(userId: string, monthsAhead = 2) {
         if (occurrence > endDate) break;
         if (template.endsOn && occurrence > template.endsOn) break;
 
-        if (occurrence >= startsOn && occurrence >= todayAnchorUtc) {
+        // A first due date that passed earlier this month is still owed, so
+        // it is made too and shows as overdue until it is paid.
+        const justStarted =
+          occurrence.getTime() === startsOn.getTime() &&
+          todayAnchorUtc.getTime() - occurrence.getTime() <= 31 * DAY_MS;
+        if (occurrence >= startsOn && (occurrence >= todayAnchorUtc || justStarted)) {
           await upsertBillInstance(userId, template, occurrence, created);
         }
 

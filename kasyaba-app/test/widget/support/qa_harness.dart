@@ -21,6 +21,7 @@ import 'package:kasyaba/app/theme/kasyaba_tokens.dart';
 import 'package:kasyaba/core/api/api_client.dart';
 import 'package:kasyaba/core/auth/auth_provider.dart';
 import 'package:kasyaba/core/database/database.dart';
+import 'package:kasyaba/core/providers/allocation_provider.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/core/storage/secure_storage_service.dart';
 import 'package:kasyaba/shared/widgets/app_sheet.dart';
@@ -203,6 +204,9 @@ class QaFakeHttpClientAdapter implements HttpClientAdapter {
     if (request.method.toUpperCase() == 'GET') {
       if (request.path == '/auth/me') {
         return QaHttpResponse.ok(<String, dynamic>{'data': authProfile});
+      }
+      if (request.path == '/allocation') {
+        return QaHttpResponse.ok(<String, dynamic>{'data': qaSplitJson()});
       }
       if (request.path == '/auth/export') {
         return QaHttpResponse.ok(<String, dynamic>{'data': sampleBackup});
@@ -583,6 +587,74 @@ PlanningOverview qaDefaultPlanningOverview() {
   );
 }
 
+/// The server's answer for a user with a split: ₱100,000 on the 30th, Needs
+/// 65%, Savings 25%, Wants 10%, pay confirmed.
+Map<String, dynamic> qaSplitJson({
+  bool paid = true,
+  double needsLeft = 0,
+  double savingsLeft = 25000,
+  double wantsLeft = 1200,
+  double owedToSavings = 0,
+}) {
+  Map<String, dynamic> part(
+    String key,
+    String name,
+    double percent,
+    double amount,
+    double left, [
+    double spent = 0,
+  ]) => <String, dynamic>{
+    'key': key,
+    'name': name,
+    'kind': key,
+    'percent': percent,
+    'categoryIds': <String>[],
+    'amount': amount,
+    'balance': left + (key == 'needs' ? 65000 : 0),
+    'reserved': key == 'needs' ? 65000 : 0,
+    'left': left,
+    'spent': spent,
+  };
+  final now = DateTime.now();
+  String day(DateTime d) => d.toIso8601String().substring(0, 10);
+  final payday = DateTime(now.year, now.month + 1, 28);
+  final parts = [
+    part('needs', 'Needs', 65, 65000, needsLeft),
+    part('savings', 'Savings', 25, 25000, savingsLeft),
+    part('wants', 'Wants', 10, 10000, wantsLeft, 8800),
+  ];
+  return <String, dynamic>{
+    'configured': true,
+    'today': day(now),
+    'plan': <String, dynamic>{
+      'effectiveFrom': day(DateTime(now.year, now.month, 1)),
+      'monthlyIncome': 100000,
+      'payday': 28,
+      'buckets': parts,
+    },
+    'period': <String, dynamic>{
+      'start': day(DateTime(now.year, now.month, 1)),
+      'end': day(payday),
+      'daysLeft': 12,
+    },
+    'buckets': parts,
+    'spendable': needsLeft + wantsLeft,
+    'spentToday': 0,
+    'perDay': (needsLeft + wantsLeft) / 12,
+    'spentThisPeriod': 8800,
+    'pace': 490,
+    'spentByCategory': <Map<String, dynamic>>[
+      {'categoryId': 'c1', 'name': 'Food', 'total': 5200},
+    ],
+    'pay': paid ? <String, dynamic>{'id': 'qa-pay', 'amount': 100000} : null,
+    'leftover': 0,
+    'owedToSavings': owedToSavings,
+    'owedByPart': <String, dynamic>{},
+    'payBackOn': owedToSavings > 0,
+    'payBackAmount': owedToSavings,
+  };
+}
+
 /// A complete, deterministic set of financial providers for screen mounts.
 List<Override> qaDefaultDataOverrides({
   UserProfile? profile,
@@ -595,6 +667,7 @@ List<Override> qaDefaultDataOverrides({
   PlanningOverview? planning,
   List<TransactionEntry>? transactions,
   List<Category>? categories,
+  SplitSummary? split,
 }) {
   final resolvedProfile = profile ?? qaDefaultProfile();
   final resolvedAccounts = accounts ?? const <Account>[qaDefaultAccount, qaSecondAccount];
@@ -611,6 +684,9 @@ List<Override> qaDefaultDataOverrides({
       transactions ?? const <TransactionEntry>[];
 
   return <Override>[
+    allocationProvider.overrideWith(
+      (ref) async => split ?? SplitSummary.fromJson(qaSplitJson()),
+    ),
     plannedTransactionsProvider.overrideWith(
       (ref) async => const <TransactionEntry>[],
     ),

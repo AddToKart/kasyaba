@@ -9,28 +9,16 @@ void main() {
   testWidgets('the "?" opens the formula behind a number', (tester) async {
     await QaHarness().pumpScreen(
       tester,
-      Scaffold(body: Center(child: Formulas.safeToSpend)),
+      Scaffold(body: Center(child: Formulas.leftToSpend)),
     );
 
     expect(find.text('How we calculate'), findsNothing);
     await tester.tap(find.byIcon(Icons.help_outline_rounded));
     await qaSettle(tester);
 
-    expect(find.text('Money after bills'), findsOneWidget);
+    expect(find.text('Left to spend'), findsOneWidget);
     expect(find.text('How we calculate'), findsOneWidget);
-    expect(find.text('− bills due before your next pay'), findsOneWidget);
-  });
-
-  testWidgets('daily budget names its formula', (tester) async {
-    await QaHarness().pumpScreen(
-      tester,
-      Scaffold(body: Center(child: Formulas.dailyLimit)),
-    );
-
-    await tester.tap(find.byIcon(Icons.help_outline_rounded));
-    await qaSettle(tester);
-
-    expect(find.text('Money after bills ÷ days until your next pay'), findsOneWidget);
+    expect(find.text('+ left in Wants'), findsOneWidget);
   });
 
   testWidgets('"How we calculate" lists every formula and can be searched', (
@@ -43,8 +31,8 @@ void main() {
     );
 
     // Every formula is on the page, with its lines.
-    expect(find.text('Daily budget'), findsOneWidget);
-    expect(find.text('Money after bills ÷ days until your next pay'), findsOneWidget);
+    expect(find.text('About a day'), findsOneWidget);
+    expect(find.text('Left to spend ÷ days until payday, counting today'), findsOneWidget);
     for (final item in Formulas.all) {
       await tester.scrollUntilVisible(
         find.text(item.title),
@@ -54,7 +42,7 @@ void main() {
       expect(find.text(item.title), findsWidgets, reason: item.title);
     }
     await tester.scrollUntilVisible(
-      find.text('Daily budget'),
+      find.text('About a day'),
       -300,
       scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first,
     );
@@ -62,7 +50,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('formulas-search')), 'interest');
     await qaSettle(tester);
     expect(find.text('Total interest'), findsOneWidget);
-    expect(find.text('Daily budget'), findsNothing);
+    expect(find.text('About a day'), findsNothing);
 
     // Each card can show a worked example, e.g. a ₱50,000 phone.
     await tester.enterText(find.byKey(const ValueKey('formulas-search')), 'phone');

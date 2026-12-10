@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/auth/auth_provider.dart';
+import 'package:kasyaba/core/providers/allocation_provider.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/features/settings/screens/settings_screen.dart';
 import 'package:kasyaba/features/settings/screens/backup_export_screen.dart';
 import 'package:kasyaba/features/settings/widgets/data_backup_sheets.dart';
+
+import 'support/qa_harness.dart';
 
 class FakeAuthNotifier extends StateNotifier<AuthState>
     implements AuthNotifier {
@@ -39,6 +42,9 @@ void main() {
           ProviderScope(
             overrides: [
               userProfileProvider.overrideWith((ref) async => testProfile),
+              allocationProvider.overrideWith(
+                (ref) async => SplitSummary.fromJson(qaSplitJson()),
+              ),
               budgetStatusProvider.overrideWith(
                 (ref) async => BudgetStatus.empty(),
               ),
@@ -64,20 +70,15 @@ void main() {
         expect(find.text('Kurt C.'), findsOneWidget);
         expect(find.text('kurt@kasyaba.ph'), findsOneWidget);
 
-        // My setup: the answers from the quick setup, each with Edit.
+        // One row leads to everything entered in quick setup.
         expect(find.text('My setup'), findsOneWidget);
-        expect(find.text('Edit'), findsNWidgets(4));
-        expect(
-          find.text('₱50,000.00, 2 times a month (15th and 30th)'),
-          findsOneWidget,
-        );
-        expect(find.textContaining('Next: '), findsOneWidget);
+        expect(find.textContaining('₱100,000.00 a month'), findsOneWidget);
+        expect(find.text('I am'), findsOneWidget);
 
         expect(find.text('NOTIFICATIONS'), findsOneWidget);
         expect(find.text('Notifications'), findsOneWidget);
         expect(find.text('MORE'), findsOneWidget);
-        // Accounts and categories are no longer on the Profile: wallets are edited
-        // in My setup.
+        // Accounts and categories are no longer on the Profile.
         expect(find.text('Accounts and wallets'), findsNothing);
         expect(find.text('Categories'), findsNothing);
 

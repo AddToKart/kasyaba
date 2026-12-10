@@ -41,25 +41,19 @@ void main() {
         ),
       ];
 
-      final accountNames = {
-        'acc-1': 'BDO Checking',
-        'acc-2': 'Maya Wallet',
-      };
-
       final csv = DataExportHelper.generateTransactionsCsv(
         transactions: transactions,
-        accountNames: accountNames,
       );
 
       final lines = csv.trim().split('\n');
       expect(lines.length, 4); // Header + 3 entries
-      expect(lines[0], 'Date,Type,Description,Category,Amount (PHP),Account / Wallet,Notes,Status');
+      expect(lines[0], 'Date,Type,Description,Category,Amount (PHP),Notes,Status');
       // Entry 1
-      expect(lines[1], contains('2026-10-15,EXPENSE,"Grocery, Market & Snacks",Food & Dining,-1540.50,BDO Checking,"Weekly groceries ""SM""",POSTED'));
+      expect(lines[1], contains('2026-10-15,EXPENSE,"Grocery, Market & Snacks",Food & Dining,-1540.50,"Weekly groceries ""SM""",POSTED'));
       // Entry 2
-      expect(lines[2], contains('2026-10-16,INCOME,Consulting Pay,Salary,+25000.00,Maya Wallet,Milestone 2,POSTED'));
+      expect(lines[2], contains('2026-10-16,INCOME,Consulting Pay,Salary,+25000.00,Milestone 2,POSTED'));
       // Entry 3
-      expect(lines[3], contains('2026-10-16,TRANSFER,Transfer to GCash,Transfer,3000.00,BDO Checking,,POSTED'));
+      expect(lines[3], contains('2026-10-16,TRANSFER,Transfer to GCash,Transfer,3000.00,,POSTED'));
     });
   });
 

@@ -7,19 +7,14 @@
 // `showModalBottomSheet` to `showKasyabaSheet` without wrapping their content
 // in `AppSheet`). Those failures are intentional regression findings.
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kasyaba/core/providers/api_providers.dart';
-import 'package:kasyaba/features/accounts/screens/accounts_screen.dart';
 import 'package:kasyaba/features/bills/screens/bills_screen.dart';
-import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
 import 'package:kasyaba/features/savings/widgets/goal_deposit_sheet.dart';
 import 'package:kasyaba/features/settings/screens/backup_export_screen.dart';
 import 'package:kasyaba/features/settings/screens/privacy_about_screen.dart';
-import 'package:kasyaba/features/settings/screens/settings_screen.dart';
-import 'package:kasyaba/features/transactions/screens/add_transaction_screen.dart';
 import 'package:kasyaba/features/transactions/screens/transactions_screen.dart';
 
 import 'package:kasyaba/shared/widgets/pill_button.dart';
@@ -108,34 +103,6 @@ void main() {
     qaExpectAppSheetChrome(tester);
   });
 
-  testWidgets('add-transaction transfer list uses the shared AppSheet chrome', (
-    tester,
-  ) async {
-    final harness = QaHarness();
-    await harness.pumpScreen(
-      tester,
-      const AddTransactionScreen(initialType: 'transfer'),
-      overrides: <Override>[
-        accountsProvider.overrideWith(
-          (ref) async => const <Account>[qaDefaultAccount],
-        ),
-        accountBalancesProvider.overrideWith(
-          (ref) async => const <String, double>{qaAccountId: 5000},
-        ),
-        categoriesProvider.overrideWith(
-          (ref) async => defaultCategoriesList,
-        ),
-      ],
-    );
-
-    await qaTapVisible(tester, find.text('To'));
-    await qaSettle(tester);
-
-    // The sheet did open; only its chrome is missing.
-    expect(find.text('Transfer to'), findsOneWidget);
-    qaExpectAppSheetChrome(tester);
-  });
-
   testWidgets('goal deposit sheet uses the shared AppSheet chrome', (
     tester,
   ) async {
@@ -157,49 +124,6 @@ void main() {
     );
 
     await tester.tap(find.text('Open deposit'));
-    await qaSettle(tester);
-
-    qaExpectAppSheetChrome(tester);
-  });
-
-  testWidgets('reconcile sheet uses the shared AppSheet chrome', (
-    tester,
-  ) async {
-    final harness = QaHarness();
-    await harness.pumpScreen(
-      tester,
-      const AccountsScreen(),
-      overrides: qaDefaultDataOverrides(),
-      // Flutter's test font renders every glyph ~1em wide, which makes the
-      // fixed-width (280px) Material popup menu overflow. Slightly reduce the
-      // text scale so this test exercises the real sheet chrome rather than an
-      // Ahem-only menu artifact.
-      textScaler: const TextScaler.linear(0.8),
-    );
-
-    await qaTapVisible(tester, find.byIcon(Icons.more_vert_rounded).first);
-    await tester.tap(find.text('Fix balance'));
-    await qaSettle(tester);
-
-    qaExpectAppSheetChrome(tester);
-  });
-
-  testWidgets('profile salary sheet uses the shared AppSheet chrome', (
-    tester,
-  ) async {
-    final harness = QaHarness();
-    await harness.pumpScreen(
-      tester,
-      const SettingsScreen(),
-      overrides: <Override>[
-        userProfileProvider.overrideWith((ref) async => qaDefaultProfile()),
-        budgetStatusProvider.overrideWith(
-          (ref) async => BudgetStatus.empty(),
-        ),
-      ],
-    );
-
-    await tester.tap(find.byKey(const ValueKey('setup-pay')));
     await qaSettle(tester);
 
     qaExpectAppSheetChrome(tester);
@@ -271,38 +195,4 @@ void main() {
     qaExpectAppSheetChrome(tester);
   });
 
-  testWidgets(
-    'budget create sheet keeps its CTA reachable with a 320px keyboard inset',
-    (tester) async {
-      final harness = QaHarness();
-      await harness.pumpScreen(
-        tester,
-        const BudgetsScreen(),
-        overrides: qaDefaultDataOverrides(),
-        viewport: const Size(800, 812),
-      );
-
-      await tester.tap(find.byIcon(Icons.add_rounded).first);
-      await qaSettle(tester);
-
-      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
-      addTearDown(tester.view.resetViewInsets);
-      await tester.pumpAndSettle();
-
-      expect(
-        tester.takeException(),
-        isNull,
-        reason: 'Opening the keyboard over the budget sheet must not overflow.',
-      );
-      expect(find.text('Save budget'), findsOneWidget);
-
-      await tester.ensureVisible(find.text('Save budget'));
-      await tester.pumpAndSettle();
-      expect(
-        tester.takeException(),
-        isNull,
-        reason: 'The save CTA must remain reachable with the keyboard open.',
-      );
-    },
-  );
 }

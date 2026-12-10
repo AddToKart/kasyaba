@@ -22,6 +22,8 @@ export const createBillTemplateSchema = z
     endsOn: dateOnlySchema.optional(),
     reminderLeadDays: z.number().int().min(0).max(30).default(1),
     isActive: z.boolean().default(true),
+    // The part of the split that pays it; Needs when left out.
+    bucketKey: z.string().min(1).max(40).optional(),
   })
   .refine((value) => isOrderedRange(value.startsOn, value.endsOn), {
     path: ['endsOn'],
@@ -68,7 +70,7 @@ export const billQuerySchema = z
   });
 
 export const markPaidSchema = z.object({
-  accountId: z.string().uuid('Account ID is required and must be a valid UUID'),
+  accountId: z.string().uuid('Account ID must be a valid UUID').optional(),
 });
 
 export type CreateBillTemplateInput = z.infer<typeof createBillTemplateSchema>;

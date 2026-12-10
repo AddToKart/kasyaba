@@ -207,104 +207,78 @@ class FormulaHelp extends StatelessWidget {
 /// The formulas the app uses, kept in one place so every page words them the
 /// same way.
 abstract final class Formulas {
-  static const safeToSpend = FormulaHelp(
-    title: 'Money after bills',
-    meaning: 'The money you have left until your next pay after your bills '
-        'and savings goals are taken out.',
+  static const splitShare = FormulaHelp(
+    title: 'Your split',
+    meaning: 'How much of your monthly pay goes to each part.',
     formula: [
-      'Cash in your wallets',
-      '− bills due before your next pay',
-      '− savings for your goals this pay',
-      '− planned expenses before your next pay',
+      'Monthly pay × the part\u2019s percent',
+      'Rounded down to the centavo',
+    ],
+    note: 'The parts add up to 100%. Spare centavos go to Savings.',
+  );
+
+  static const partLeft = FormulaHelp(
+    title: 'Left in a part',
+    meaning: 'What a part still has. It carries over from month to month.',
+    formula: [
+      'Its share of every pay you confirmed',
+      '+ other money you put in it',
+      '+ money moved in',
+      '\u2212 spending from it',
+      '\u2212 money moved out',
+      '\u2212 goal deposits (Savings only)',
+      '\u2212 bills still due before payday',
     ],
   );
 
-  static const dailyLimit = FormulaHelp(
-    title: 'Daily budget',
-    meaning: 'Your money after bills shared evenly over the days until your '
-        'next pay.',
-    formula: ['Money after bills ÷ days until your next pay'],
-    note: 'The day you get paid counts as the last day.',
+  static const leftToSpend = FormulaHelp(
+    title: 'Left to spend',
+    meaning: 'What you can spend until payday. Savings is never counted.',
+    formula: ['Left in Needs', '+ left in Wants', '+ left in your other parts'],
+    note: 'Bills are taken out first.',
   );
 
-  static const budgetLeft = FormulaHelp(
-    title: 'Budget left',
-    meaning: 'What is left of the budget you set for this month.',
-    formula: ['Budget − spent so far this month'],
+  static const perDay = FormulaHelp(
+    title: 'About a day',
+    meaning: 'What you can spend a day and still reach payday.',
+    formula: [
+      'Left to spend \u00f7 days until payday, counting today',
+      'Rounded down to the centavo',
+    ],
+  );
+
+  static const spendingPace = FormulaHelp(
+    title: 'At this pace',
+    meaning: 'When your money would run out if you keep spending as you have.',
+    formula: [
+      'A day: spent this pay period \u00f7 days tracked',
+      'Days it lasts: left to spend \u00f7 that amount',
+    ],
+    note: 'Bills are not counted. It shows after 3 days of records.',
+  );
+
+  static const payBack = FormulaHelp(
+    title: 'Pay back to Savings',
+    meaning: 'What you took from Savings because a part ran short.',
+    formula: ['Add up what was taken from Savings and not yet paid back'],
+    note: 'It is only paid back when you say yes.',
   );
 
   static const goalPerPayday = FormulaHelp(
     title: 'Save each pay',
     meaning: 'How much goes to your goal each pay to reach it on time.',
     formula: [
-      '(Goal amount − saved so far)',
-      '÷ pays left until the target date',
+      '(Goal amount \u2212 saved so far)',
+      '\u00f7 pays left until the target date',
       'Rounded up to the centavo',
     ],
-    note: 'A goal you pause or skip is not counted in your money after bills.',
-  );
-
-  static const kasyaVerdict = FormulaHelp(
-    title: 'Kasya, Medyo kasya, Hindi kasya',
-    meaning: 'Whether a purchase fits in your money after bills.',
-    formula: [
-      'Cost ÷ money after bills',
-      'Up to 50% → Kasya',
-      'Up to 100% → Medyo kasya',
-      'More than 100% → Hindi kasya',
-    ],
-  );
-
-  static const byMonthEnd = FormulaHelp(
-    title: 'By the end of the month',
-    meaning: 'The money you will have left on the last day of this month, '
-        'before everyday spending.',
-    formula: [
-      'Your money now',
-      '+ pay still coming this month',
-      '+ extra money you planned',
-      '− bills still to pay',
-      '− savings for your goals',
-      '− planned expenses',
-    ],
-    note: 'Divide it by the days left to see a daily amount for everyday '
-        'spending.',
-  );
-
-  static const totalBalance = FormulaHelp(
-    title: 'Total Balance',
-    meaning: 'All the money you have right now in the wallets that count.',
-    formula: [
-      'Cash on hand',
-      '+ bank accounts',
-      '+ e-wallets',
-    ],
-    note: 'A wallet you hide or leave out is not counted.',
-  );
-
-  static const spentThisMonth = FormulaHelp(
-    title: 'Spending Habits',
-    meaning: 'Everything you spent so far this month.',
-    formula: [
-      'Add up all your expenses from the 1st of this month until today',
-    ],
-    note: 'Money moved between your own wallets is not spending.',
-  );
-
-  static const futureEarnings = FormulaHelp(
-    title: 'Future Earnings',
-    meaning: 'The next money you expect to receive.',
-    formula: [
-      'Your pay each time (from your Profile)',
-      '+ extra income you added with a date ahead',
-    ],
-    note: 'The dates come from your payday schedule.',
+    note: 'Goal money comes from Savings, never from the money for bills.',
   );
 
   static const goalRemaining = FormulaHelp(
     title: 'Remaining',
     meaning: 'How much is still needed to reach this goal.',
-    formula: ['Goal amount − saved so far'],
+    formula: ['Goal amount \u2212 saved so far'],
   );
 
   static const paysLeft = FormulaHelp(
@@ -314,31 +288,31 @@ abstract final class Formulas {
     note: 'The day you get paid counts.',
   );
 
-  static const incomeThisMonth = FormulaHelp(
-    title: 'Income',
-    meaning: 'All the money that came in this month.',
-    formula: ['Add up every income entry this month'],
-    note: 'Money moved between your own wallets is not income.',
+  static const totalSaved = FormulaHelp(
+    title: 'Total saved',
+    meaning: 'How much you have put into all your goals so far.',
+    formula: ['Saved in goal 1', '+ saved in goal 2', '+ \u2026 every goal'],
   );
 
-  static const spentThisMonthTotal = FormulaHelp(
-    title: 'Spent',
-    meaning: 'All the money you spent this month.',
-    formula: ['Add up every expense this month'],
-    note: 'Money moved between your own wallets is not spending.',
-  );
-
-  static const netThisMonth = FormulaHelp(
-    title: 'Net',
-    meaning: 'How much more came in than went out this month.',
-    formula: ['Income − spent'],
+  static const kasyaVerdict = FormulaHelp(
+    title: 'Kasya, Medyo kasya, Hindi kasya',
+    meaning: 'Whether your Savings covers a purchase.',
+    formula: [
+      'Cost \u00f7 your Savings on that day',
+      'Up to 50% \u2192 Kasya',
+      'Up to 100% \u2192 Medyo kasya',
+      'More than 100% \u2192 Hindi kasya',
+    ],
+    note:
+        'For a later date, the Savings share of each payday before it is '
+        'added, less monthly payments still running. A monthly installment '
+        'is also compared with what goes to Savings each month.',
   );
 
   static const leftAfterBuying = FormulaHelp(
     title: 'Left after buying',
-    meaning: 'What is left of your money after bills once you pay the first '
-        'amount.',
-    formula: ['Money after bills − what you pay now'],
+    meaning: 'What is left in Savings once you pay the first amount.',
+    formula: ['Your Savings on that day \u2212 what you pay'],
     note: 'If this is below zero, it shows as "Short by".',
   );
 
@@ -346,7 +320,7 @@ abstract final class Formulas {
     title: 'Each month',
     meaning: 'What you pay every month for an installment.',
     formula: [
-      '(Price + total interest) ÷ number of months',
+      '(Price + total interest) \u00f7 number of months',
       'Rounded up to the centavo',
     ],
   );
@@ -354,108 +328,47 @@ abstract final class Formulas {
   static const totalInterest = FormulaHelp(
     title: 'Total interest',
     meaning: 'The extra you pay for spreading it over months.',
-    formula: ['Price × interest per month × number of months'],
+    formula: ['Price \u00d7 interest per month \u00d7 number of months'],
   );
 
-  static const freeMoneyEachMonth = FormulaHelp(
-    title: 'Free money each month',
-    meaning: 'What is left in your lowest-paid month after the fixed costs.',
-    formula: [
-      'Pay in your lowest-paid month',
-      '− bills each month',
-      '− savings for your goals',
-    ],
+  static const incomeThisMonth = FormulaHelp(
+    title: 'Income',
+    meaning: 'All the money that came in this month.',
+    formula: ['Add up every income entry this month'],
+    note: 'Money moved between parts is not income.',
   );
 
-  static const estimatedAfterBills = FormulaHelp(
-    title: 'Estimated money after bills',
-    meaning: 'A guess of your money after bills from that later pay.',
-    formula: [
-      'Expected pay',
-      '− bills after it',
-      '− planned expenses',
-      '− savings for your goals',
-    ],
+  static const spentThisMonthTotal = FormulaHelp(
+    title: 'Spent',
+    meaning: 'All the money you spent this month.',
+    formula: ['Add up every expense this month'],
+    note: 'Money moved to goals or between parts is not spending.',
   );
 
-  static const totalSaved = FormulaHelp(
-    title: 'Total saved',
-    meaning: 'How much you have put into all your goals so far.',
-    formula: [
-      'Saved in goal 1',
-      '+ saved in goal 2',
-      '+ … every goal',
-    ],
-  );
-
-  static const leftToday = FormulaHelp(
-    title: 'Left today',
-    meaning: 'What you can still spend today and stay on your daily budget.',
-    formula: ['Daily budget − spent today'],
-    note: 'If you spent more than the daily budget, it shows how much over.',
-  );
-
-  static const monthEndPerDay = FormulaHelp(
-    title: 'A day until the month ends',
-    meaning: 'The money you will have by the end of the month, shared over '
-        'the days left.',
-    formula: [
-      'Money you will have by the end of the month',
-      '÷ days left in the month',
-      'Rounded down to the centavo',
-    ],
-  );
-
-  static const budgetSpent = FormulaHelp(
-    title: 'Spent and budget',
-    meaning: 'What you spent against what you set for this month.',
-    formula: [
-      'Spent = all expenses this month in your budgets',
-      'Budget = the amounts you set',
-      'Percent used = spent ÷ budget × 100',
-    ],
-    note: 'It never shows 100% until the budget is really used up.',
-  );
-
-  static const categoryShare = FormulaHelp(
-    title: 'Share of spending',
-    meaning: 'How much of your spending went to one category.',
-    formula: ['Spent in the category ÷ total spent × 100'],
-    note: 'Each share is rounded, so the shares may add up to 99% or 101%.',
-  );
-
-  static const plannedOutThisWeek = FormulaHelp(
-    title: 'Planned out this week',
-    meaning: 'Bills and planned expenses due in the next 7 days.',
-    formula: ['Add up the bills and planned expenses due this week'],
+  static const netThisMonth = FormulaHelp(
+    title: 'Net',
+    meaning: 'How much more came in than went out this month.',
+    formula: ['Income \u2212 spent'],
   );
 
   /// Every formula, for the "How we calculate" page.
   static const List<FormulaHelp> all = [
-    safeToSpend,
-    dailyLimit,
-    leftToday,
-    totalBalance,
-    spentThisMonth,
-    spentThisMonthTotal,
+    splitShare,
+    partLeft,
+    leftToSpend,
+    perDay,
+    spendingPace,
+    payBack,
     incomeThisMonth,
+    spentThisMonthTotal,
     netThisMonth,
-    categoryShare,
-    futureEarnings,
-    byMonthEnd,
-    monthEndPerDay,
     totalSaved,
     goalRemaining,
     goalPerPayday,
     paysLeft,
-    budgetLeft,
-    budgetSpent,
-    plannedOutThisWeek,
     kasyaVerdict,
     leftAfterBuying,
     installmentMonthly,
     totalInterest,
-    freeMoneyEachMonth,
-    estimatedAfterBills,
   ];
 }

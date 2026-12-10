@@ -1206,7 +1206,11 @@ mixin _$TransactionEntry {
   String? get categoryId => throw _privateConstructorUsedError;
   String? get notes => throw _privateConstructorUsedError;
   bool get isBill => throw _privateConstructorUsedError;
-  bool get plannedAhead => throw _privateConstructorUsedError;
+  bool get plannedAhead =>
+      throw _privateConstructorUsedError; // The part of the split it came out of or went into, and the part that
+  // covered it when its own ran short.
+  String? get bucketKey => throw _privateConstructorUsedError;
+  String? get coveredFrom => throw _privateConstructorUsedError;
 
   /// Serializes this TransactionEntry to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -1239,6 +1243,8 @@ abstract class $TransactionEntryCopyWith<$Res> {
     String? notes,
     bool isBill,
     bool plannedAhead,
+    String? bucketKey,
+    String? coveredFrom,
   });
 }
 
@@ -1270,6 +1276,8 @@ class _$TransactionEntryCopyWithImpl<$Res, $Val extends TransactionEntry>
     Object? notes = freezed,
     Object? isBill = null,
     Object? plannedAhead = null,
+    Object? bucketKey = freezed,
+    Object? coveredFrom = freezed,
   }) {
     return _then(
       _value.copyWith(
@@ -1325,6 +1333,14 @@ class _$TransactionEntryCopyWithImpl<$Res, $Val extends TransactionEntry>
                 ? _value.plannedAhead
                 : plannedAhead // ignore: cast_nullable_to_non_nullable
                       as bool,
+            bucketKey: freezed == bucketKey
+                ? _value.bucketKey
+                : bucketKey // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            coveredFrom: freezed == coveredFrom
+                ? _value.coveredFrom
+                : coveredFrom // ignore: cast_nullable_to_non_nullable
+                      as String?,
           )
           as $Val,
     );
@@ -1354,6 +1370,8 @@ abstract class _$$TransactionEntryImplCopyWith<$Res>
     String? notes,
     bool isBill,
     bool plannedAhead,
+    String? bucketKey,
+    String? coveredFrom,
   });
 }
 
@@ -1384,6 +1402,8 @@ class __$$TransactionEntryImplCopyWithImpl<$Res>
     Object? notes = freezed,
     Object? isBill = null,
     Object? plannedAhead = null,
+    Object? bucketKey = freezed,
+    Object? coveredFrom = freezed,
   }) {
     return _then(
       _$TransactionEntryImpl(
@@ -1439,6 +1459,14 @@ class __$$TransactionEntryImplCopyWithImpl<$Res>
             ? _value.plannedAhead
             : plannedAhead // ignore: cast_nullable_to_non_nullable
                   as bool,
+        bucketKey: freezed == bucketKey
+            ? _value.bucketKey
+            : bucketKey // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        coveredFrom: freezed == coveredFrom
+            ? _value.coveredFrom
+            : coveredFrom // ignore: cast_nullable_to_non_nullable
+                  as String?,
       ),
     );
   }
@@ -1461,6 +1489,8 @@ class _$TransactionEntryImpl implements _TransactionEntry {
     this.notes,
     this.isBill = false,
     this.plannedAhead = false,
+    this.bucketKey,
+    this.coveredFrom,
   });
 
   factory _$TransactionEntryImpl.fromJson(Map<String, dynamic> json) =>
@@ -1496,10 +1526,16 @@ class _$TransactionEntryImpl implements _TransactionEntry {
   @override
   @JsonKey()
   final bool plannedAhead;
+  // The part of the split it came out of or went into, and the part that
+  // covered it when its own ran short.
+  @override
+  final String? bucketKey;
+  @override
+  final String? coveredFrom;
 
   @override
   String toString() {
-    return 'TransactionEntry(id: $id, title: $title, amount: $amount, isExpense: $isExpense, date: $date, categoryName: $categoryName, type: $type, status: $status, accountId: $accountId, categoryId: $categoryId, notes: $notes, isBill: $isBill, plannedAhead: $plannedAhead)';
+    return 'TransactionEntry(id: $id, title: $title, amount: $amount, isExpense: $isExpense, date: $date, categoryName: $categoryName, type: $type, status: $status, accountId: $accountId, categoryId: $categoryId, notes: $notes, isBill: $isBill, plannedAhead: $plannedAhead, bucketKey: $bucketKey, coveredFrom: $coveredFrom)';
   }
 
   @override
@@ -1524,7 +1560,11 @@ class _$TransactionEntryImpl implements _TransactionEntry {
             (identical(other.notes, notes) || other.notes == notes) &&
             (identical(other.isBill, isBill) || other.isBill == isBill) &&
             (identical(other.plannedAhead, plannedAhead) ||
-                other.plannedAhead == plannedAhead));
+                other.plannedAhead == plannedAhead) &&
+            (identical(other.bucketKey, bucketKey) ||
+                other.bucketKey == bucketKey) &&
+            (identical(other.coveredFrom, coveredFrom) ||
+                other.coveredFrom == coveredFrom));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1544,6 +1584,8 @@ class _$TransactionEntryImpl implements _TransactionEntry {
     notes,
     isBill,
     plannedAhead,
+    bucketKey,
+    coveredFrom,
   );
 
   /// Create a copy of TransactionEntry
@@ -1578,6 +1620,8 @@ abstract class _TransactionEntry implements TransactionEntry {
     final String? notes,
     final bool isBill,
     final bool plannedAhead,
+    final String? bucketKey,
+    final String? coveredFrom,
   }) = _$TransactionEntryImpl;
 
   factory _TransactionEntry.fromJson(Map<String, dynamic> json) =
@@ -1608,7 +1652,12 @@ abstract class _TransactionEntry implements TransactionEntry {
   @override
   bool get isBill;
   @override
-  bool get plannedAhead;
+  bool get plannedAhead; // The part of the split it came out of or went into, and the part that
+  // covered it when its own ran short.
+  @override
+  String? get bucketKey;
+  @override
+  String? get coveredFrom;
 
   /// Create a copy of TransactionEntry
   /// with the given fields replaced by the non-null parameter values.
@@ -1964,7 +2013,9 @@ mixin _$BillItem {
   String? get categoryId => throw _privateConstructorUsedError;
   String? get recurrence => throw _privateConstructorUsedError;
   int get reminderLeadDays => throw _privateConstructorUsedError;
-  DateTime? get endsOn => throw _privateConstructorUsedError;
+  DateTime? get endsOn =>
+      throw _privateConstructorUsedError; // Set when the bill is paid from a part other than Needs.
+  String? get bucketKey => throw _privateConstructorUsedError;
 
   /// Create a copy of BillItem
   /// with the given fields replaced by the non-null parameter values.
@@ -1988,6 +2039,7 @@ abstract class $BillItemCopyWith<$Res> {
     String? recurrence,
     int reminderLeadDays,
     DateTime? endsOn,
+    String? bucketKey,
   });
 }
 
@@ -2015,6 +2067,7 @@ class _$BillItemCopyWithImpl<$Res, $Val extends BillItem>
     Object? recurrence = freezed,
     Object? reminderLeadDays = null,
     Object? endsOn = freezed,
+    Object? bucketKey = freezed,
   }) {
     return _then(
       _value.copyWith(
@@ -2054,6 +2107,10 @@ class _$BillItemCopyWithImpl<$Res, $Val extends BillItem>
                 ? _value.endsOn
                 : endsOn // ignore: cast_nullable_to_non_nullable
                       as DateTime?,
+            bucketKey: freezed == bucketKey
+                ? _value.bucketKey
+                : bucketKey // ignore: cast_nullable_to_non_nullable
+                      as String?,
           )
           as $Val,
     );
@@ -2079,6 +2136,7 @@ abstract class _$$BillItemImplCopyWith<$Res>
     String? recurrence,
     int reminderLeadDays,
     DateTime? endsOn,
+    String? bucketKey,
   });
 }
 
@@ -2105,6 +2163,7 @@ class __$$BillItemImplCopyWithImpl<$Res>
     Object? recurrence = freezed,
     Object? reminderLeadDays = null,
     Object? endsOn = freezed,
+    Object? bucketKey = freezed,
   }) {
     return _then(
       _$BillItemImpl(
@@ -2144,6 +2203,10 @@ class __$$BillItemImplCopyWithImpl<$Res>
             ? _value.endsOn
             : endsOn // ignore: cast_nullable_to_non_nullable
                   as DateTime?,
+        bucketKey: freezed == bucketKey
+            ? _value.bucketKey
+            : bucketKey // ignore: cast_nullable_to_non_nullable
+                  as String?,
       ),
     );
   }
@@ -2162,6 +2225,7 @@ class _$BillItemImpl implements _BillItem {
     this.recurrence,
     this.reminderLeadDays = 1,
     this.endsOn,
+    this.bucketKey,
   });
 
   @override
@@ -2184,10 +2248,13 @@ class _$BillItemImpl implements _BillItem {
   final int reminderLeadDays;
   @override
   final DateTime? endsOn;
+  // Set when the bill is paid from a part other than Needs.
+  @override
+  final String? bucketKey;
 
   @override
   String toString() {
-    return 'BillItem(id: $id, name: $name, amount: $amount, dueDate: $dueDate, status: $status, categoryId: $categoryId, recurrence: $recurrence, reminderLeadDays: $reminderLeadDays, endsOn: $endsOn)';
+    return 'BillItem(id: $id, name: $name, amount: $amount, dueDate: $dueDate, status: $status, categoryId: $categoryId, recurrence: $recurrence, reminderLeadDays: $reminderLeadDays, endsOn: $endsOn, bucketKey: $bucketKey)';
   }
 
   @override
@@ -2206,7 +2273,9 @@ class _$BillItemImpl implements _BillItem {
                 other.recurrence == recurrence) &&
             (identical(other.reminderLeadDays, reminderLeadDays) ||
                 other.reminderLeadDays == reminderLeadDays) &&
-            (identical(other.endsOn, endsOn) || other.endsOn == endsOn));
+            (identical(other.endsOn, endsOn) || other.endsOn == endsOn) &&
+            (identical(other.bucketKey, bucketKey) ||
+                other.bucketKey == bucketKey));
   }
 
   @override
@@ -2221,6 +2290,7 @@ class _$BillItemImpl implements _BillItem {
     recurrence,
     reminderLeadDays,
     endsOn,
+    bucketKey,
   );
 
   /// Create a copy of BillItem
@@ -2243,6 +2313,7 @@ abstract class _BillItem implements BillItem {
     final String? recurrence,
     final int reminderLeadDays,
     final DateTime? endsOn,
+    final String? bucketKey,
   }) = _$BillItemImpl;
 
   @override
@@ -2262,7 +2333,9 @@ abstract class _BillItem implements BillItem {
   @override
   int get reminderLeadDays;
   @override
-  DateTime? get endsOn;
+  DateTime? get endsOn; // Set when the bill is paid from a part other than Needs.
+  @override
+  String? get bucketKey;
 
   /// Create a copy of BillItem
   /// with the given fields replaced by the non-null parameter values.
@@ -2288,7 +2361,7 @@ mixin _$UserProfile {
   /// A small square photo as a data URL, or null for the initial letter.
   String? get avatarUrl => throw _privateConstructorUsedError;
 
-  /// Daily (arawan) pay: the rate and workdays per week behind the payout.
+  /// Daily pay: the rate and workdays per week behind the payout.
   double? get dailyRate => throw _privateConstructorUsedError;
   int? get workdaysPerWeek => throw _privateConstructorUsedError;
 
@@ -2541,7 +2614,7 @@ class _$UserProfileImpl implements _UserProfile {
   @override
   final String? avatarUrl;
 
-  /// Daily (arawan) pay: the rate and workdays per week behind the payout.
+  /// Daily pay: the rate and workdays per week behind the payout.
   @override
   final double? dailyRate;
   @override
@@ -2645,7 +2718,7 @@ abstract class _UserProfile implements UserProfile {
   @override
   String? get avatarUrl;
 
-  /// Daily (arawan) pay: the rate and workdays per week behind the payout.
+  /// Daily pay: the rate and workdays per week behind the payout.
   @override
   double? get dailyRate;
   @override

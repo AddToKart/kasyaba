@@ -10,14 +10,9 @@ import '../../features/auth/screens/new_password_screen.dart';
 import '../../features/dashboard/screens/dashboard_screen.dart';
 import '../../features/transactions/screens/transactions_screen.dart';
 import '../../features/transactions/screens/add_transaction_screen.dart';
-import '../../features/accounts/screens/accounts_screen.dart';
-import '../../features/planning/screens/planning_screen.dart';
-import '../../features/planning/screens/math_breakdown_screen.dart';
-import '../../core/utils/deterministic_math.dart';
 import '../../features/plan/screens/plan_screen.dart';
-import '../../features/onboarding/screens/onboarding_screen.dart';
-import '../../features/dashboard/screens/spending_detail_screen.dart';
-import '../../features/dashboard/screens/money_coming_in_screen.dart';
+import '../../features/setup/screens/setup_screen.dart';
+import '../../features/setup/screens/my_setup_screen.dart';
 import '../../core/providers/onboarding_provider.dart';
 import '../../features/kasyaba/screens/kasya_check_screen.dart';
 import '../../features/kasyaba/screens/kasya_history_screen.dart';
@@ -76,8 +71,28 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/onboarding',
-        builder: (context, state) => const OnboardingScreen(),
+        builder: (context, state) => const SetupScreen(),
       ),
+      // The same questions, for an account made before the split.
+      GoRoute(path: '/setup', builder: (context, state) => const SetupScreen()),
+      GoRoute(
+        path: '/settings/setup',
+        pageBuilder: (context, state) =>
+            MotionPageTransitions.slideUpTransition(
+              key: state.pageKey,
+              child: const MySetupScreen(),
+            ),
+      ),
+      GoRoute(
+        path: '/settings/setup/edit',
+        pageBuilder: (context, state) =>
+            MotionPageTransitions.slideUpTransition(
+              key: state.pageKey,
+              child: const SetupScreen(editing: true),
+            ),
+      ),
+      // Budgets were replaced by the split; old links land on Goals.
+      GoRoute(path: '/budgets', redirect: (context, state) => '/goals'),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/register',
@@ -145,14 +160,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
           ),
           GoRoute(
-            path: '/planning/overview',
-            pageBuilder: (context, state) =>
-                MotionPageTransitions.slideUpTransition(
-                  key: state.pageKey,
-                  child: const PlanningScreen(),
-                ),
-          ),
-          GoRoute(
             path: kasyaHistoryRoute,
             pageBuilder: (context, state) =>
                 MotionPageTransitions.slideUpTransition(
@@ -167,16 +174,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                   key: state.pageKey,
                   child: const KasyaCheckScreen(),
                 ),
-          ),
-          GoRoute(
-            path: '/planning/breakdown',
-            pageBuilder: (context, state) {
-              final extraCalc = state.extra as SafeToSpendCalculation?;
-              return MotionPageTransitions.slideUpTransition(
-                key: state.pageKey,
-                child: MathBreakdownScreen(calculation: extraCalc),
-              );
-            },
           ),
           // Budgets, Goals and Bills are the three segments of the Plan tab.
           // They share one page key so switching segments keeps the header.
@@ -254,30 +251,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             child: AddTransactionScreen(transaction: transaction),
           );
         },
-      ),
-      GoRoute(
-        path: '/coming-in',
-        pageBuilder: (context, state) =>
-            MotionPageTransitions.slideUpTransition(
-              key: state.pageKey,
-              child: const MoneyComingInScreen(),
-            ),
-      ),
-      GoRoute(
-        path: '/spending',
-        pageBuilder: (context, state) =>
-            MotionPageTransitions.slideUpTransition(
-              key: state.pageKey,
-              child: const SpendingDetailScreen(),
-            ),
-      ),
-      GoRoute(
-        path: '/accounts',
-        pageBuilder: (context, state) =>
-            MotionPageTransitions.slideUpTransition(
-              key: state.pageKey,
-              child: const AccountsScreen(),
-            ),
       ),
       GoRoute(
         path: '/settings/notifications',

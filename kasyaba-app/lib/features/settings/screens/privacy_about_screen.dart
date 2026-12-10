@@ -57,9 +57,9 @@ Future<void> _openHostedUrl(BuildContext context, String url) async {
 
 const String _policySummary =
     '• Zero AI & No Trackers: KasyaBa? never shares or submits your numbers, salary, or account transactions to third-party AI models (OpenAI, Gemini, etc.) or ad networks.\n\n'
-    '• Online-first + on-device math: Your records live on our server. Money after bills, your daily budget, the money you will have by the end of the month, and the KasyaBa? purchase check are plain sums worked out on your device, so you can check them by hand. Only the spending tips are worked out on our server, from your own records.\n\n'
-    '• Secure sync: Your records are encrypted in transit (HTTPS/TLS) and sync to your private KasyaBa? account so you can access your wallets across devices.\n\n'
-    '• Data Privacy Act (RA 10173): We respect your privacy rights. We use no advertising or analytics trackers and never sell your personal information. Spending patterns and forecasts are worked out from your own records, to show them to you.\n\n'
+    '• Online-first + on-device math: Your records live on our server. Your split, what is left in each part and your daily amount are plain sums our server works out from your own records. The KasyaBa? purchase check and the setup preview are worked out on your device. You can check them all by hand.\n\n'
+    '• Secure sync: Your records are encrypted in transit (HTTPS/TLS) and sync to your private KasyaBa? account so you can reach your records across devices.\n\n'
+    '• Data Privacy Act (RA 10173): We respect your privacy rights. We use no advertising or analytics trackers and never sell your personal information. Spending patterns are worked out from your own records, to show them to you.\n\n'
     '• Deleting your account: deletion happens 30 days after you ask. Signing in during those days lets you keep the account, and its email cannot be used for a new account until it is deleted.';
 
 /// ─────────────────────────────────────────────────────────────
@@ -172,7 +172,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Your records live on our server. Day-to-day money math runs instantly on your device. Your data is never shared with third-party advertisers, trackers, or commercial AI models.',
+                  'Your records live on our server. Your money figures are plain sums of those records. Your data is never shared with third-party advertisers, trackers, or commercial AI models.',
                   style: GoogleFonts.dmSans(
                     fontSize: 14,
                     color: colors.textPrimary,
@@ -205,7 +205,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 _buildKeyValueRow(
                   context: context,
                   label: 'Calculations',
-                  value: 'Daily math on-device; planning & forecasts on server',
+                  value: 'Plain sums, on our server and your device',
                 ),
                 const SizedBox(height: 12),
                 _buildKeyValueRow(
@@ -281,10 +281,10 @@ class AboutScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              '1. Purpose: KasyaBa? provides simple personal money calculations (money after bills, how long your money lasts, pay countdown, installment math).\n\n'
+              '1. Purpose: KasyaBa? provides simple personal money calculations (your monthly split, how long your money lasts, installment math).\n\n'
               '2. No Financial Advice: KasyaBa? is a financial calculation and budgeting tool, not a registered investment or banking advisor.\n\n'
               '3. Data Ownership: You own 100% of your financial data. You can download your records at any time without penalty. If you delete your account, it is removed after a 30-day waiting period; signing in during that time keeps it.\n\n'
-              '4. How it works: your records are saved to your private account; money after bills, the daily budget, the month-end amount and the KasyaBa? purchase check run on-device as plain sums; only the spending tips are computed on our server.',
+              '4. How it works: your records are saved to your private account; your split and daily amount are plain sums worked out on our server from them, and the KasyaBa? purchase check runs on your device.',
               style: GoogleFonts.dmSans(
                 fontSize: 14,
                 color: context.kColors.textSecondary,

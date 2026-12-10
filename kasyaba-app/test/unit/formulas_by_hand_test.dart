@@ -1,156 +1,107 @@
-// Every example in docs/FORMULAS.md, so the page and the app cannot drift.
+// The examples in docs/FORMULAS.md that the app works out itself. The ones the
+// server works out are in kasyaba-backend/src/lib/allocation.test.ts.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/core/utils/deterministic_math.dart';
 import 'package:kasyaba/core/utils/kasya_verdict.dart';
+import 'package:kasyaba/core/utils/savings_check.dart';
+import 'package:kasyaba/core/utils/split_math.dart';
 
 void main() {
-  final today = DateTime(2026, 12, 7);
+  test('1. split: 100,000 at 65, 25 and 10 percent', () {
+    expect(shareOf(100000, 65), 65000);
+    expect(shareOf(100000, 25), 25000);
+    expect(shareOf(100000, 10), 10000);
+    expect(totalPercent([65, 25, 10]), 100);
+  });
 
-  BillItem bill(double amount, DateTime due) =>
-      BillItem(id: '$amount', name: 'Bill', amount: amount, dueDate: due);
+  test('1. spare centavos go to Savings, so the parts add up exactly', () {
+    const parts = [
+      (kind: kNeeds, percent: 65.0),
+      (kind: kSavings, percent: 25.0),
+      (kind: kWants, percent: 10.0),
+    ];
+    expect(splitPay(100000.01, parts), [65000, 25000.01, 10000]);
+    expect(splitPay(0.07, parts), [0.04, 0.03, 0.0]);
+    // Every centavo is accounted for, whatever the pay.
+    for (var centavos = 1; centavos < 40000; centavos += 7) {
+      final amounts = splitPay(centavos / 100, parts);
+      expect(
+        amounts.fold<int>(0, (sum, a) => sum + (a * 100).round()),
+        centavos,
+      );
+    }
+  });
 
-  SafeToSpendCalculation safe() => calculateSafeToSpend(
-    now: today,
-    cash: 20000,
-    bills: [
-      bill(2000, DateTime(2026, 12, 10)),
-      bill(1000, DateTime(2026, 12, 12)),
-    ],
-    goals: const [
+  test('1. while the percents are short of 100, nothing extra is handed out', () {
+    expect(
+      splitPay(1000, const [
+        (kind: kNeeds, percent: 50.0),
+        (kind: kSavings, percent: 20.0),
+      ]),
+      [500, 200],
+    );
+  });
+
+  test('2. bills of 18,500 need 18.5 percent; the percent rounds up', () {
+    expect(percentNeeded(100000, 18500), 18.5);
+    expect(percentNeeded(30000, 10000), 33.34);
+  });
+
+  test('6. goal: (6,000 − 1,500) ÷ 3 pays, and 10,000 ÷ 3 rounds up', () {
+    final today = DateTime(2026, 12, 18);
+    double each(double target, double saved) => savePerPayday(
       SavingsGoal(
         id: 'g',
-        name: 'Goal',
-        targetAmount: 1500,
-        currentAmount: 0,
-        targetDate: '2026-12-15',
+        name: 'Phone',
+        targetAmount: target,
+        currentAmount: saved,
+        targetDate: '2027-02-28',
       ),
-    ],
-    planned: [
-      TransactionEntry(
-        id: 'p',
-        title: 'Gift',
-        amount: 500,
-        isExpense: true,
-        date: DateTime(2026, 12, 10),
-        categoryName: 'x',
-        status: 'planned',
-      ),
-    ],
-  );
-
-  test('1. money after bills: 20,000 − 3,000 − 1,500 − 500 = 15,000', () {
-    final calc = safe();
-    expect(calc.billsDue, 3000);
-    expect(calc.savings, 1500);
-    expect(calc.plannedExpenses, 500);
-    expect(calc.amount, 15000);
-  });
-
-  test('2. daily budget: (15,000 + 400) ÷ 8 = 1,925, left today 1,525', () {
-    final budget = calculateDailyBudget(safe(), spentToday: 400);
-    expect(budget.days, 8);
-    expect(budget.perDay, 1925);
-    expect(budget.left, 1525);
-  });
-
-  test('3. goal: (6,000 − 1,500) ÷ 3 pays = 1,500 each pay', () {
-    // Paydays after Dec 7 up to Dec 30: Dec 15, Dec 30 and, with a goal date
-    // of Jan 15, Jan 15 = 3.
-    final goal = const SavingsGoal(
-      id: 'g',
-      name: 'Phone',
-      targetAmount: 6000,
-      currentAmount: 1500,
-      targetDate: '2027-01-15',
+      today: today,
+      frequency: 'monthly',
+      schedule: '30th',
     );
-    expect(paydaysLeftForGoal(goal, today: today), 3);
-    expect(savePerPayday(goal, today: today), 1500);
+    expect(each(6000, 1500), 1500);
+    expect(each(10000, 0), 3333.34);
   });
 
-  test('2. centavos: 11,500 ÷ 8 days is exactly 1,437.50, nothing is dropped', () {
-    final calc = SafeToSpendCalculation(
-      cash: 11500,
-      billsDue: 0,
-      billsCount: 0,
-      savings: 0,
-      plannedExpenses: 0,
-      nextPayday: DateTime(2026, 12, 16),
-      daysUntilPayday: 8,
-      paydayFrequency: 'semi-monthly',
-      paydaySchedule: '15th & 30th',
-    );
-    expect(calculateDailyBudget(calc).perDay, 1437.5);
-    // 10,000 ÷ 7 = 1,428.5714…, rounded down to the centavo.
-    final seven = SafeToSpendCalculation(
-      cash: 10000,
-      billsDue: 0,
-      billsCount: 0,
-      savings: 0,
-      plannedExpenses: 0,
-      nextPayday: DateTime(2026, 12, 14),
-      daysUntilPayday: 7,
-      paydayFrequency: 'semi-monthly',
-      paydaySchedule: '15th & 30th',
-    );
-    expect(calculateDailyBudget(seven).perDay, 1428.57);
-  });
-
-  test('3. goal: 10,000 ÷ 3 pays = 3,333.34 each pay, rounded up', () {
-    const goal = SavingsGoal(
-      id: 'g',
-      name: 'Phone',
-      targetAmount: 10000,
-      currentAmount: 0,
-      targetDate: '2027-01-15',
-    );
-    expect(savePerPayday(goal, today: today), 3333.34);
-  });
-
-  test('4. installment: 10,000 at 1% for 7 months is 1,528.58, rounded up', () {
-    final plan = calculateInstallmentComparison(
-      purchaseAmount: 10000,
-      tenureMonths: 7,
-      monthlyInterestRatePercent: 1,
-    );
-    expect(plan.totalInterest, 700);
-    expect(plan.monthlyInstallment, 1528.58);
-  });
-
-  test('4. installment: 24,000 at 1.5% for 12 months is 2,360 a month', () {
+  test('7. installment: 24,000 at 1.5% for 12 months is 2,360 a month', () {
     final plan = calculateInstallmentComparison(
       purchaseAmount: 24000,
       tenureMonths: 12,
       monthlyInterestRatePercent: 1.5,
     );
     expect(plan.totalInterest, 4320);
-    expect(plan.totalCost, 28320);
     expect(plan.monthlyInstallment, 2360);
   });
 
-  test('5. KasyaBa?: 6,000 is 40%, 9,000 is 60%, 16,000 is 107%', () {
+  test('8. KasyaBa?: against 25,000 in Savings', () {
     KasyaCheck check(double cost) =>
-        KasyaCheck(costToday: cost, safeCash: 15000);
-    expect(check(6000).percentUsed, 40);
-    expect(check(6000).verdict, KasyaVerdict.kasya);
-    expect(check(7500).verdict, KasyaVerdict.kasya); // exactly 50%
-    expect(check(9000).percentUsed, 60);
-    expect(check(9000).verdict, KasyaVerdict.medyoKasya);
-    expect(check(16000).percentUsed, 107);
-    expect(check(16000).verdict, KasyaVerdict.hindiKasya);
+        KasyaCheck(costToday: cost, safeCash: 25000);
+    expect(check(10000).percentUsed, 40);
+    expect(check(10000).verdict, KasyaVerdict.kasya);
+    expect(check(20000).percentUsed, 80);
+    expect(check(20000).verdict, KasyaVerdict.medyoKasya);
+    expect(check(30000).verdict, KasyaVerdict.hindiKasya);
+    expect(check(30000).shortBy, 5000);
   });
 
-  test('5. monthly check: 40,000 − 12,000 − 3,600 = 24,400 free', () {
-    const room = MonthlyRoom(
-      payPerPayout: 20000,
-      lowestPaydays: 2,
-      monthlyBills: 12000,
-      goalSavingsPerPayday: 1800,
+  test('8. Savings on Jan 31: two more paydays, less what is planned', () {
+    final today = DateTime(2026, 12, 18);
+    final paydays = paydaysThrough(today, DateTime(2027, 1, 31), 30);
+    expect(paydays, 2);
+    final outlook = SavingsOutlook(
+      now: 25000,
+      planned: 5000,
+      monthly: 25000,
+      paydays: paydays,
     );
-    expect(room.room, 24400);
-    // 2,360 is 10%.
-    expect(roomVerdict(2360, room.room), KasyaVerdict.kasya);
-    // 13,000 is 53%.
-    expect(roomVerdict(13000, room.room), KasyaVerdict.medyoKasya);
+    expect(outlook.available, 70000);
+  });
+
+  test('8. monthly check: 25,000 − 1,500 = 23,500 free', () {
+    expect(roomVerdict(2360, 23500), KasyaVerdict.kasya);
+    expect(roomVerdict(13000, 23500), KasyaVerdict.medyoKasya);
   });
 }

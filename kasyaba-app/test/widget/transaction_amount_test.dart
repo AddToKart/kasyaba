@@ -61,9 +61,12 @@ void main() {
 
     // No keypad of the app's own: the field takes the phone's keyboard.
     expect(find.text('7'), findsNothing);
-    await _typeAmount(tester, '1250');
-    // ₱12,345.67 − ₱1,250.00 = ₱11,095.67, to the centavo.
-    expect(find.textContaining('₱11,095.67'), findsOneWidget);
+    await _typeAmount(tester, '1000.50');
+    // It comes out of Wants: ₱1,200.00 − ₱1,000.50, to the centavo.
+    expect(
+      find.text('From Wants: ₱1,200.00 → ₱199.50'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('More'));
     await qaSettle(tester);
@@ -79,9 +82,11 @@ void main() {
     final created = harness.adapter.calls('POST', '/expense-categories');
     expect(created.single.jsonBody?['name'], 'Groceries');
     final expense = harness.adapter.calls('POST', '/expenses').single.jsonBody!;
-    expect(expense['amount'], '1250.00');
+    expect(expense['amount'], '1000.50');
     expect(expense['categoryId'], groceriesId);
-    expect(expense['accountId'], qaAccountId);
+    // No wallet is chosen, and nothing had to be covered.
+    expect(expense.containsKey('accountId'), isFalse);
+    expect(expense.containsKey('coverFrom'), isFalse);
     expect(expense['status'], 'posted');
   });
 
@@ -106,7 +111,7 @@ void main() {
     (Size(360, 740), ThemeMode.dark),
     (Size(412, 915), ThemeMode.light),
   ]) {
-    testWidgets('all three modes fit a ${size.width.toInt()}px phone', (
+    testWidgets('both modes fit a ${size.width.toInt()}px phone', (
       tester,
     ) async {
       await QaHarness().pumpScreen(
@@ -116,7 +121,7 @@ void main() {
         viewport: size,
         themeMode: theme,
       );
-      for (final mode in ['Income', 'Transfer', 'Expense']) {
+      for (final mode in ['Income', 'Expense']) {
         await tester.tap(find.text(mode));
         await qaSettle(tester);
       }

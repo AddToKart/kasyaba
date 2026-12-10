@@ -166,20 +166,6 @@ class NotificationSettingsScreen extends ConsumerWidget {
                         ),
                       Container(height: 1, color: context.kColors.divider),
                       _ToggleRow(
-                        title: 'Budget alerts',
-                        subtitle: 'At 80% and when you go over',
-                        value: preferences.budgetAlerts,
-                        onChanged: notifier.setBudgetAlerts,
-                      ),
-                      Container(height: 1, color: context.kColors.divider),
-                      _ToggleRow(
-                        title: 'Balance and forecast alerts',
-                        subtitle: 'Low balance and spending warnings',
-                        value: preferences.balanceAlerts,
-                        onChanged: notifier.setBalanceAlerts,
-                      ),
-                      Container(height: 1, color: context.kColors.divider),
-                      _ToggleRow(
                         title: 'Pay reminder',
                         subtitle: paydaySchedule == null
                             ? 'On the days you get paid'

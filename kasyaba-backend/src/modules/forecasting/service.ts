@@ -393,121 +393,133 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
   });
   if (!currentSnapshot) return;
 
-  // --- Budget Overrun Alert ---
-  const budgets = await prisma.budget.findMany({
-    where: {
-      userId,
-      isActive: true,
-      startsOn: { lte: monthEnd },
-      OR: [{ endsOn: null }, { endsOn: { gte: monthStart } }],
-    },
-  });
-  const categoryExpenses = await prisma.expenseEntry.groupBy({
-    by: ['categoryId'],
-    where: {
-      userId,
-      status: 'posted',
-      spentAt: { gte: monthStart, lte: ledgerNow(now) },
-    },
-    _sum: { amount: true },
-  });
-  const categoryExpenseTotals = new Map(
-    categoryExpenses.map((entry) => [entry.categoryId, toDecimalOrZero(entry._sum.amount)]),
-  );
-  await alertService.resolveAlertsByKey(userId, `${userId}:budget_overrun:`);
-
-  for (const budget of budgets) {
-    const budgetAmount = toDecimalOrZero(budget.amount);
-    // Plain sum: what was spent so far this month, with no guess about the
-    // days that are left.
-    const spent = budget.categoryId
-      ? (categoryExpenseTotals.get(budget.categoryId) ?? new Decimal(0))
-      : toDecimalOrZero(currentSnapshot.expensesMonthToDate);
-    // Percent used = spent ÷ budget × 100.
-    const percentUsed = budgetAmount.gt(0)
-      ? spent.div(budgetAmount).times(100).toNumber()
-      : 0;
-
-    if (percentUsed <= 90) continue; // No alert needed
-    const severity = percentUsed > 115 ? 'critical' : (percentUsed > 100 ? 'warning' : 'info');
-
-    const dedupKey = `${userId}:budget_overrun:${currentYearMonth}:${budget.id}`;
-
-    await alertService.createAlert({
-      userId,
-      snapshotId: currentSnapshot.id,
-      type: 'budget_overrun',
-      severity,
-      title: percentUsed > 100 ? 'Budget used up' : 'Budget almost used',
-      message: `You have spent ${pesos(spent)} of your ${pesos(budgetAmount)} budget so far this month (${Math.floor(percentUsed + 1e-9)}%).`,
-      reasonData: {
-        budgetAmount: budgetAmount.toNumber(),
-        spent: spent.toNumber(),
-        percentUsed: Math.round(percentUsed * 10) / 10,
-      },
-      effectiveDate: now,
-      deduplicationKey: dedupKey,
-    });
+  // With a monthly split, budgets and the month-end forecast are gone, so the
+  // warnings built on them are cleared and not raised again. Bill and goal
+  // reminders still apply.
+  const usesSplit = (await prisma.allocationPlan.count({ where: { userId } })) > 0;
+  if (usesSplit) {
+    for (const prefix of ['budget_overrun', 'low_balance', 'month_end', 'expense_spike', 'health_score', 'welcome']) {
+      await alertService.resolveAlertsByKey(userId, `${userId}:${prefix}`);
+    }
   }
 
-  // --- Low Balance Alert ---
-  const minThreshold = toDecimalOrZero(user.minimumBalanceThreshold);
-  const projectedBalance = toDecimalOrZero(currentSnapshot.predictedMonthEndBalance);
-
-  if (projectedBalance.lt(minThreshold)) {
-    const unpaidBills = await prisma.billInstance.findMany({
+  if (!usesSplit) {
+    // --- Budget Overrun Alert ---
+    const budgets = await prisma.budget.findMany({
       where: {
         userId,
-        status: { in: ['upcoming', 'overdue'] },
-        dueDate: { lte: new Date(now.getTime() + 30 * 86400000) },
+        isActive: true,
+        startsOn: { lte: monthEnd },
+        OR: [{ endsOn: null }, { endsOn: { gte: monthStart } }],
       },
-      orderBy: { dueDate: 'asc' },
-      take: 5,
     });
-
-    const billsInfo = unpaidBills.map((b) => ({
-      name: b.name,
-      amount: toDecimalOrZero(b.amount).toFixed(2),
-      dueDate: formatZonedDate(b.dueDate, timeZone),
-    }));
-
-    const key = `${userId}:low_balance:${currentYearMonth}`;
-    await alertService.createAlert({
-      userId,
-      snapshotId: currentSnapshot.id,
-      type: 'low_balance',
-      severity: projectedBalance.lt(0) ? 'critical' : 'warning',
-      title: projectedBalance.lt(0) ? 'Month end is below zero' : 'Month end is below your minimum',
-      message: `By the end of the month you will have ${pesos(projectedBalance)} after your bills, goal savings and planned spending. Your minimum is ${pesos(minThreshold)}.`,
-      reasonData: {
-        projectedBalance: projectedBalance.toNumber(),
-        minThreshold: minThreshold.toNumber(),
-        upcomingBills: billsInfo,
+    const categoryExpenses = await prisma.expenseEntry.groupBy({
+      by: ['categoryId'],
+      where: {
+        userId,
+        status: 'posted',
+        spentAt: { gte: monthStart, lte: ledgerNow(now) },
       },
-      effectiveDate: now,
-      deduplicationKey: key,
+      _sum: { amount: true },
     });
-  } else {
-    // Resolve if no longer low
-    await alertService.resolveAlertsByKey(userId, `${userId}:low_balance:`);
-  }
+    const categoryExpenseTotals = new Map(
+      categoryExpenses.map((entry) => [entry.categoryId, toDecimalOrZero(entry._sum.amount)]),
+    );
+    await alertService.resolveAlertsByKey(userId, `${userId}:budget_overrun:`);
 
-  // --- Month-end forecast alert ---
-  if (projectedBalance.lt(0)) {
-    const key = `${userId}:month_end:${currentYearMonth}`;
-    await alertService.createAlert({
-      userId,
-      snapshotId: currentSnapshot.id,
-      type: 'month_end',
-      severity: 'warning',
-      title: 'Month end is short',
-      message: `Money now + pay coming + other income − bills − goal savings − planned spending comes to ${pesos(projectedBalance)} by the end of the month.`,
-      reasonData: { predictedMonthEndBalance: projectedBalance.toNumber() },
-      effectiveDate: now,
-      deduplicationKey: key,
-    });
-  } else {
-    await alertService.resolveAlertsByKey(userId, `${userId}:month_end:`);
+    for (const budget of budgets) {
+      const budgetAmount = toDecimalOrZero(budget.amount);
+      // Plain sum: what was spent so far this month, with no guess about the
+      // days that are left.
+      const spent = budget.categoryId
+        ? (categoryExpenseTotals.get(budget.categoryId) ?? new Decimal(0))
+        : toDecimalOrZero(currentSnapshot.expensesMonthToDate);
+      // Percent used = spent ÷ budget × 100.
+      const percentUsed = budgetAmount.gt(0)
+        ? spent.div(budgetAmount).times(100).toNumber()
+        : 0;
+
+      if (percentUsed <= 90) continue; // No alert needed
+      const severity = percentUsed > 115 ? 'critical' : (percentUsed > 100 ? 'warning' : 'info');
+
+      const dedupKey = `${userId}:budget_overrun:${currentYearMonth}:${budget.id}`;
+
+      await alertService.createAlert({
+        userId,
+        snapshotId: currentSnapshot.id,
+        type: 'budget_overrun',
+        severity,
+        title: percentUsed > 100 ? 'Budget used up' : 'Budget almost used',
+        message: `You have spent ${pesos(spent)} of your ${pesos(budgetAmount)} budget so far this month (${Math.floor(percentUsed + 1e-9)}%).`,
+        reasonData: {
+          budgetAmount: budgetAmount.toNumber(),
+          spent: spent.toNumber(),
+          percentUsed: Math.round(percentUsed * 10) / 10,
+        },
+        effectiveDate: now,
+        deduplicationKey: dedupKey,
+      });
+    }
+
+    // --- Low Balance Alert ---
+    const minThreshold = toDecimalOrZero(user.minimumBalanceThreshold);
+    const projectedBalance = toDecimalOrZero(currentSnapshot.predictedMonthEndBalance);
+
+    if (projectedBalance.lt(minThreshold)) {
+      const unpaidBills = await prisma.billInstance.findMany({
+        where: {
+          userId,
+          status: { in: ['upcoming', 'overdue'] },
+          dueDate: { lte: new Date(now.getTime() + 30 * 86400000) },
+        },
+        orderBy: { dueDate: 'asc' },
+        take: 5,
+      });
+
+      const billsInfo = unpaidBills.map((b) => ({
+        name: b.name,
+        amount: toDecimalOrZero(b.amount).toFixed(2),
+        dueDate: formatZonedDate(b.dueDate, timeZone),
+      }));
+
+      const key = `${userId}:low_balance:${currentYearMonth}`;
+      await alertService.createAlert({
+        userId,
+        snapshotId: currentSnapshot.id,
+        type: 'low_balance',
+        severity: projectedBalance.lt(0) ? 'critical' : 'warning',
+        title: projectedBalance.lt(0) ? 'Month end is below zero' : 'Month end is below your minimum',
+        message: `By the end of the month you will have ${pesos(projectedBalance)} after your bills, goal savings and planned spending. Your minimum is ${pesos(minThreshold)}.`,
+        reasonData: {
+          projectedBalance: projectedBalance.toNumber(),
+          minThreshold: minThreshold.toNumber(),
+          upcomingBills: billsInfo,
+        },
+        effectiveDate: now,
+        deduplicationKey: key,
+      });
+    } else {
+      // Resolve if no longer low
+      await alertService.resolveAlertsByKey(userId, `${userId}:low_balance:`);
+    }
+
+    // --- Month-end forecast alert ---
+    if (projectedBalance.lt(0)) {
+      const key = `${userId}:month_end:${currentYearMonth}`;
+      await alertService.createAlert({
+        userId,
+        snapshotId: currentSnapshot.id,
+        type: 'month_end',
+        severity: 'warning',
+        title: 'Month end is short',
+        message: `Money now + pay coming + other income − bills − goal savings − planned spending comes to ${pesos(projectedBalance)} by the end of the month.`,
+        reasonData: { predictedMonthEndBalance: projectedBalance.toNumber() },
+        effectiveDate: now,
+        deduplicationKey: key,
+      });
+    } else {
+      await alertService.resolveAlertsByKey(userId, `${userId}:month_end:`);
+    }
   }
 
   // --- Savings Goal Alerts ---
@@ -630,6 +642,8 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
     });
   }
 
+  if (usesSplit) return;
+
   // --- High Expense Spike / Deficit Alert ---
   const expensesMTD = toDecimalOrZero(currentSnapshot.expensesMonthToDate);
   const incomeMTD = toDecimalOrZero(currentSnapshot.incomeMonthToDate);
@@ -686,7 +700,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       type: 'month_end',
       severity: 'info',
       title: 'Welcome to KasyaBa?',
-      message: 'Add your salary and payday to see your forecast.',
+      message: 'Set up your monthly split to see what you can spend.',
       reasonData: { isNewUser: true },
       effectiveDate: now,
       deduplicationKey: welcomeKey,
@@ -699,7 +713,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       type: 'month_end',
       severity: healthGrade === 'Needs Attention' ? 'critical' : 'warning',
       title: `Financial Health: ${healthGrade}`,
-      message: `Your health score needs attention due to high spending relative to income or balance threshold. Open Forecast to see your recovery steps.`,
+      message: `Your health score needs attention due to high spending relative to income or balance threshold. Open KasyaBa? to review your numbers.`,
       reasonData: { healthGrade, healthScore: currentSnapshot.healthScore },
       effectiveDate: now,
       deduplicationKey: key,

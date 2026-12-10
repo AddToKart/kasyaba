@@ -1,8 +1,5 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -13,6 +10,7 @@ import '../../../shared/widgets/motion_components.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/offline/offline_capabilities.dart';
+import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/onboarding_provider.dart';
 import '../../../core/utils/category_icon_helper.dart';
@@ -26,7 +24,7 @@ import '../../../shared/widgets/pill_button.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/category_resolver.dart';
 import '../widgets/category_picker_sheet.dart';
-import '../widgets/wallet_picker_sheet.dart';
+import '../widgets/used_up_sheet.dart';
 
 DateTime _dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
 
@@ -41,15 +39,6 @@ bool _categoryNamesMatch(String left, String right) {
   final b = _categoryKey(right);
   return a == b || a.startsWith(b) || b.startsWith(a);
 }
-
-final _walletIdPattern = RegExp(
-  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
-);
-
-/// A saved wallet, or one that will be created when this entry is saved.
-bool _isUsableWallet(String? id) =>
-    id != null &&
-    (_walletIdPattern.hasMatch(id) || parseNewWalletChoice(id) != null);
 
 /// The categories shown as tiles, in this order, when the account has them.
 const List<String> _tileOrder = [
@@ -88,15 +77,9 @@ List<Category> _tileCategories(List<Category> all, Category selected) {
   return tiles;
 }
 
-enum TransactionTypeMode { expense, income, transfer }
+enum TransactionTypeMode { expense, income }
 
-/// ─────────────────────────────────────────────────────────────
-///  Add Transaction / Transfer Screen
-///  Figma 1:1 Carbon Copy:
-///    - Node 37:6387 (Add Expense)
-///    - Node 37:6390 (Add Income)
-///    - Node 42:6422 (Transfer Cash)
-/// ─────────────────────────────────────────────────────────────
+/// Adds or edits an expense or other money coming in.
 class AddTransactionScreen extends ConsumerStatefulWidget {
   final TransactionEntry? transaction;
   final String? initialType;
@@ -112,7 +95,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   final _amountController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _notesController = TextEditingController();
-  final _feeController = TextEditingController(text: '');
   final _customSourceController = TextEditingController();
 
   /// The income type the user typed after choosing "Other".
@@ -121,15 +103,17 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   TransactionTypeMode _mode = TransactionTypeMode.expense;
   bool get _isExpense => _mode == TransactionTypeMode.expense;
   bool get _isIncome => _mode == TransactionTypeMode.income;
-  bool get _isTransfer => _mode == TransactionTypeMode.transfer;
 
   bool _isSubmitting = false;
   String? _selectedCategory;
   String? _selectedCategoryName;
-  String? _selectedAccount;
-  String? _selectedToAccount;
+
+  /// Where other money goes. Null until the user picks.
+  String? _chosenPart;
+
+  /// The part picked for this expense, when not the category's own.
+  String? _chosenExpensePart;
   DateTime _selectedDate = _dateOnly(DateTime.now());
-  String _selectedFeePreset = 'Free';
   String? _chosenIncomeSource;
 
   /// Starts on what this person actually receives. Only reads what is already
@@ -156,40 +140,21 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     'Other',
   ];
 
-  static const List<Map<String, dynamic>> _transferFeePresets = [
-    {'label': 'Free', 'amount': 0.0},
-    {'label': '₱10', 'amount': 10.0},
-    {'label': '₱15', 'amount': 15.0},
-    {'label': '₱20', 'amount': 20.0},
-  ];
-
   @override
   void initState() {
     super.initState();
     final transaction = widget.transaction;
     if (transaction != null) {
-      if (transaction.isTransfer) {
-        _mode = TransactionTypeMode.transfer;
-      } else if (transaction.isExpense) {
-        _mode = TransactionTypeMode.expense;
-      } else {
-        _mode = TransactionTypeMode.income;
-      }
-    } else {
-      final initial = widget.initialType?.toLowerCase();
-      if (initial == 'income') {
-        _mode = TransactionTypeMode.income;
-      } else if (initial == 'transfer') {
-        _mode = TransactionTypeMode.transfer;
-      } else {
-        _mode = TransactionTypeMode.expense;
-      }
+      _mode = transaction.isExpense
+          ? TransactionTypeMode.expense
+          : TransactionTypeMode.income;
+    } else if (widget.initialType?.toLowerCase() == 'income') {
+      _mode = TransactionTypeMode.income;
     }
 
     _selectedCategory = transaction?.categoryId ?? 'cat_food';
     // The server's own name for this category, so it is not shown twice.
     _selectedCategoryName = transaction?.categoryName ?? 'Food';
-    _selectedAccount = transaction?.accountId;
     _selectedDate = transaction?.date ?? _dateOnly(DateTime.now());
 
     if (transaction != null) {
@@ -209,7 +174,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
     _amountController.addListener(_onStateChange);
     _descriptionController.addListener(_onStateChange);
-    _feeController.addListener(_onStateChange);
   }
 
   String get _rawAmount => _amountController.text.replaceAll(',', '').trim();
@@ -222,10 +186,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   void dispose() {
     _amountController.removeListener(_onStateChange);
     _descriptionController.removeListener(_onStateChange);
-    _feeController.removeListener(_onStateChange);
     _amountController.dispose();
     _descriptionController.dispose();
-    _feeController.dispose();
     _notesController.dispose();
     _customSourceController.dispose();
     super.dispose();
@@ -290,106 +252,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     }
   }
 
-  Future<void> _pickDestination() async {
-    AppHaptics.selectionClick();
-    await _hideKeyboard();
-    if (!mounted) return;
-    final accounts = ref.read(accountsProvider).valueOrNull ?? const <Account>[];
-    final fromId = _effectiveAccountId(accounts);
-    final chosen = await showTransferDestinationSheet(
-      context,
-      accounts: accounts,
-      from: _walletById(fromId, accounts),
-      selectedId: _effectiveToAccountId(accounts, fromId),
-    );
-    if (chosen != null && mounted) {
-      setState(() => _selectedToAccount = chosen.id);
-    }
-  }
-
-  /// A saved wallet, or the one that would be created for this id.
-  Account? _walletById(String? id, List<Account> accounts) {
-    if (id == null) return null;
-    return accounts.where((account) => account.id == id).firstOrNull ??
-        parseNewWalletChoice(id);
-  }
-
-  /// The server id of a picked wallet. One that does not exist yet is created
-  /// here, so nothing is added until something is really saved to it.
-  Future<String> _resolveWallet(String id) async {
-    final choice = parseNewWalletChoice(id);
-    if (choice == null) return id;
-
-    // Look first, so a retry never creates the same wallet twice.
-    final existing = await _findWalletId(choice.name);
-    if (existing != null) return existing;
-    final created = await ref
-        .read(transactionMutatorProvider)
-        .createAccount(name: choice.name, type: choice.type);
-    final resolved = created ?? await _findWalletId(choice.name);
-    if (resolved == null) {
-      throw StateError('The server did not return the new wallet.');
-    }
-    return resolved;
-  }
-
-  Future<String?> _findWalletId(String name) async {
-    final response = await ref.read(dioProvider).get('/accounts');
-    for (final raw in response.data['data'] as List<dynamic>? ?? const []) {
-      final wallet = raw as Map<String, dynamic>;
-      if (wallet['name']?.toString().toLowerCase() == name.toLowerCase()) {
-        return wallet['id']?.toString();
-      }
-    }
-    return null;
-  }
-
-  /// A wallet can only be created online. Explains that and returns false.
-  bool _canCreateWallets(List<String> ids) {
-    if (ref.read(isOnlineProvider)) return true;
-    final missing = ids.map(parseNewWalletChoice).nonNulls.firstOrNull;
-    if (missing == null) return true;
-    KasyabaToast.showInfo(
-      context,
-      'Connect to the internet to use ${missing.name} the first time.',
-    );
-    return false;
-  }
-
-  void _swapAccounts() {
-    AppHaptics.mediumImpact();
-    final accounts = ref.read(accountsProvider).valueOrNull ?? const <Account>[];
-    final fromId = _effectiveAccountId(accounts);
-    final toId = _effectiveToAccountId(accounts, fromId);
-
-    // After swapping nulls, the effective-selection fallbacks would still
-    // pick the same wallets (first account / its counterpart), making the
-    // button look dead. Materialize the effective wallets as explicit
-    // selections so the swap visibly flips the two rows.
-    if (toId == null || toId == fromId) return;
-
-    setState(() {
-      _selectedAccount = toId;
-      _selectedToAccount = fromId;
-    });
-  }
-
-  String? _effectiveAccountId(List<Account> accounts) =>
-      _selectedAccount ??
-      widget.transaction?.accountId ??
-      (accounts.isNotEmpty ? accounts.first.id : null);
-
-  String? _effectiveToAccountId(List<Account> accounts, String? fromAccountId) {
-    if (_selectedToAccount != null) return _selectedToAccount;
-    if (accounts.length < 2) return null;
-    return accounts
-        .firstWhere(
-          (account) => account.id != fromAccountId,
-          orElse: () => accounts.last,
-        )
-        .id;
-  }
-
   String get _incomeSourceValue {
     final description = _descriptionController.text.trim();
     if (description.isNotEmpty) return description;
@@ -413,133 +275,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       return;
     }
 
-    final accounts = ref.read(accountsProvider).valueOrNull ?? [];
-
-    if (_isTransfer) {
-      final fromChoice = _effectiveAccountId(accounts);
-      final toChoice = _effectiveToAccountId(accounts, fromChoice);
-      if (!_isUsableWallet(fromChoice)) {
-        KasyabaToast.showError(context, 'Select a valid source wallet.');
-        return;
-      }
-      if (!_isUsableWallet(toChoice)) {
-        KasyabaToast.showError(context, 'Select a valid destination wallet.');
-        return;
-      }
-      if (fromChoice == toChoice) {
-        KasyabaToast.showError(
-          context,
-          'Source and destination wallets must be different.',
-        );
-        return;
-      }
-
-      final amount =
-          double.tryParse(_amountController.text.replaceAll(',', '').trim()) ??
-          0.0;
-      if (amount <= 0) {
-        KasyabaToast.showError(context, 'Enter an amount greater than zero.');
-        return;
-      }
-
-      final fee =
-          double.tryParse(_feeController.text.replaceAll(',', '').trim()) ??
-          0.0;
-      if (fee < 0) {
-        KasyabaToast.showError(context, 'Transfer fee cannot be negative.');
-        return;
-      }
-
-      if (!_canCreateWallets([fromChoice!, toChoice!])) return;
-
-      setState(() => _isSubmitting = true);
-      final description = _descriptionController.text.trim();
-      final notes = _notesController.text.trim();
-      final fromAcc =
-          _walletById(fromChoice, accounts) ??
-          Account(id: fromChoice, name: 'Source Wallet');
-      final toAcc =
-          _walletById(toChoice, accounts) ??
-          Account(id: toChoice, name: 'Destination Wallet');
-
-      try {
-        final mutator = ref.read(transactionMutatorProvider);
-        final fromAccountId = await _resolveWallet(fromChoice);
-        final toAccountId = await _resolveWallet(toChoice);
-        if (mounted) {
-          setState(() {
-            _selectedAccount = fromAccountId;
-            _selectedToAccount = toAccountId;
-          });
-        }
-
-        final transferNote = notes.isNotEmpty
-            ? notes
-            : (description.isNotEmpty
-                  ? description
-                  : 'Transfer: ${fromAcc.name} → ${toAcc.name}');
-
-        final saveStatus = await mutator.addTransfer(
-          fromAccountId: fromAccountId,
-          toAccountId: toAccountId,
-          amount: amount,
-          transferredAt: _selectedDate,
-          notes: transferNote,
-        );
-
-        if (fee > 0) {
-          await mutator.addExpense(
-            accountId: fromAccountId,
-            categoryId: 'cat_other',
-            categoryName: 'Bank & Transfer Fees',
-            amount: fee,
-            description: 'Transfer Fee (${fromAcc.name} → ${toAcc.name})',
-            spentAt: _selectedDate,
-            notes:
-                'Automated transfer fee for transfer of ${CurrencyFormatter.format(amount)}',
-          );
-        }
-
-        if (mounted) {
-          final transferMsg = saveStatus == TransactionSaveStatus.queued
-              ? 'Transfer saved offline'
-              : 'Transfer recorded!';
-          final transferSubtitle = saveStatus == TransactionSaveStatus.queued
-              ? 'Will sync when online'
-              : (fee > 0
-                    ? '${CurrencyFormatter.format(amount)} + ${CurrencyFormatter.format(fee)} fee'
-                    : CurrencyFormatter.format(amount));
-
-          KasyabaToast.showSuccess(
-            context,
-            transferMsg,
-            subtitle: transferSubtitle,
-          );
-          _handleClose();
-        }
-      } catch (e) {
-        if (mounted) {
-          KasyabaToast.showError(
-            context,
-            friendlyErrorMessage(
-              e,
-              fallback: 'Could not record transfer. Please try again.',
-            ),
-          );
-        }
-      } finally {
-        if (mounted) setState(() => _isSubmitting = false);
-      }
-      return;
-    }
-
-    final walletChoice = _effectiveAccountId(accounts);
-    if (!_isUsableWallet(walletChoice)) {
-      KasyabaToast.showError(context, 'Select an available account first.');
-      return;
-    }
-    if (!_canCreateWallets([walletChoice!])) return;
-
     var categoryIdToUse = _selectedCategory ?? 'cat_food';
     final serverCategories = ref.read(categoriesProvider).valueOrNull ?? [];
     final selectedCategoryName = _selectedCategoryName;
@@ -556,8 +291,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     }
 
     final isExpense = _isExpense;
-    setState(() => _isSubmitting = true);
-
     final amount =
         double.tryParse(_amountController.text.replaceAll(',', '').trim()) ??
         0.0;
@@ -565,13 +298,52 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final notes = _notesController.text.trim();
     final incomeSource = _incomeSourceValue;
     final isScheduled = _isFutureDate(_selectedDate);
+    final existing = widget.transaction;
+    final split = ref.read(allocationProvider).valueOrNull;
+
+    // Asked before anything is saved: which part makes up what is missing.
+    Cover? cover;
+    if (isExpense && !isScheduled && split != null && split.isPaid) {
+      final part = _partFor(
+        split,
+        categoryIdToUse,
+        _selectedCategoryName ?? '',
+      );
+      if (part != null && part.isSavings) {
+        // Savings has nothing to fall back on.
+        final available = part.left + _alreadyCounted(part.key);
+        if (CurrencyFormatter.toCentavos(amount) >
+            CurrencyFormatter.toCentavos(available)) {
+          KasyabaToast.showError(
+            context,
+            '${part.name} only has '
+            '${CurrencyFormatter.format(available > 0 ? available : 0)}.',
+          );
+          return;
+        }
+      } else if (part != null) {
+        final available = part.left + _alreadyCounted(part.key);
+        final short = amount - (available > 0 ? available : 0);
+        if (CurrencyFormatter.toCentavos(short) > 0) {
+          await _hideKeyboard();
+          if (!mounted) return;
+          final choice = await showUsedUpSheet(
+            context,
+            summary: split,
+            part: part,
+            available: available,
+            amount: amount,
+          );
+          if (choice == null || !mounted) return;
+          cover = choice.cover;
+        }
+      }
+    }
+    setState(() => _isSubmitting = true);
 
     try {
       final mutator = ref.read(transactionMutatorProvider);
-      final accountId = await _resolveWallet(walletChoice);
-      if (mounted) setState(() => _selectedAccount = accountId);
       TransactionSaveStatus? saveStatus;
-      final existing = widget.transaction;
       if (existing != null) {
         if (isExpense) {
           if (!isCategoryUuid(categoryIdToUse)) {
@@ -583,7 +355,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           }
           await mutator.updateExpense(
             id: existing.id,
-            accountId: accountId,
+            coverFrom: cover?.fromKey,
+            bucketKey: _chosenExpensePart,
             categoryId: categoryIdToUse,
             amount: amount,
             description: description.isNotEmpty ? description : 'Expense',
@@ -593,7 +366,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         } else {
           await mutator.updateIncome(
             id: existing.id,
-            accountId: accountId,
             amount: amount,
             source: incomeSource,
             receivedAt: _selectedDate,
@@ -602,7 +374,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         }
       } else if (isExpense) {
         saveStatus = await mutator.addExpense(
-          accountId: accountId,
+          coverFrom: cover?.fromKey,
+          bucketKey: _chosenExpensePart,
           categoryId: categoryIdToUse,
           categoryName: _selectedCategoryName,
           amount: amount,
@@ -610,9 +383,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           spentAt: _selectedDate,
           notes: notes,
         );
+      } else if (_destination(split) == _splitLikePay) {
+        await ref.read(splitActionsProvider).confirmPay(amount: amount);
       } else {
         saveStatus = await mutator.addIncome(
-          accountId: accountId,
+          bucketKey: _destination(split),
           amount: amount,
           source: incomeSource,
           receivedAt: _selectedDate,
@@ -633,7 +408,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             ? 'Will sync automatically when online'
             : CurrencyFormatter.format(amount);
 
-        if (isExpense) {
+        final createdId = existing == null && isExpense
+            ? mutator.lastCreatedExpenseId
+            : null;
+        if (cover != null && createdId != null) {
+          _offerUndo(cover, createdId);
+        } else if (isExpense) {
           KasyabaToast.showInfo(
             context,
             message,
@@ -662,40 +442,132 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     }
   }
 
+  static const String _splitLikePay = '__pay__';
+
+  /// The part this expense comes out of: the one picked, else the one it was
+  /// saved with, else its category's.
+  SplitPart? _partFor(SplitSummary? split, String categoryId, String name) {
+    if (split == null) return null;
+    final saved = widget.transaction;
+    return split.part(_chosenExpensePart) ??
+        (saved != null && saved.categoryId == categoryId
+            ? split.part(saved.bucketKey)
+            : null) ??
+        split.partForCategoryId(categoryId, name);
+  }
+
+  Future<void> _pickExpensePart(SplitSummary split, SplitPart current) async {
+    await _hideKeyboard();
+    if (!mounted) return;
+    final key = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => AppSheet(
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Take this one from',
+              style: GoogleFonts.bricolageGrotesque(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: sheetContext.kColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final part in split.parts)
+                  CategoryChoicePill(
+                    key: ValueKey('from-choice-${part.key}'),
+                    label: split.isPaid
+                        ? '${part.name} · '
+                              '${CurrencyFormatter.format(part.left)}'
+                        : part.name,
+                    isSelected: part.key == current.key,
+                    onTap: () => Navigator.of(sheetContext).pop(part.key),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (key != null && mounted) setState(() => _chosenExpensePart = key);
+  }
+
+  /// The edited expense is already taken out of its part.
+  double _alreadyCounted(String partKey) {
+    final saved = widget.transaction;
+    return saved != null &&
+            saved.status == 'posted' &&
+            saved.bucketKey == partKey
+        ? saved.amount
+        : 0;
+  }
+
+  bool get _looksLikePay =>
+      _selectedIncomeSource == 'Salary' || _selectedIncomeSource == 'Allowance';
+
+  /// The pay can still be confirmed from here for the month under way.
+  bool _canSplitLikePay(SplitSummary? split) =>
+      split != null &&
+      split.isConfigured &&
+      !split.isPaid &&
+      widget.transaction == null &&
+      !_isFutureDate(_selectedDate);
+
+  String? _destination(SplitSummary? split) {
+    if (split == null || !split.isConfigured) return null;
+    final canSplit = _canSplitLikePay(split);
+    final chosen = _chosenPart;
+    if (chosen != null && (chosen != _splitLikePay || canSplit)) return chosen;
+    if (canSplit && _looksLikePay) return _splitLikePay;
+    return (split.partOfKind('wants') ?? split.savings)?.key;
+  }
+
+  /// "₱500 taken from Savings", with a way to take it back.
+  void _offerUndo(Cover cover, String expenseId) {
+    final messenger = ScaffoldMessenger.of(context);
+    final mutator = ref.read(transactionMutatorProvider);
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 6),
+        content: Text(
+          '${CurrencyFormatter.format(cover.amount)} taken from ${cover.name}',
+        ),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            try {
+              await mutator.deleteExpense(expenseId);
+            } catch (_) {
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Could not undo. Delete it in Activity.'),
+                ),
+              );
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.kColors;
     final isOnline = ref.watch(isOnlineProvider);
     final isEditing = widget.transaction != null;
-    final queueableAction = switch (_mode) {
-      TransactionTypeMode.expense => OfflineAction.addExpense,
-      TransactionTypeMode.income => OfflineAction.addIncome,
-      TransactionTypeMode.transfer => OfflineAction.addTransfer,
-    };
-    final loadedAccounts = ref.watch(accountsProvider).valueOrNull;
-    final accounts = loadedAccounts ?? const <Account>[];
-    final balances = ref.watch(accountBalancesProvider).valueOrNull ?? {};
-
-    final effectiveAccountId = _effectiveAccountId(accounts);
-    final effectiveToAccountId = _effectiveToAccountId(
-      accounts,
-      effectiveAccountId,
-    );
-
-    final currentAccount = _walletById(effectiveAccountId, accounts);
-    final currentToAccount = _walletById(effectiveToAccountId, accounts);
-    // Offered only once the wallets are known, so none is suggested twice.
-    final choices = loadedAccounts == null
-        ? const <Account>[]
-        : walletChoices(loadedAccounts);
-
-    final currentAccountBalance = currentAccount == null
-        ? 0.0
-        : balances[currentAccount.id] ?? 0.0;
-
-    final displayAccount = currentAccount ?? const Account(id: '', name: '—');
-    final displayToAccount =
-        currentToAccount ?? const Account(id: '', name: '—');
+    final queueableAction = _isExpense
+        ? OfflineAction.addExpense
+        : OfflineAction.addIncome;
+    final split = ref.watch(allocationProvider).valueOrNull;
 
     final fetchedCategories = ref.watch(categoriesProvider).valueOrNull;
     final categories = (fetchedCategories == null || fetchedCategories.isEmpty)
@@ -703,35 +575,24 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         : fetchedCategories;
 
     final inputAmount = double.tryParse(_rawAmount) ?? 0.0;
-    // When editing, the balance already includes the saved entry, so its old
-    // effect is taken out before the new amount is applied.
-    final saved = widget.transaction;
-    var savedEffect = 0.0;
-    if (saved != null &&
-        saved.status == 'posted' &&
-        saved.accountId == effectiveAccountId) {
-      savedEffect = saved.type == 'income' ? saved.amount : -saved.amount;
-    }
-    // A new transfer's fee also leaves the source wallet.
-    final previewFee = _isTransfer && !isEditing
-        ? math.max(0.0, double.tryParse(_feeController.text.trim()) ?? 0.0)
-        : 0.0;
-    final change = _isIncome ? inputAmount : -(inputAmount + previewFee);
-    final afterBalance = currentAccountBalance - savedEffect + change;
+    // Which part an expense comes out of, and what that leaves in it.
+    final selected = _isExpense ? _selectedFrom(categories) : null;
+    // A saved expense keeps its part until its category changes.
+    final part = selected == null
+        ? null
+        : _partFor(split, selected.id, selected.name);
+    final available = part == null
+        ? 0.0
+        : part.left + _alreadyCounted(part.key);
+    final afterPart = available - inputAmount;
     final goesBelowZero =
-        !_isIncome &&
-        currentAccount != null &&
-        inputAmount > 0 &&
-        afterBalance < -0.005;
+        part != null && (split?.isPaid ?? false) && afterPart < -0.005;
 
     final String buttonLabel;
     if (isEditing) {
-      buttonLabel =
-          'Update ${_isExpense ? "expense" : (_isIncome ? "income" : "transfer")}';
+      buttonLabel = _isExpense ? 'Update expense' : 'Update income';
     } else {
-      buttonLabel = _isExpense
-          ? 'Save expense'
-          : (_isIncome ? 'Save income' : 'Save transfer');
+      buttonLabel = _isExpense ? 'Save expense' : 'Save income';
     }
 
     return Scaffold(
@@ -784,11 +645,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                               _buildHandle(),
                               if (isEditing) ...[
                                 Text(
-                                  _isExpense
-                                      ? 'Edit Expense'
-                                      : (_isIncome
-                                            ? 'Edit Income'
-                                            : 'Edit Transfer'),
+                                  _isExpense ? 'Edit Expense' : 'Edit Income',
                                   textAlign: TextAlign.center,
                                   style: GoogleFonts.bricolageGrotesque(
                                     fontSize: 20,
@@ -804,7 +661,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                                 borderRadius: 28,
                                 fontSize: 14,
                                 backgroundColor: colors.canvas,
-                                items: const ['Expense', 'Income', 'Transfer'],
+                                items: const ['Expense', 'Income'],
                                 selectedIndex: _mode.index,
                                 onChanged: (idx) => _switchMode(
                                   TransactionTypeMode.values[idx],
@@ -812,71 +669,45 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                               ),
                               const SizedBox(height: 10),
                               _buildAmountField(autofocus: !isEditing),
-                              // Balance preview, hidden until a real wallet
-                              // exists so it never shows fabricated values.
-                              Text(
-                                currentAccount == null
-                                    ? 'Add a wallet to track its balance live'
-                                    : '${_isTransfer ? '${displayAccount.name}:' : 'Balance after:'} '
-                                          '${CurrencyFormatter.format(currentAccountBalance)} → '
-                                          '${CurrencyFormatter.format(afterBalance)}',
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.dmSans(
-                                  fontSize: 13,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                              // Allowed, because records can lag behind real
-                              // money, but never silently.
-                              if (goesBelowZero)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    'This is more than ${displayAccount.name} has.',
-                                    textAlign: TextAlign.center,
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: colors.danger,
+                              if (part != null)
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        (split?.isPaid ?? false)
+                                            ? 'From ${part.name}: '
+                                                  '${CurrencyFormatter.format(available)} → '
+                                                  '${CurrencyFormatter.format(afterPart)}'
+                                            : 'From ${part.name}',
+                                        key: const ValueKey('from-part'),
+                                        textAlign: TextAlign.center,
+                                        style: GoogleFonts.dmSans(
+                                          fontSize: 13,
+                                          color: goesBelowZero
+                                              ? colors.danger
+                                              : colors.textSecondary,
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    TextButton(
+                                      key: const ValueKey('change-from'),
+                                      onPressed: () =>
+                                          _pickExpensePart(split!, part),
+                                      child: const Text('Change'),
+                                    ),
+                                  ],
                                 ),
                               const SizedBox(height: 10),
                               if (_isExpense)
                                 ..._buildCategorySection(categories)
-                              else if (_isIncome)
-                                ..._buildSourceSection()
-                              else
-                                ..._buildTransferSection(
-                                  displayAccount,
-                                  displayToAccount,
-                                  choices,
-                                  balances,
-                                ),
+                              else ...[
+                                ..._buildSourceSection(),
+                                ..._buildDestinationSection(split),
+                              ],
                               const SizedBox(height: 10),
                               Row(
                                 children: [
-                                  if (!_isTransfer) ...[
-                                    Expanded(
-                                      flex: 4,
-                                      child: _walletMenu(
-                                        choices: choices,
-                                        balances: balances,
-                                        selectedId: displayAccount.id,
-                                        onSelected: (id) => setState(
-                                          () => _selectedAccount = id,
-                                        ),
-                                        builder: (open) => _buildDetailPill(
-                                          icon:
-                                              Icons.keyboard_arrow_down_rounded,
-                                          iconAfterLabel: true,
-                                          label: displayAccount.name,
-                                          onTap: open,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                  ],
                                   Expanded(
                                     flex: 3,
                                     child: _buildDetailPill(
@@ -989,100 +820,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         ),
       ],
     );
-  }
-
-  /// A dropdown of wallets and their balances, opened by [builder]'s button.
-  Widget _walletMenu({
-    required List<Account> choices,
-    required Map<String, double> balances,
-    required String selectedId,
-    required ValueChanged<String> onSelected,
-    required Widget Function(VoidCallback open) builder,
-  }) {
-    final colors = context.kColors;
-    TextStyle style(Color color, FontWeight weight) =>
-        GoogleFonts.dmSans(fontSize: 14, fontWeight: weight, color: color);
-
-    return MenuAnchor(
-      style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(colors.card),
-        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(vertical: 6),
-        ),
-        maximumSize: const WidgetStatePropertyAll(Size(320, 300)),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: colors.cardBorderStrong),
-          ),
-        ),
-      ),
-      menuChildren: [
-        for (final wallet in choices)
-          MenuItemButton(
-            key: ValueKey('wallet-option-${wallet.id}'),
-            leadingIcon: Icon(
-              walletIcon(wallet.type),
-              size: 20,
-              color: colors.textPrimary,
-            ),
-            trailingIcon: Icon(
-              Icons.check_rounded,
-              size: 18,
-              color: wallet.id == selectedId
-                  ? colors.success
-                  : Colors.transparent,
-            ),
-            onPressed: () {
-              AppHaptics.selectionClick();
-              onSelected(wallet.id);
-            },
-            child: SizedBox(
-              width: 190,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      wallet.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: style(colors.textPrimary, FontWeight.w700),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    CurrencyFormatter.format(balances[wallet.id] ?? 0),
-                    style: style(colors.textSecondary, FontWeight.w500),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
-      builder: (_, menu, _) => builder(() => _toggleWalletMenu(menu, choices)),
-    );
-  }
-
-  Future<void> _toggleWalletMenu(
-    MenuController menu,
-    List<Account> choices,
-  ) async {
-    if (menu.isOpen) {
-      menu.close();
-      return;
-    }
-    AppHaptics.selectionClick();
-    if (choices.isEmpty) {
-      KasyabaToast.showError(
-        context,
-        'Your wallets are not loaded yet',
-        subtitle: 'Check your connection and try again.',
-      );
-      return;
-    }
-    await _hideKeyboard();
-    if (mounted) menu.open();
   }
 
   Widget _buildHandle() => GestureDetector(
@@ -1238,6 +975,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     setState(() {
       _selectedCategory = id;
       _selectedCategoryName = name;
+      _chosenExpensePart = null;
     });
   }
 
@@ -1313,124 +1051,32 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     });
   }
 
-  List<Widget> _buildTransferSection(
-    Account from,
-    Account to,
-    List<Account> choices,
-    Map<String, double> balances,
-  ) {
-    final colors = context.kColors;
-
-    Widget wallet(String label, Account account, VoidCallback onTap) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-          decoration: BoxDecoration(
-            color: colors.canvas,
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: colors.cardBorder),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 12,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                    Text(
-                      account.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 14,
-                        height: 1.2,
-                        fontWeight: FontWeight.bold,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: 18,
-                color: colors.textSecondary,
-              ),
-            ],
-          ),
-        ),
-      );
+  List<Widget> _buildDestinationSection(SplitSummary? split) {
+    if (split == null || !split.isConfigured || widget.transaction != null) {
+      return const [];
     }
-
-    final customFee = !_transferFeePresets.any(
-      (preset) => preset['label'] == _selectedFeePreset,
-    );
-
+    final chosen = _destination(split);
     return [
-      Row(
-        children: [
-          Expanded(
-            child: _walletMenu(
-              choices: choices,
-              balances: balances,
-              selectedId: from.id,
-              onSelected: (id) => setState(() => _selectedAccount = id),
-              builder: (open) => wallet('From', from, open),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Swap',
-            onPressed: _swapAccounts,
-            icon: ColorFiltered(
-              colorFilter: ColorFilter.mode(colors.icon, BlendMode.srcIn),
-              child: SvgPicture.asset(
-                'assets/images/transfer_swap.svg',
-                width: 20,
-                height: 20,
-              ),
-            ),
-          ),
-          Expanded(child: wallet('To', to, _pickDestination)),
-        ],
-      ),
       const SizedBox(height: 10),
-      _sectionLabel('TRANSFER FEE'),
+      _sectionLabel('Where should it go?'),
       Wrap(
         spacing: 8,
         runSpacing: 8,
         children: [
-          for (final preset in _transferFeePresets)
+          if (_canSplitLikePay(split))
             CategoryChoicePill(
-              label: preset['label'] as String,
-              isSelected: _selectedFeePreset == preset['label'],
-              onTap: () {
-                AppHaptics.selectionClick();
-                final fee = preset['amount'] as double;
-                setState(() {
-                  _selectedFeePreset = preset['label'] as String;
-                  _feeController.text = fee > 0
-                      ? plainAmount(fee)
-                      : '';
-                });
-              },
+              key: const ValueKey('destination-split'),
+              label: 'Split it like my monthly pay',
+              isSelected: chosen == _splitLikePay,
+              onTap: () => setState(() => _chosenPart = _splitLikePay),
             ),
-          CategoryChoicePill(
-            label: customFee
-                ? CurrencyFormatter.format(
-                    double.tryParse(_feeController.text) ?? 0,
-                  )
-                : 'Other',
-            isSelected: customFee,
-            onTap: _showCustomFeeSheet,
-          ),
+          for (final part in split.parts)
+            CategoryChoicePill(
+              key: ValueKey('destination-${part.key}'),
+              label: part.name,
+              isSelected: chosen == part.key,
+              onTap: () => setState(() => _chosenPart = part.key),
+            ),
         ],
       ),
     ];
@@ -1503,43 +1149,20 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     return _showTextSheet(
       title: 'Add note',
       fields: [
-        if (!_isTransfer)
-          _SheetField(
-            controller: _descriptionController,
-            label: 'Name (optional)',
-            hint: _isExpense ? 'e.g. Movie night' : 'e.g. Salary',
-            maxLength: kMaxDescriptionLength,
-          ),
+        _SheetField(
+          controller: _descriptionController,
+          label: 'Name (optional)',
+          hint: _isExpense ? 'e.g. Movie night' : 'e.g. Salary',
+          maxLength: kMaxDescriptionLength,
+        ),
         _SheetField(
           controller: _notesController,
-          label: _isTransfer ? 'Note' : 'More details',
+          label: 'More details',
           hint: 'Optional',
           maxLength: kMaxNotesLength,
         ),
       ],
     );
-  }
-
-  Future<void> _showCustomFeeSheet() async {
-    await _showTextSheet(
-      title: 'Transfer fee',
-      fields: [
-        _SheetField(
-          controller: _feeController,
-          label: 'Fee in pesos',
-          hint: '0.00',
-          isAmount: true,
-        ),
-      ],
-    );
-    if (!mounted) return;
-    final fee = double.tryParse(_feeController.text.trim()) ?? 0;
-    final preset = _transferFeePresets.where((p) => p['amount'] == fee);
-    setState(() {
-      _selectedFeePreset = preset.isEmpty
-          ? 'Other'
-          : preset.first['label'] as String;
-    });
   }
 
   Future<void> _showTextSheet({
@@ -1575,12 +1198,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                   controller: field.controller,
                   autofocus: field.autofocus,
                   maxLength: field.maxLength,
-                  inputFormatters: field.isAmount
-                      ? [currencyAmountInputFormatter]
-                      : null,
-                  keyboardType: field.isAmount
-                      ? kAmountKeyboard
-                      : TextInputType.text,
+                  keyboardType: TextInputType.text,
                   style: GoogleFonts.dmSans(color: colors.textPrimary),
                   decoration: InputDecoration(
                     labelText: field.label,
@@ -1607,7 +1225,6 @@ class _SheetField {
   final String label;
   final String hint;
   final int? maxLength;
-  final bool isAmount;
   final bool autofocus;
 
   const _SheetField({
@@ -1615,7 +1232,6 @@ class _SheetField {
     required this.label,
     required this.hint,
     this.maxLength,
-    this.isAmount = false,
     this.autofocus = false,
   });
 }

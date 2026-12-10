@@ -18,17 +18,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kasyaba/app/theme/kasyaba_color_scheme.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
-import 'package:kasyaba/features/accounts/screens/accounts_screen.dart';
 import 'package:kasyaba/features/alerts/screens/alerts_screen.dart';
 import 'package:kasyaba/features/auth/screens/forgot_password_screen.dart';
 import 'package:kasyaba/features/auth/screens/login_screen.dart';
 import 'package:kasyaba/features/auth/screens/register_screen.dart';
 import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/bills/screens/bills_screen.dart';
-import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
 import 'package:kasyaba/features/dashboard/screens/dashboard_screen.dart';
-import 'package:kasyaba/features/planning/screens/math_breakdown_screen.dart';
-import 'package:kasyaba/features/planning/screens/planning_screen.dart';
 import 'package:kasyaba/features/savings/screens/create_goal_screen.dart';
 import 'package:kasyaba/features/savings/screens/goal_detail_screen.dart';
 import 'package:kasyaba/features/savings/screens/goals_screen.dart';
@@ -87,17 +83,14 @@ void main() {
       () => const ForgotPasswordScreen(),
     ),
     _ScreenCase('DashboardScreen', () => const DashboardScreen()),
-    _ScreenCase('PlanningScreen', () => const PlanningScreen()),
     _ScreenCase(
       'TransactionsScreen',
       () => const TransactionsScreen(),
     ),
     _ScreenCase('BillsScreen', () => const BillsScreen()),
     _ScreenCase('GoalsScreen', () => const GoalsScreen()),
-    _ScreenCase('BudgetsScreen', () => const BudgetsScreen()),
     _ScreenCase('AlertsScreen', () => const AlertsScreen()),
     _ScreenCase('SettingsScreen', () => const SettingsScreen()),
-    _ScreenCase('AccountsScreen', () => const AccountsScreen()),
     _ScreenCase(
       'NotificationSettingsScreen',
       () => const NotificationSettingsScreen(),
@@ -121,10 +114,6 @@ void main() {
       'AboutScreen',
       () => const AboutScreen(),
       overrides: () => const <Override>[],
-    ),
-    _ScreenCase(
-      'MathBreakdownScreen',
-      () => const MathBreakdownScreen(),
     ),
     _ScreenCase(
       'GoalDetailScreen',

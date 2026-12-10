@@ -14,6 +14,7 @@ import '../../../core/auth/auth_provider.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
+import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../../../core/utils/category_icon_helper.dart';
@@ -183,14 +184,10 @@ Future<void> _showTransactionActions(
 
   // A goal deposit is looked at here and managed on its goal.
   if (transaction.isGoalDeposit) {
-    final accounts = ref.read(accountsProvider).valueOrNull ?? const [];
     await showTransactionDetailSheet(
       context,
       transaction: transaction,
-      accountName: accounts
-          .where((account) => account.id == transaction.accountId)
-          .firstOrNull
-          ?.name,
+      partNote: ref.read(allocationProvider).valueOrNull?.noteFor(transaction),
     );
     return;
   }
@@ -261,14 +258,10 @@ Future<void> _showTransactionActions(
     return;
   }
 
-  final accounts = ref.read(accountsProvider).valueOrNull ?? const [];
   final action = await showTransactionDetailSheet(
     context,
     transaction: transaction,
-    accountName: accounts
-        .where((account) => account.id == transaction.accountId)
-        .firstOrNull
-        ?.name,
+    partNote: ref.read(allocationProvider).valueOrNull?.noteFor(transaction),
   );
 
   if (!context.mounted || action == null) return;
@@ -346,7 +339,7 @@ final recentSearchesProvider = StateProvider<List<String>>((ref) => const []);
 
 String _recentSearchesKey(String userId) => 'recent_searches_$userId';
 
-const List<String> _filters = ['All', 'Expenses', 'Income', 'Transfers'];
+const List<String> _filters = ['All', 'Expenses', 'Income', 'Moved'];
 
 class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
@@ -363,7 +356,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   Timer? _searchDebounce;
 
   String? _searchCategory;
-  String? _searchAccountId;
+  String? _searchPart;
   DateTime? _searchDay;
 
   @override
@@ -465,7 +458,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     setState(() {
       _isSearchOpen = false;
       _searchCategory = null;
-      _searchAccountId = null;
+      _searchPart = null;
       _searchDay = null;
     });
     _showMonth(_currentMonth);
@@ -503,7 +496,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   bool _matchesType(TransactionEntry t) => switch (_activeFilter) {
     'Expenses' => t.isExpense,
     'Income' => !t.isExpense && !t.isMovement,
-    'Transfers' => t.isMovement,
+    'Moved' => t.isMovement,
     _ => true,
   };
 
@@ -518,7 +511,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     if (_searchCategory != null && t.categoryName != _searchCategory) {
       return false;
     }
-    if (_searchAccountId != null && t.accountId != _searchAccountId) {
+    if (_searchPart != null && (t.coveredFrom ?? t.bucketKey) != _searchPart) {
       return false;
     }
     final day = _searchDay;
@@ -539,8 +532,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final paginatedAsync = ref.watch(paginatedTransactionsProvider);
     final isOnline = ref.watch(isOnlineProvider);
     final filter = ref.watch(transactionFilterProvider);
-    final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
-    final accountNames = {for (final a in accounts) a.id: a.name};
+    final split = ref.watch(allocationProvider).valueOrNull;
 
     final page = paginatedAsync.valueOrNull;
     final transactions = page?.items ?? const <TransactionEntry>[];
@@ -568,7 +560,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               ),
               children: [
                 if (_isSearchOpen)
-                  ..._searchHeader(transactions, accounts)
+                  ..._searchHeader(transactions, split?.parts ?? const [])
                 else ...[
                   ..._monthHeader(transactions),
                   const PlannedDueCard(),
@@ -601,11 +593,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 else if (paginatedAsync.isLoading && transactions.isEmpty)
                   const KasyabaLoadingSkeleton(lines: 4)
                 else if (_isSearchOpen)
-                  ..._searchResults(visible, accountNames)
+                  ..._searchResults(visible, split)
                 else if (visible.isEmpty)
                   _emptyState()
                 else
-                  ..._dayGroups(visible, accountNames),
+                  ..._dayGroups(visible, split),
                 if (page != null && page.totalPages > 1)
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -821,8 +813,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '${CurrencyFormatter.format(moved)} moved between your wallets. '
-                  'Transfers are not income or spending; only their fees count as spent.',
+                  '${CurrencyFormatter.format(moved)} was moved to goals or '
+                  'between your own money. Moving money is not counted as '
+                  'spent.',
                   style: _muted(12.5),
                 ),
               ),
@@ -879,7 +872,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final kind = switch (_activeFilter) {
       'Expenses' => 'expenses',
       'Income' => 'income',
-      'Transfers' => 'transfers',
+      'Moved' => 'moves',
       _ => 'transactions',
     };
     return KasyabaEmptyState(
@@ -892,7 +885,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   List<Widget> _dayGroups(
     List<TransactionEntry> entries,
-    Map<String, String> accountNames,
+    SplitSummary? split,
   ) {
     final groups = <DateTime, List<TransactionEntry>>{};
     for (final t in entries) {
@@ -931,7 +924,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        _rowCard(groups[day]!, accountNames, showDate: false),
+        _rowCard(groups[day]!, split, showDate: false),
         const SizedBox(height: 14),
       ],
     ];
@@ -939,7 +932,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   Widget _rowCard(
     List<TransactionEntry> entries,
-    Map<String, String> accountNames, {
+    SplitSummary? split, {
     required bool showDate,
   }) {
     final colors = context.kColors;
@@ -954,14 +947,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         children: [
           for (var i = 0; i < entries.length; i++) ...[
             if (i > 0) Divider(height: 1, color: colors.divider),
-            _row(entries[i], accountNames[entries[i].accountId], showDate),
+            _row(entries[i], split?.noteFor(entries[i]), showDate),
           ],
         ],
       ),
     );
   }
 
-  Widget _row(TransactionEntry t, String? accountName, bool showDate) {
+  Widget _row(TransactionEntry t, String? partNote, bool showDate) {
     final colors = context.kColors;
     final sign = t.isMovement ? '' : (t.isExpense ? '−' : '+');
     final color = t.isMovement
@@ -987,8 +980,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final subtitle = [
       ?t.categoryUnderTitle,
       if (showDate) DateFormat('MMM d').format(t.date),
-      if (accountName != null)
-        destination == null ? accountName : '$accountName → $destination',
+      if (destination != null) 'to $destination',
     ].join(' · ');
 
     return SpringTouch(
@@ -1045,6 +1037,32 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           child: Text(tag, style: _strong(10.5, tagColor)),
                         ),
                       ],
+                      if (partNote != null) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                (t.coveredFrom != null
+                                        ? colors.danger
+                                        : colors.textSecondary)
+                                    .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            partNote,
+                            style: _strong(
+                              10.5,
+                              t.coveredFrom != null
+                                  ? colors.danger
+                                  : colors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 3),
@@ -1072,7 +1090,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   List<Widget> _searchHeader(
     List<TransactionEntry> transactions,
-    List<Account> accounts,
+    List<SplitPart> parts,
   ) {
     final colors = context.kColors;
     final categories = {for (final t in transactions) t.categoryName}.toList()
@@ -1137,15 +1155,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             }, (value) => _searchCategory = value),
           ),
           _searchFilter(
-            accounts
-                    .where((a) => a.id == _searchAccountId)
-                    .firstOrNull
-                    ?.name ??
-                'Account',
-            _searchAccountId != null,
-            () => _pickSearchOption('Account', {
-              for (final a in accounts) a.id: a.name,
-            }, (value) => _searchAccountId = value),
+            parts.where((p) => p.key == _searchPart).firstOrNull?.name ??
+                'Part',
+            _searchPart != null,
+            () => _pickSearchOption('Part', {
+              for (final p in parts) p.key: p.name,
+            }, (value) => _searchPart = value),
           ),
           _searchFilter(
             _searchDay == null
@@ -1237,14 +1252,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   List<Widget> _searchResults(
     List<TransactionEntry> results,
-    Map<String, String> accountNames,
+    SplitSummary? split,
   ) {
     final recent = ref.watch(recentSearchesProvider);
     final total = results.fold(0.0, (sum, t) => sum + _signed(t));
     final isSearching =
         _searchController.text.trim().isNotEmpty ||
         _searchCategory != null ||
-        _searchAccountId != null ||
+        _searchPart != null ||
         _searchDay != null;
     final label = _muted(12).copyWith(
       fontWeight: FontWeight.w700,
@@ -1275,7 +1290,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ),
         const SizedBox(height: 8),
         if (results.isNotEmpty)
-          _rowCard(results, accountNames, showDate: true),
+          _rowCard(results, split, showDate: true),
         const SizedBox(height: 18),
       ],
       if (recent.isNotEmpty) ...[

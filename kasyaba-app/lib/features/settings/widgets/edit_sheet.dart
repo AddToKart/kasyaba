@@ -36,7 +36,7 @@ class EditSheetFrame extends StatelessWidget {
     this.isSaving = false,
     this.saveLabel = 'Save',
     this.error,
-    this.footer = 'Saving updates your daily budget right away.',
+    this.footer,
   });
 
   @override

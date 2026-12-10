@@ -1,18 +1,12 @@
 // Toast position, the Home stats, the Plan tab and its add popups.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kasyaba/core/auth/auth_provider.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
-import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
-import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
 import 'package:kasyaba/features/plan/screens/plan_screen.dart';
-import 'package:kasyaba/features/transactions/screens/transactions_screen.dart';
 import 'package:kasyaba/shared/widgets/app_state_widgets.dart';
 import 'package:kasyaba/shared/widgets/kasyaba_card.dart';
 import 'package:kasyaba/shared/widgets/kasyaba_toast.dart';
-import 'package:kasyaba/shared/widgets/popup_form.dart';
 import 'package:kasyaba/shared/widgets/week_strip.dart';
 
 import 'support/qa_harness.dart';
@@ -53,44 +47,6 @@ void main() {
     expect(gap, inInclusiveRange(0, 24));
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
-
-  for (final hasTransfer in const [true, false]) {
-    testWidgets('Activity explains transfers (transfer: $hasTransfer)', (
-      tester,
-    ) async {
-      final today = DateUtils.dateOnly(DateTime.now());
-      TransactionEntry entry(String id, String type, double amount) =>
-          TransactionEntry(
-            id: id,
-            title: 'Entry $id',
-            amount: amount,
-            isExpense: type == 'expense',
-            type: type,
-            categoryName: type == 'expense' ? 'Food' : type,
-            date: today,
-          );
-      await QaHarness().pumpScreen(
-        tester,
-        const TransactionsScreen(),
-        overrides: qaDefaultDataOverrides(
-          transactions: [
-            entry('in', 'income', 800),
-            entry('out', 'expense', 150),
-            if (hasTransfer) entry('move', 'transfer', 500),
-          ],
-        ),
-        viewport: const Size(360, 800),
-      );
-
-      // The transfer is in neither total.
-      expect(find.text('₱800.00'), findsOneWidget);
-      expect(find.text('₱150.00'), findsOneWidget);
-      expect(
-        find.textContaining('₱500.00 moved between your wallets'),
-        hasTransfer ? findsOneWidget : findsNothing,
-      );
-    });
-  }
 
   for (final tab in PlanTab.values) {
     testWidgets('Plan ${tab.name}: one calendar, above the tabs', (
@@ -205,59 +161,4 @@ void main() {
     );
   });
 
-  testWidgets('New budget opens as a popup that closes', (tester) async {
-    await QaHarness().pumpScreen(
-      tester,
-      QaSheetLauncher(label: 'Add budget', onLaunch: showCreateBudgetSheet),
-      overrides: qaDefaultDataOverrides(),
-    );
-
-    await tester.tap(find.text('Add budget'));
-    await qaSettle(tester);
-    expect(find.byType(KasyabaPopupForm), findsOneWidget);
-    expect(find.text('Set a budget'), findsOneWidget);
-    expect(find.byKey(const ValueKey('budget-limit')), findsOneWidget);
-    // The screen behind stays visible around the popup.
-    expect(find.text('Add budget'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Close'));
-    await qaSettle(tester);
-    expect(find.byType(KasyabaPopupForm), findsNothing);
-  });
-
-  testWidgets('New bill suggests the bills picked during setup first', (
-    tester,
-  ) async {
-    final harness = QaHarness();
-    harness.storage.values['onboarding_bills_$qaTestUserId'] =
-        '["Tuition","Load and data"]';
-    await harness.pumpScreen(
-      tester,
-      const AddBillScreen(),
-      overrides: qaDefaultDataOverrides(
-        // One of the picks has been added, so it is no longer pushed forward.
-        bills: [
-          BillItem(
-            id: 'b1',
-            name: 'Load and data',
-            amount: 300,
-            dueDate: DateTime.now(),
-          ),
-        ],
-      ),
-    );
-    ProviderScope.containerOf(
-      tester.element(find.byType(AddBillScreen)),
-    ).read(authProvider);
-    await qaSettle(tester);
-
-    Offset at(String name) => tester.getTopLeft(find.text(name));
-    expect(find.text('Load and data'), findsNothing);
-    expect(at('Tuition').dy, lessThanOrEqualTo(at('Rent').dy));
-    expect(
-      at('Tuition').dy < at('Rent').dy || at('Tuition').dx < at('Rent').dx,
-      isTrue,
-    );
-    expect(find.text('Electricity'), findsOneWidget);
-  });
 }

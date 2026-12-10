@@ -8,6 +8,7 @@ import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
+import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../widgets/goal_reserve_controls.dart';
@@ -108,7 +109,10 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
   /// What the goal would ask for on each payday.
   String get _previewPaceLabel {
     if (_targetAmount <= 0) return 'Enter a target amount';
-    final remaining = (_targetAmount - _alreadySaved).clamp(0.0, double.infinity);
+    final remaining = (_targetAmount - _alreadySaved).clamp(
+      0.0,
+      double.infinity,
+    );
     if (remaining <= 0) return 'Goal already funded';
     if (_targetDate == null) return 'Pick a target date';
     final goal = SavingsGoal(
@@ -121,9 +125,35 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
     final profile = ref.watch(userProfileProvider).valueOrNull;
     final left = goalPaydaysLeft(goal, profile);
     final perPayday = CurrencyFormatter.format(goalPerPayday(goal, profile));
-    return left == 0
-        ? '$perPayday now'
-        : '$perPayday each pay';
+    return left == 0 ? '$perPayday now' : '$perPayday each pay';
+  }
+
+  /// Savings, when money typed in for a new goal would come out of it.
+  SplitPart? get _fromSavings => widget.existingGoal != null
+      ? null
+      : ref.read(allocationProvider).valueOrNull?.savings;
+
+  /// How the amount each pay compares with what goes to Savings each month.
+  String? get _savingsShare {
+    final savings = ref.watch(allocationProvider).valueOrNull?.savings;
+    if (savings == null || savings.amount <= 0) return null;
+    final remaining = _targetAmount - _alreadySaved;
+    if (_targetDate == null || remaining <= 0) return null;
+    final goal = SavingsGoal(
+      id: 'preview',
+      name: '',
+      targetAmount: _targetAmount,
+      currentAmount: _alreadySaved,
+      targetDate: _targetDate!.toIso8601String(),
+    );
+    final perPay = goalPerPayday(
+      goal,
+      ref.watch(userProfileProvider).valueOrNull,
+    );
+    final percent = (perPay / savings.amount * 100).ceil();
+    return 'Your ${savings.name} gets '
+        '${CurrencyFormatter.format(savings.amount)} a month. This goal would '
+        'use $percent% of it.';
   }
 
   String get _previewDetail {
@@ -137,9 +167,12 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
       currentAmount: _alreadySaved,
       targetDate: _targetDate!.toIso8601String(),
     );
-    final left = goalPaydaysLeft(goal, ref.watch(userProfileProvider).valueOrNull);
+    final left = goalPaydaysLeft(
+      goal,
+      ref.watch(userProfileProvider).valueOrNull,
+    );
     final remaining = CurrencyFormatter.format(_targetAmount - _alreadySaved);
-    return '$remaining ÷ $left ${left == 1 ? 'pay' : 'pays'}. It is set aside from your money after bills each pay. You can pause it any time.';
+    return '$remaining ÷ $left ${left == 1 ? 'pay' : 'pays'}. It comes out of your Savings. You can pause it any time.';
   }
 
   Future<void> _pickDate() async {
@@ -196,8 +229,22 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
       setState(() => _errorMessage = 'Please enter a valid target amount');
       return;
     }
+    final savings = _fromSavings;
+    if (savings != null &&
+        CurrencyFormatter.toCentavos(initialSaved) >
+            CurrencyFormatter.toCentavos(savings.left)) {
+      setState(
+        () => _errorMessage =
+            '${savings.name} only has '
+            '${CurrencyFormatter.format(savings.left > 0 ? savings.left : 0)}.',
+      );
+      return;
+    }
     if (_hasDeadline && _targetDate == null) {
-      setState(() => _errorMessage = 'Pick a target date, or choose "Save when I can".');
+      setState(
+        () =>
+            _errorMessage = 'Pick a target date, or choose "Save when I can".',
+      );
       return;
     }
     final targetDate = _hasDeadline ? _targetDate : null;
@@ -271,6 +318,8 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Keeps what Savings holds ready for the check when saving.
+    ref.watch(allocationProvider);
     final colors = context.kColors;
     final isEditing = widget.existingGoal != null;
     final isOnline = ref.watch(isOnlineProvider);
@@ -358,7 +407,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
         ],
 
         PopupRowCard(
-          label: 'Already saved',
+          label: _fromSavings == null ? 'Already saved' : 'Put in now',
           child: Row(
             children: [
               Text('₱', style: valueStyle),
@@ -381,6 +430,16 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
             ],
           ),
         ),
+        if (_fromSavings case final savings?) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Anything you put in now comes out of your ${savings.name}.',
+            style: GoogleFonts.dmSans(
+              fontSize: 12.5,
+              color: colors.textSecondary,
+            ),
+          ),
+        ],
         const SizedBox(height: 14),
 
         // What reaching this goal would take.
@@ -421,9 +480,22 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                     height: 1.4,
                   ),
                 ),
+                if (_savingsShare case final share?) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    share,
+                    key: const ValueKey('goal-savings-share'),
+                    style: GoogleFonts.dmSans(
+                      color: colors.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
               ] else
                 Text(
-                  'No deadline and no amount each pay. Add money whenever you can; it is not set aside from your money after bills.',
+                  'No deadline and no amount each pay. Add money from your Savings whenever you can.',
                   style: GoogleFonts.dmSans(
                     color: colors.textSecondary,
                     fontSize: 13,

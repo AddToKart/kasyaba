@@ -8,7 +8,11 @@ const dateOnlySchema = z.string().refine((value) => {
 const transactionStatusSchema = z.enum(['planned', 'posted', 'cancelled']);
 
 export const createExpenseSchema = z.object({
-  accountId: z.string().uuid(),
+  accountId: z.string().uuid().optional(),
+  // The part to take the difference from when this one's part runs short.
+  coverFrom: z.string().min(1).max(40).optional(),
+  // The part to take it from, when it is not the category's own.
+  bucketKey: z.string().min(1).max(40).optional(),
   categoryId: z.string().uuid(),
   amount: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, 'Invalid amount format')
     .refine((value) => Number(value) > 0, 'Amount must be greater than zero'),
@@ -28,6 +32,8 @@ export const updateExpenseSchema = z.object({
   spentAt: transactionDateSchema.optional(),
   status: transactionStatusSchema.optional(),
   notes: z.string().max(1000).optional(),
+  coverFrom: z.string().min(1).max(40).optional(),
+  bucketKey: z.string().min(1).max(40).optional(),
 });
 
 export const expenseQuerySchema = z.object({

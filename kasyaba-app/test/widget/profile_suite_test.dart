@@ -5,9 +5,7 @@ import 'package:kasyaba/core/app_info.dart';
 import 'package:kasyaba/core/auth/auth_provider.dart';
 import 'package:kasyaba/core/notifications/notification_preferences.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
-import 'package:kasyaba/core/providers/preference_providers.dart';
 import 'package:kasyaba/core/storage/secure_storage_service.dart';
-import 'package:kasyaba/features/accounts/screens/accounts_screen.dart';
 import 'package:kasyaba/features/settings/screens/notification_settings_screen.dart';
 import 'package:kasyaba/features/settings/screens/delete_account_screen.dart';
 import 'package:kasyaba/features/settings/screens/privacy_about_screen.dart';
@@ -34,59 +32,7 @@ class _FakeSecureStorage extends SecureStorageService {
 }
 
 void main() {
-  final testAccounts = [
-    const Account(id: 'acc-1', name: 'Cash Wallet', type: 'cash'),
-    const Account(id: 'acc-2', name: 'GCash', type: 'ewallet'),
-  ];
-
   group('1:1 Figma Profile Suite Tests', () {
-    testWidgets(
-      'AccountsScreen renders 1:1 Figma layout, balance hero, and Safe-to-Spend toggles',
-      (tester) async {
-        tester.view.physicalSize = const Size(800, 1600);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              accountsProvider.overrideWith((ref) async => testAccounts),
-              accountBalancesProvider.overrideWith(
-                (ref) async => {'acc-1': 825149.80, 'acc-2': 0.0},
-              ),
-            ],
-            child: const MaterialApp(home: AccountsScreen()),
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
-        // Verify Header & Hero
-        expect(find.text('Accounts'), findsOneWidget);
-        expect(find.text('Total across accounts'), findsOneWidget);
-        expect(find.text('₱825,149.80'), findsWidgets);
-
-        // Verify Accounts List
-        expect(find.text('Cash Wallet'), findsOneWidget);
-        expect(find.text('Cash on hand'), findsOneWidget);
-        expect(find.text('GCash'), findsOneWidget);
-        expect(find.text('E-wallet'), findsOneWidget);
-
-        // Verify Money after bills toggles and Footnote
-        expect(find.text('Count in money after bills'), findsNWidgets(2));
-        expect(
-          find.text(
-            'Accounts you switch on are counted in your Money after bills. Switch one off to keep it out, for example savings you do not want to touch.',
-          ),
-          findsOneWidget,
-        );
-
-        // Verify Add account CTA
-        expect(find.text('Add account'), findsOneWidget);
-      },
-    );
-
     testWidgets(
       'NotificationSettingsScreen renders persisted notification groups and time picker',
       (tester) async {
@@ -123,8 +69,8 @@ void main() {
         expect(find.text('Before each bill is due'), findsOneWidget);
         expect(find.text('Remind me '), findsOneWidget);
         expect(find.text('1 day before'), findsOneWidget);
-        expect(find.text('Budget alerts'), findsOneWidget);
-        expect(find.text('At 80% and when you go over'), findsOneWidget);
+        // Budgets and the balance forecast are gone, and so are their alerts.
+        expect(find.text('Budget alerts'), findsNothing);
         expect(find.text('Pay reminder'), findsOneWidget);
         expect(find.text('On the 15th & 30th'), findsOneWidget);
 
@@ -189,36 +135,6 @@ void main() {
   });
 
   group('Persisted profile controls', () {
-    testWidgets('money after bills toggle persists account exclusions', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final storage = _FakeSecureStorage();
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            secureStorageProvider.overrideWithValue(storage),
-            accountsProvider.overrideWith((ref) async => testAccounts),
-            accountBalancesProvider.overrideWith(
-              (ref) async => {'acc-1': 1000.0, 'acc-2': 0.0},
-            ),
-          ],
-          child: const MaterialApp(home: AccountsScreen()),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(FigmaToggleSwitch).first);
-      await tester.pumpAndSettle();
-
-      expect(storage.values[ExcludedAccountsNotifier.storageKey], '["acc-1"]');
-    });
-
     testWidgets('notification controls persist preference changes', (
       tester,
     ) async {
@@ -266,32 +182,18 @@ void main() {
       await tester.tap(find.byType(FigmaToggleSwitch).at(1));
       await tester.pumpAndSettle();
       expect(
-        storage.values[NotificationPreferencesNotifier.budgetAlertsKey],
+        storage.values[NotificationPreferencesNotifier.paydayReminderKey],
         'false',
       );
 
       await tester.tap(find.byType(FigmaToggleSwitch).at(2));
       await tester.pumpAndSettle();
       expect(
-        storage.values[NotificationPreferencesNotifier.balanceAlertsKey],
-        'false',
-      );
-
-      await tester.tap(find.byType(FigmaToggleSwitch).at(3));
-      await tester.pumpAndSettle();
-      expect(
-        storage.values[NotificationPreferencesNotifier.paydayReminderKey],
-        'false',
-      );
-
-      await tester.tap(find.byType(FigmaToggleSwitch).at(4));
-      await tester.pumpAndSettle();
-      expect(
         storage.values[NotificationPreferencesNotifier.goalMilestonesKey],
         'false',
       );
 
-      await tester.tap(find.byType(FigmaToggleSwitch).at(5));
+      await tester.tap(find.byType(FigmaToggleSwitch).at(3));
       await tester.pumpAndSettle();
       expect(
         storage.values[NotificationPreferencesNotifier.weeklySummaryKey],
@@ -344,7 +246,7 @@ void main() {
       expect(find.text('Your numbers stay yours'), findsOneWidget);
       expect(
         find.text(
-          'Your records live on our server. Day-to-day money math runs instantly on your device. Your data is never shared with third-party advertisers, trackers, or commercial AI models.',
+          'Your records live on our server. Your money figures are plain sums of those records. Your data is never shared with third-party advertisers, trackers, or commercial AI models.',
         ),
         findsOneWidget,
       );
@@ -355,7 +257,7 @@ void main() {
       expect(find.text('Server-backed with offline cache'), findsOneWidget);
       expect(find.text('Calculations'), findsOneWidget);
       expect(
-        find.text('Daily math on-device; planning & forecasts on server'),
+        find.text('Plain sums, on our server and your device'),
         findsOneWidget,
       );
       expect(find.text('AI'), findsOneWidget);

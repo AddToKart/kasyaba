@@ -60,7 +60,7 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      for (final label in ['Home', 'Activity', 'Forecast', 'Plan', 'Profile']) {
+      for (final label in ['Home', 'Activity', 'KasyaBa?', 'Plan', 'Profile']) {
         expect(find.text(label), findsOneWidget);
       }
     });

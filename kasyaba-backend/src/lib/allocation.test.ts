@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest';
+import Decimal from 'decimal.js';
+import {
+  Bucket,
+  LedgerInput,
+  Plan,
+  bucketForCategory,
+  computeLedger,
+  payPeriod,
+  splitPay,
+} from './allocation';
+
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const money = (n: number | string) => new Decimal(n);
+
+const buckets: Bucket[] = [
+  { key: 'needs', name: 'Needs', kind: 'needs', percent: 65, categoryIds: [] },
+  { key: 'savings', name: 'Savings', kind: 'savings', percent: 25, categoryIds: [] },
+  { key: 'wants', name: 'Wants', kind: 'wants', percent: 10, categoryIds: ['c-food'] },
+];
+
+const plan: Plan = {
+  effectiveFrom: day('2026-11-30'),
+  monthlyIncome: money(100000),
+  payday: 30,
+  buckets,
+};
+
+function spend(amount: number, iso: string, extra: Partial<LedgerInput['spends'][number]> = {}) {
+  return {
+    amount: money(amount),
+    spentAt: day(iso),
+    bucketKey: 'wants',
+    categoryId: 'c-food',
+    categoryName: 'Food',
+    isBill: false,
+    ...extra,
+  };
+}
+
+function input(overrides: Partial<LedgerInput> = {}): LedgerInput {
+  return {
+    today: day('2026-12-18'),
+    plans: [plan],
+    trackingStart: day('2026-11-30'),
+    incomes: [{ amount: money(100000), payPeriod: day('2026-11-30'), bucketKey: null }],
+    spends: [],
+    moves: [],
+    goalDeposits: [],
+    unpaidBills: [],
+    ...overrides,
+  };
+}
+
+const part = (ledger: ReturnType<typeof computeLedger>, key: string) =>
+  ledger.buckets.find((b) => b.key === key)!;
+
+describe('payPeriod', () => {
+  it('runs from the last payday up to the next one', () => {
+    expect(payPeriod(day('2026-12-18'), 30)).toEqual({ start: day('2026-11-30'), end: day('2026-12-30') });
+    expect(payPeriod(day('2026-12-30'), 30)).toEqual({ start: day('2026-12-30'), end: day('2027-01-30') });
+  });
+
+  it('uses the last day of a short month', () => {
+    expect(payPeriod(day('2027-03-01'), 30)).toEqual({ start: day('2027-02-28'), end: day('2027-03-30') });
+  });
+});
+
+describe('splitPay', () => {
+  it('adds up to the pay exactly, with spare centavos in Savings', () => {
+    const thirds: Bucket[] = [
+      { ...buckets[0], percent: 33.33 },
+      { ...buckets[1], percent: 33.34 },
+      { ...buckets[2], percent: 33.33 },
+    ];
+    const parts = splitPay(money('100.01'), thirds);
+    expect([...parts.values()].reduce((a, b) => a.plus(b)).toFixed(2)).toBe('100.01');
+    expect(parts.get('needs')!.toFixed(2)).toBe('33.33');
+  });
+});
+
+describe('computeLedger, the designed example', () => {
+  const bills = [17000, 40000, 5000, 2000, 1000];
+
+  it('sets every unpaid bill aside before anything is spendable', () => {
+    const ledger = computeLedger(
+      input({ unpaidBills: bills.map((b) => ({ amount: money(b), dueDate: day('2026-12-20') })) }),
+    );
+    expect(part(ledger, 'needs').reserved.toFixed(2)).toBe('65000.00');
+    expect(part(ledger, 'needs').left.toFixed(2)).toBe('0.00');
+    expect(part(ledger, 'savings').left.toFixed(2)).toBe('25000.00');
+    expect(ledger.spendable.toFixed(2)).toBe('10000.00');
+  });
+
+  it('paying a bill does not change what is left', () => {
+    const ledger = computeLedger(
+      input({
+        spends: [spend(17000, '2026-12-05', { bucketKey: 'needs', isBill: true })],
+        unpaidBills: bills.slice(1).map((b) => ({ amount: money(b), dueDate: day('2026-12-20') })),
+      }),
+    );
+    expect(part(ledger, 'needs').left.toFixed(2)).toBe('0.00');
+    expect(ledger.spentThisPeriod.toFixed(2)).toBe('0.00');
+  });
+
+  it('gives ₱100 a day and a run-out date of Dec 20', () => {
+    const ledger = computeLedger(
+      input({
+        unpaidBills: [{ amount: money(65000), dueDate: day('2026-12-20') }],
+        spends: [spend(8800, '2026-12-10')],
+      }),
+    );
+    expect(ledger.spendable.toFixed(2)).toBe('1200.00');
+    expect(ledger.daysLeft).toBe(12);
+    expect(ledger.perDay.toFixed(2)).toBe('100.00');
+    expect(ledger.pace.toFixed(2)).toBe('463.15');
+    expect(ledger.runsOutOn).toEqual(day('2026-12-20'));
+  });
+
+  it('takes the shortfall from Savings and remembers it is owed', () => {
+    const ledger = computeLedger(
+      input({
+        spends: [spend(10000, '2026-12-10'), spend(500, '2026-12-18')],
+        moves: [
+          { fromKey: 'savings', toKey: 'wants', amount: money(500), reason: 'cover', payBack: true, settled: false },
+        ],
+        unpaidBills: [{ amount: money(65000), dueDate: day('2026-12-20') }],
+      }),
+    );
+    expect(part(ledger, 'wants').left.toFixed(2)).toBe('0.00');
+    expect(part(ledger, 'savings').left.toFixed(2)).toBe('24500.00');
+    expect(ledger.owedToSavings.toFixed(2)).toBe('500.00');
+    expect(ledger.payBackAmount.toFixed(2)).toBe('500.00');
+  });
+
+  it('after paying back on the next pay: Savings 25,500 and Wants 9,500', () => {
+    const ledger = computeLedger(
+      input({
+        today: day('2026-12-30'),
+        incomes: [
+          { amount: money(100000), payPeriod: day('2026-11-30'), bucketKey: null },
+          { amount: money(100000), payPeriod: day('2026-12-30'), bucketKey: null },
+        ],
+        spends: [spend(10500, '2026-12-18'), spend(65000, '2026-12-20', { bucketKey: 'needs', isBill: true })],
+        moves: [
+          { fromKey: 'savings', toKey: 'wants', amount: money(500), reason: 'cover', payBack: true, settled: true },
+          { fromKey: 'wants', toKey: 'savings', amount: money(500), reason: 'payback', payBack: true, settled: true },
+        ],
+      }),
+    );
+    // Savings carries last month's 25,000 plus this month's 25,000.
+    expect(part(ledger, 'savings').balance.toFixed(2)).toBe('50000.00');
+    expect(part(ledger, 'wants').left.toFixed(2)).toBe('9500.00');
+    expect(ledger.owedToSavings.toFixed(2)).toBe('0.00');
+  });
+
+  it('pays goals from Savings only', () => {
+    const ledger = computeLedger(input({ goalDeposits: [money(5000)] }));
+    expect(part(ledger, 'savings').left.toFixed(2)).toBe('20000.00');
+    expect(part(ledger, 'wants').left.toFixed(2)).toBe('10000.00');
+  });
+
+  it('counts nothing until the pay is confirmed', () => {
+    const ledger = computeLedger(input({ incomes: [] }));
+    expect(ledger.spendable.toFixed(2)).toBe('0.00');
+    expect(part(ledger, 'needs').amount.toFixed(2)).toBe('65000.00');
+  });
+
+  it('puts other money in the part chosen for it', () => {
+    const ledger = computeLedger(
+      input({
+        incomes: [
+          { amount: money(100000), payPeriod: day('2026-11-30'), bucketKey: null },
+          { amount: money(2000), payPeriod: null, bucketKey: 'savings' },
+          // Recorded before setup: not part of the split.
+          { amount: money(999), payPeriod: null, bucketKey: null },
+        ],
+      }),
+    );
+    expect(part(ledger, 'savings').left.toFixed(2)).toBe('27000.00');
+    expect(ledger.spendable.toFixed(2)).toBe('75000.00');
+  });
+
+  it('applies a split changed for the next payday only from that pay', () => {
+    const next: Plan = {
+      ...plan,
+      effectiveFrom: day('2026-12-30'),
+      buckets: [
+        { ...buckets[0], percent: 66 },
+        buckets[1],
+        { ...buckets[2], percent: 9 },
+      ],
+    };
+    const before = computeLedger(input({ plans: [plan, next] }));
+    expect(part(before, 'wants').left.toFixed(2)).toBe('10000.00');
+    expect(before.pending).toBe(next);
+
+    const rightNow = computeLedger(input({ plans: [{ ...next, effectiveFrom: day('2026-11-30') }] }));
+    expect(part(rightNow, 'wants').left.toFixed(2)).toBe('9000.00');
+  });
+
+  it('counts a removed part in Wants', () => {
+    const ledger = computeLedger(
+      input({ spends: [spend(100, '2026-12-10', { bucketKey: 'gone' })] }),
+    );
+    expect(part(ledger, 'wants').left.toFixed(2)).toBe('9900.00');
+  });
+});
+
+describe('bucketForCategory', () => {
+  it('follows the tag first, then the usual place', () => {
+    expect(bucketForCategory(plan, 'c-food', 'Food')).toBe('wants');
+    expect(bucketForCategory(plan, 'c-rent', 'Rent')).toBe('needs');
+    expect(bucketForCategory(plan, 'c-shop', 'Shopping')).toBe('wants');
+  });
+});
+
+describe('docs/FORMULAS.md examples (sections 3 to 5)', () => {
+  const ledger = computeLedger(
+    input({
+      spends: [
+        spend(50000, '2026-12-05', { bucketKey: 'needs', isBill: true }),
+        spend(8800, '2026-12-10'),
+      ],
+      unpaidBills: [{ amount: money(15000), dueDate: day('2026-12-25') }],
+    }),
+  );
+
+  it('leaves nothing in Needs and 1,200 in Wants', () => {
+    expect(part(ledger, 'needs').left.toNumber()).toBe(0);
+    expect(part(ledger, 'wants').left.toNumber()).toBe(1200);
+    expect(ledger.spendable.toNumber()).toBe(1200);
+  });
+
+  it('is 100 a day for 12 days, running out around Dec 20', () => {
+    expect(ledger.daysLeft).toBe(12);
+    expect(ledger.perDay.toNumber()).toBe(100);
+    expect(ledger.pace.toNumber()).toBe(463.15);
+    expect(ledger.runsOutOn).toEqual(day('2026-12-20'));
+  });
+});
+

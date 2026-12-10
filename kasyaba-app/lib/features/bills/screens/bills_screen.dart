@@ -10,6 +10,7 @@ import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/offline/offline_capabilities.dart';
+import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
@@ -164,15 +165,13 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     ref.invalidate(dashboardProvider);
     ref.invalidate(alertsProvider);
     ref.invalidate(planningProvider);
-    ref.invalidate(accountBalancesProvider);
+    ref.invalidate(allocationProvider);
     ref.invalidate(budgetStatusProvider);
 
     final futures = <Future<Object?>>[
       ref.read(billsProvider.future),
-      ref.read(dashboardProvider.future),
       ref.read(alertsProvider.future),
-      ref.read(planningProvider.future),
-      ref.read(accountBalancesProvider.future),
+      ref.read(allocationProvider.future),
       ref.read(budgetStatusProvider.future),
     ];
     for (final future in futures) {
@@ -191,8 +190,6 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     final displayStatus = resolveBillDisplayStatus(bill, today);
     final isPaid = displayStatus == BillDisplayStatus.paid;
     final isCancelled = displayStatus == BillDisplayStatus.cancelled;
-    final accounts = ref.read(accountsProvider).valueOrNull ?? [];
-    String? selectedAccount = accounts.isNotEmpty ? accounts.first.id : null;
     var isSubmitting = false;
     final isOnline = ref.read(isOnlineProvider);
     final canMarkPaid =
@@ -300,119 +297,21 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                         ),
                       ),
                     ] else if (!isPaid) ...[
-                      if (accounts.isNotEmpty) ...[
-                        Text(
-                          'PAY FROM ACCOUNT',
-                          style: GoogleFonts.dmSans(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.0,
-                            color: colors.textSecondary,
-                          ),
+                      Text(
+                        'This comes out of the money already set aside for '
+                        'your bills.',
+                        style: GoogleFonts.dmSans(
+                          fontSize: 13,
+                          color: colors.textSecondary,
                         ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.canvas.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: colors.cardBorder,
-                              width: 1,
-                            ),
-                          ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              value: selectedAccount,
-                              dropdownColor: colors.card,
-                              isExpanded: true,
-                              icon: Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                color: colors.textPrimary,
-                              ),
-                              items: accounts.map((acc) {
-                                return DropdownMenuItem(
-                                  value: acc.id,
-                                  child: Text(
-                                    acc.name,
-                                    style: GoogleFonts.dmSans(
-                                      fontWeight: FontWeight.bold,
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                );
-                              }).toList(),
-                              onChanged: (val) =>
-                                  setSheetState(() => selectedAccount = val),
-                            ),
-                          ),
-                        ),
-                        if ((ref
-                                    .read(accountBalancesProvider)
-                                    .valueOrNull?[selectedAccount] ??
-                                bill.amount) <
-                            bill.amount - 0.005)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(
-                              'This wallet has less than the bill. Its balance '
-                              'will go below zero.',
-                              style: GoogleFonts.dmSans(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: colors.danger,
-                              ),
-                            ),
-                          ),
-                      ] else ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.canvas,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: colors.danger.withValues(
-                                alpha: 0.4,
-                              ),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.info_outline_rounded,
-                                size: 18,
-                                color: colors.danger,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'Add a wallet first to record bill payments.',
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 13,
-                                    color: colors.danger,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                      ),
                       const SizedBox(height: 20),
 
                       Opacity(
                         opacity: canMarkPaid ? 1 : 0.5,
                         child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap:
-                            !canMarkPaid ||
-                                isSubmitting ||
-                                selectedAccount == null
+                        onTap: !canMarkPaid || isSubmitting
                             ? null
                             : () async {
                                 setSheetState(() => isSubmitting = true);
@@ -420,10 +319,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                                   AppHaptics.mediumImpact();
                                   await ref
                                       .read(transactionMutatorProvider)
-                                      .markBillPaid(
-                                        billId: bill.id,
-                                        accountId: selectedAccount!,
-                                      );
+                                      .markBillPaid(billId: bill.id);
                                   if (!mounted) return;
                                   if (sheetContext.mounted) {
                                     Navigator.of(sheetContext).pop();

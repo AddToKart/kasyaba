@@ -7,14 +7,14 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../shared/widgets/pill_button.dart';
 
 const List<(IconData, String, String)> _tips = [
-  (Icons.add_rounded, 'Log money in and out', 'Expense and Income on Home'),
+  (Icons.add_rounded, 'Log what you spend', 'Tap + in Activity'),
   (
     Icons.info_outline_rounded,
-    'Know your money after bills',
-    'One total until your next pay, and how it is calculated',
+    'Know what is left',
+    'Home shows what you can spend and what it is a day',
   ),
   (Icons.trending_up_rounded, 'Check before you buy', 'KasyaBa? says if it fits'),
-  (Icons.track_changes_rounded, 'Plan ahead', 'Budgets, goals, and bills'),
+  (Icons.track_changes_rounded, 'Plan ahead', 'Goals and bills'),
 ];
 
 /// Shown once, on Home, right after onboarding is finished.

@@ -12,6 +12,7 @@ import { registerRoutes as registerDashboardRoutes } from "../modules/dashboard/
 import { registerRoutes as registerTransactionRoutes } from "../modules/transactions/routes";
 import { registerRoutes as registerPlanningRoutes } from "../modules/planning/routes";
 import { registerRoutes as registerLegalRoutes } from "../modules/legal/routes";
+import { registerRoutes as registerAllocationRoutes } from "../modules/allocation/routes";
 import { prisma } from "../config/database";
 import { Request, Response } from "express";
 
@@ -47,5 +48,6 @@ registerAlertRoutes(router);
 registerDashboardRoutes(router);
 registerTransactionRoutes(router);
 registerPlanningRoutes(router);
+registerAllocationRoutes(router);
 
 export default router;

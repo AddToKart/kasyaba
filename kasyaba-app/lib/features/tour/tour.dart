@@ -40,16 +40,16 @@ const List<TourStepInfo> kTourSteps = [
     route: '/dashboard',
     navTarget: TourTargets.navHome,
     pageTarget: TourTargets.hero,
-    title: 'Your money after bills',
+    title: 'What is left to spend',
     body:
-        'This is how much money you have until your next pay, after bills and savings, shared over each day. Tap Breakdown to see exactly how we calculate it.',
+        'This is what you can still spend until your next pay, after bills and savings, and about how much that is a day. Tap the number to see how we got it.',
   ),
   TourStepInfo(
     route: '/transactions',
     navTarget: TourTargets.navActivity,
     title: 'Add an activity',
     body:
-        'Tap + in Activity when you spend or get paid. It also keeps all your expenses, income, and transfers, so you can search or filter any time.',
+        'Tap + in Activity when you spend or get money. It keeps every expense and income, and shows which part of your split each one came from.',
   ),
   TourStepInfo(
     route: '/planning/check',
@@ -59,18 +59,18 @@ const List<TourStepInfo> kTourSteps = [
         'Not sure you can afford something? KasyaBa? tells you if it fits before you spend. You can also use the middle button.',
   ),
   TourStepInfo(
-    route: '/budgets',
+    route: '/goals',
     navTarget: TourTargets.navPlan,
     title: 'Plan ahead',
     body:
-        'Set a budget, save for goals, and add bills in Plan, so we can set your money aside for you.',
+        'Save for goals and add bills in Plan, so we can set your money aside for you.',
   ),
   TourStepInfo(
     route: '/settings',
     navTarget: TourTargets.navProfile,
     title: 'Make it yours',
     body:
-        'In Profile, manage your accounts, reminders, and privacy settings.',
+        'In Profile, change your split, reminders, and privacy settings.',
   ),
 ];
 

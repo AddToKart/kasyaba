@@ -272,6 +272,15 @@ class SafeToSpendCalculation {
   final String paydayFrequency;
   final String paydaySchedule;
 
+  /// Unpaid bills due after [nextPayday], up to and including the payday after
+  /// it. They are not part of money after bills, but the daily budget holds
+  /// them back when payday is only a day or two away.
+  final double nextPeriodBills;
+  final int nextPeriodBillsCount;
+
+  /// The payday after [nextPayday], when it is known.
+  final DateTime? followingPayday;
+
   const SafeToSpendCalculation({
     required this.cash,
     required this.billsDue,
@@ -284,7 +293,17 @@ class SafeToSpendCalculation {
     required this.daysUntilPayday,
     required this.paydayFrequency,
     required this.paydaySchedule,
+    this.nextPeriodBills = 0,
+    this.nextPeriodBillsCount = 0,
+    this.followingPayday,
   });
+
+  /// What the daily budget sets aside for the next pay period's bills: only
+  /// when payday is [kHoldBackWithinDays] days away or less. With a day to go
+  /// the whole amount would otherwise look free, and then a bill due the week
+  /// after payday takes it back.
+  double get heldBackForDaily =>
+      daysUntilPayday <= kHoldBackWithinDays ? nextPeriodBills : 0.0;
 
   /// The raw result, below zero when bills and savings are bigger than cash.
   /// Added up in centavos so it is exactly what the lines on screen add to.
@@ -353,6 +372,20 @@ SafeToSpendCalculation calculateSafeToSpend({
     );
   }
 
+  // Bills after payday, up to the payday after it: held back by the daily
+  // budget when payday is close.
+  final following = computeNextPayday(
+    nextPayday,
+    frequency: freq,
+    schedule: sched,
+  );
+  final nextPeriod = bills.where((b) {
+    final status = b.status.trim().toLowerCase();
+    if (status == 'paid' || status == 'cancelled') return false;
+    final due = _day(b.dueDate);
+    return due.isAfter(nextPayday) && !due.isAfter(following);
+  }).toList();
+
   final plannedExpenses = planned
       .where(
         (entry) =>
@@ -376,6 +409,9 @@ SafeToSpendCalculation calculateSafeToSpend({
     daysUntilPayday: math.max(1, _daysBetween(today, nextPayday)),
     paydayFrequency: freq,
     paydaySchedule: sched,
+    nextPeriodBills: nextPeriod.fold(0.0, (sum, b) => sum + b.amount),
+    nextPeriodBillsCount: nextPeriod.length,
+    followingPayday: following,
   );
 }
 
@@ -388,10 +424,14 @@ class DailyBudget {
   final double spentToday;
   final int days;
 
+  /// Set aside for the next pay period's bills before sharing the rest.
+  final double heldBack;
+
   const DailyBudget({
     required this.perDay,
     required this.spentToday,
     required this.days,
+    this.heldBack = 0,
   });
 
   double get left => math.max(0.0, perDay - spentToday);
@@ -404,7 +444,13 @@ class DailyBudget {
   }
 }
 
-/// Money after bills ÷ days until payday, payday included.
+/// How close payday has to be, in days, for the daily budget to hold back the
+/// next pay period's bills.
+const int kHoldBackWithinDays = 2;
+
+/// (Money after bills + Spent today − Bills held back) ÷ Days until payday,
+/// payday included. Bills are held back only when payday is two days away or
+/// less: the unpaid bills due after payday, up to the payday after it.
 ///
 /// Today's spending is already out of the cash, so it is added back before
 /// dividing. Otherwise the daily budget would shrink every time something is
@@ -414,11 +460,15 @@ DailyBudget calculateDailyBudget(
   double spentToday = 0,
 }) {
   final days = math.max(1, calc.daysUntilPayday);
-  final pool = calc.isShort ? 0.0 : calc.amount + spentToday;
+  final held = calc.isShort ? 0.0 : calc.heldBackForDaily;
+  final pool = calc.isShort
+      ? 0.0
+      : math.max(0.0, roundCentavo(calc.amount + spentToday - held));
   return DailyBudget(
     perDay: floorCentavo(pool / days),
     spentToday: spentToday,
     days: days,
+    heldBack: held,
   );
 }
 

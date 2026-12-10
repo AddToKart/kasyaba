@@ -8,7 +8,6 @@ import 'package:kasyaba/core/notifications/notification_preferences.dart';
 import 'package:kasyaba/core/notifications/notification_service.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/core/utils/deterministic_math.dart';
-import 'package:kasyaba/features/planning/widgets/tips_section.dart';
 import 'package:kasyaba/features/settings/screens/notification_settings_screen.dart';
 import 'package:kasyaba/features/transactions/widgets/planned_due_card.dart';
 
@@ -94,49 +93,6 @@ void main() {
     final patch = harness.adapter.calls('PATCH', '/income/due').single;
     expect(patch.jsonBody, {'status': 'posted'});
     await tester.pumpAndSettle(const Duration(seconds: 5));
-  });
-
-  testWidgets('"Tip for you" shows what the server noticed', (tester) async {
-    final harness = QaHarness();
-    harness.adapter.responder = (request) =>
-        QaHttpResponse.ok(<String, dynamic>{
-          'data': <String, dynamic>{
-            'insights': [
-              <String, dynamic>{
-                'tone': 'watch',
-                'title': 'You are spending faster than usual',
-                'detail': 'Details',
-              },
-            ],
-          },
-        });
-    await harness.pumpScreen(
-      tester,
-      const Scaffold(body: SingleChildScrollView(child: TipsSection())),
-      overrides: qaDefaultDataOverrides(),
-    );
-
-    expect(find.text('TIP FOR YOU'), findsOneWidget);
-    expect(find.text('You are spending faster than usual'), findsOneWidget);
-    expect(find.text('Details'), findsOneWidget);
-    // A single tip has nothing to move on to.
-    expect(find.text('Next tip'), findsNothing);
-    expect(find.text('1 of 1'), findsNothing);
-  });
-
-  testWidgets('"Tip for you" says so when tips cannot be loaded', (
-    tester,
-  ) async {
-    final harness = QaHarness();
-    harness.adapter.responder = (request) =>
-        const QaHttpResponse(statusCode: 404, payload: <String, dynamic>{});
-    await harness.pumpScreen(
-      tester,
-      const Scaffold(body: SingleChildScrollView(child: TipsSection())),
-      overrides: qaDefaultDataOverrides(),
-    );
-
-    expect(find.text('Tips are unavailable right now.'), findsOneWidget);
   });
 
   test('reminders use the suggested questions and fire in the future', () {

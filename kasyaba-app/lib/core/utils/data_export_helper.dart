@@ -51,12 +51,11 @@ class DataExportHelper {
   /// Generates an RFC 4180-compliant CSV string representing all transactions.
   static String generateTransactionsCsv({
     required List<TransactionEntry> transactions,
-    required Map<String, String> accountNames,
   }) {
     final buffer = StringBuffer();
     // Header
     buffer.writeln(
-      'Date,Type,Description,Category,Amount (PHP),Account / Wallet,Notes,Status',
+      'Date,Type,Description,Category,Amount (PHP),Notes,Status',
     );
 
     for (final t in transactions) {
@@ -69,14 +68,11 @@ class DataExportHelper {
           : (t.isExpense
               ? '-${t.amount.toStringAsFixed(2)}'
               : '+${t.amount.toStringAsFixed(2)}');
-      final account = escapeCsvField(
-        accountNames[t.accountId] ?? 'Default Wallet',
-      );
       final notes = escapeCsvField(t.notes ?? '');
       final status = t.status.toUpperCase();
 
       buffer.writeln(
-        '$dateStr,$typeStr,$desc,$category,$signedAmount,$account,$notes,$status',
+        '$dateStr,$typeStr,$desc,$category,$signedAmount,$notes,$status',
       );
     }
 

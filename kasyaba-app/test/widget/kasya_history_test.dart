@@ -144,9 +144,9 @@ void main() {
   group('History page', () {
     testWidgets('shows the month, the counts and each check', (tester) async {
       await _open(tester, [
-        _entry('Rice cooker', 1800, KasyaVerdict.kasya, date: DateTime(2026, 12, 10)),
-        _entry('Phone', 9000, KasyaVerdict.medyoKasya, date: DateTime(2026, 12, 15)),
-        _entry('Laptop', 30000, KasyaVerdict.hindiKasya, date: DateTime(2026, 12, 24)),
+        _entry('Rice cooker', 1800, KasyaVerdict.kasya, date: DateTime(2027, 12, 10)),
+        _entry('Phone', 9000, KasyaVerdict.medyoKasya, date: DateTime(2027, 12, 15)),
+        _entry('Laptop', 30000, KasyaVerdict.hindiKasya, date: DateTime(2027, 12, 24)),
       ]);
       expect(find.text('History'), findsOneWidget);
       expect(find.text('Things you checked with KasyaBa?'), findsOneWidget);

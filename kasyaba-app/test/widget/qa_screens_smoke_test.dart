@@ -9,17 +9,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kasyaba/core/providers/api_providers.dart';
-import 'package:kasyaba/features/accounts/screens/accounts_screen.dart';
 import 'package:kasyaba/features/alerts/screens/alerts_screen.dart';
 import 'package:kasyaba/features/auth/screens/forgot_password_screen.dart';
 import 'package:kasyaba/features/auth/screens/login_screen.dart';
 import 'package:kasyaba/features/auth/screens/register_screen.dart';
 import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/bills/screens/bills_screen.dart';
-import 'package:kasyaba/features/budgets/screens/budgets_screen.dart';
 import 'package:kasyaba/features/dashboard/screens/dashboard_screen.dart';
-import 'package:kasyaba/features/planning/screens/math_breakdown_screen.dart';
-import 'package:kasyaba/features/planning/screens/planning_screen.dart';
 import 'package:kasyaba/features/savings/screens/create_goal_screen.dart';
 import 'package:kasyaba/features/savings/screens/goal_detail_screen.dart';
 import 'package:kasyaba/features/savings/screens/goals_screen.dart';
@@ -93,17 +89,14 @@ void main() {
     () => const ForgotPasswordScreen(),
   );
   registerSmokeTest('DashboardScreen', () => const DashboardScreen());
-  registerSmokeTest('PlanningScreen', () => const PlanningScreen());
   registerSmokeTest(
     'TransactionsScreen',
     () => const TransactionsScreen(),
   );
   registerSmokeTest('BillsScreen', () => const BillsScreen());
   registerSmokeTest('GoalsScreen', () => const GoalsScreen());
-  registerSmokeTest('BudgetsScreen', () => const BudgetsScreen());
   registerSmokeTest('AlertsScreen', () => const AlertsScreen());
   registerSmokeTest('SettingsScreen', () => const SettingsScreen());
-  registerSmokeTest('AccountsScreen', () => const AccountsScreen());
   registerSmokeTest(
     'NotificationSettingsScreen',
     () => const NotificationSettingsScreen(),
@@ -127,10 +120,6 @@ void main() {
     'AboutScreen',
     () => const AboutScreen(),
     overrides: () => const <Override>[],
-  );
-  registerSmokeTest(
-    'MathBreakdownScreen',
-    () => const MathBreakdownScreen(),
   );
   registerSmokeTest(
     'AddTransactionScreen',
