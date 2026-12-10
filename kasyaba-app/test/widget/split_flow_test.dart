@@ -127,6 +127,12 @@ void main() {
       );
       expect(find.byKey(const ValueKey('money-this-month')), findsOneWidget);
       expect(find.text('Your split'), findsNothing);
+      // The eye is at the far right; the "?" stays by what it explains.
+      final eye = find.byKey(const ValueKey('left-to-spend-visibility'));
+      expect(
+        tester.getTopLeft(eye).dx,
+        greaterThan(tester.getTopRight(find.text('PERSONAL SAVINGS')).dx + 36),
+      );
       // The money table comes after the spending habits.
       expect(
         tester.getTopLeft(find.text('Your money this month')).dy,

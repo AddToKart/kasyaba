@@ -427,7 +427,7 @@ class LeftToSpendCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              // The label and eye take the room the badge does not need.
+              // The label and its "?" stay together; the eye sits far right.
               Expanded(
                 child: Row(
                   children: [
@@ -442,38 +442,29 @@ class LeftToSpendCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    IconButton(
-                      key: const ValueKey('left-to-spend-visibility'),
-                      tooltip: isVisible ? 'Hide amounts' : 'Show amounts',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: onToggleVisibility,
-                      icon: Icon(
-                        isVisible
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        size: 18,
-                        color: colors.textMuted,
-                      ),
-                    ),
+                    // Hidden amounts stay hidden in the sum too.
+                    isVisible && summary.isPaid
+                        ? FormulaExamples.leftToSpend([
+                            for (final p in summary.parts)
+                              if (!p.isSavings) p.left,
+                          ], left)
+                        : Formulas.leftToSpend,
                   ],
                 ),
               ),
-              if (badge != null)
-                Container(
-                  key: const ValueKey('left-to-spend-badge'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: tone.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    badge,
-                    style: setupStrong(context, 12).copyWith(color: tone),
-                  ),
+              IconButton(
+                key: const ValueKey('left-to-spend-visibility'),
+                tooltip: isVisible ? 'Hide amounts' : 'Show amounts',
+                visualDensity: VisualDensity.compact,
+                onPressed: onToggleVisibility,
+                icon: Icon(
+                  isVisible
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 18,
+                  color: colors.textMuted,
                 ),
+              ),
             ],
           ),
           Row(
@@ -506,13 +497,24 @@ class LeftToSpendCard extends StatelessWidget {
                   ),
                 ),
               ),
-              // Hidden amounts stay hidden in the sum too.
-              isVisible && summary.isPaid
-                  ? FormulaExamples.leftToSpend([
-                      for (final p in summary.parts)
-                        if (!p.isSavings) p.left,
-                    ], left)
-                  : Formulas.leftToSpend,
+              if (badge != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  key: const ValueKey('left-to-spend-badge'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tone.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    badge,
+                    style: setupStrong(context, 12).copyWith(color: tone),
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -526,7 +528,7 @@ class LeftToSpendCard extends StatelessWidget {
                 color: colors.textSecondary,
               ),
               const SizedBox(width: 10),
-              Expanded(
+              Flexible(
                 child: Text(
                   !summary.isPaid
                       ? 'Confirm your pay to see your daily amount.'
@@ -714,33 +716,21 @@ class SpendingHabitsCard extends StatelessWidget {
     ];
     final runsOut = summary.runsOutOn;
 
-    return SetupCard(
+    final card = SetupCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: _short(spent),
-                        style: setupDisplay(context, 26),
-                      ),
-                      TextSpan(
-                        text: '  spent this month',
-                        style: setupMuted(context, 13),
-                      ),
-                    ],
-                  ),
-                  key: const ValueKey('spent-this-month'),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: _short(spent), style: setupDisplay(context, 26)),
+                TextSpan(
+                  text: '  spent this month',
+                  style: setupMuted(context, 13),
                 ),
-              ),
-              FormulaExamples.spent([
-                for (final category in summary.byCategory) category.total,
-              ], spent),
-            ],
+              ],
+            ),
+            key: const ValueKey('spent-this-month'),
           ),
           const SizedBox(height: 10),
           if (rows.isEmpty)
@@ -820,6 +810,24 @@ class SpendingHabitsCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text('Spending habits', style: setupStrong(context, 16)),
+            ),
+            FormulaExamples.spent([
+              for (final category in summary.byCategory) category.total,
+            ], spent),
+          ],
+        ),
+        const SizedBox(height: 2),
+        card,
+      ],
     );
   }
 

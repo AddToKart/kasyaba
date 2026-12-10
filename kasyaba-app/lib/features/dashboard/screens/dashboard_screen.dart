@@ -135,8 +135,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(height: 14),
           ],
       const PlannedDueCard(),
-      Text('Spending habits', style: setupStrong(context, 16)),
-      const SizedBox(height: 8),
       SpendingHabitsCard(
         summary: summary,
         onSeeAll: () => context.go('/transactions'),
