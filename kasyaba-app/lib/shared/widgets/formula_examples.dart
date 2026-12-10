@@ -60,6 +60,98 @@ abstract final class FormulaExamples {
     ]);
   }
 
+  /// Each part of one month's pay.
+  static FormulaHelp splitShare(
+    double pay,
+    List<({String name, double percent, double amount})> parts,
+  ) => Formulas.splitShare.withExample([
+    for (final part in parts)
+      '${part.name}: ${_m(pay)} \u00d7 ${_p(part.percent)}% = ${_m(part.amount)}',
+  ]);
+
+  static String _p(double percent) => percent == percent.roundToDouble()
+      ? '${percent.round()}'
+      : percent.toStringAsFixed(2);
+
+  /// [amounts] added up, or only the total when there is nothing to add.
+  static FormulaHelp _sum(
+    FormulaHelp formula,
+    List<double> amounts,
+    double total,
+  ) => formula.withExample([
+    if (amounts.length > 1) amounts.map(_m).join(' + '),
+    '= ${_m(total)}',
+  ]);
+
+  static FormulaHelp leftToSpend(List<double> left, double total) =>
+      _sum(Formulas.leftToSpend, left, total);
+
+  static FormulaHelp spent(List<double> byCategory, double total) =>
+      _sum(Formulas.spentThisMonthTotal, byCategory, total);
+
+  static FormulaHelp payBack(List<double> taken, double total) =>
+      _sum(Formulas.payBack, taken, total);
+
+  static FormulaHelp perDay(double left, int days, double aDay) =>
+      Formulas.perDay.withExample([
+        '${_m(left)} \u00f7 $days ${days == 1 ? 'day' : 'days'}',
+        '= ${_m(aDay)} a day',
+      ]);
+
+  static FormulaHelp spendingPace(double left, double pace, DateTime until) =>
+      Formulas.spendingPace.withExample([
+        '${_m(left)} \u00f7 ${_m(pace)} a day',
+        '= until ${DateFormat('MMM d').format(until)}',
+      ]);
+
+  /// [balance] is what the part holds, below zero when it was overspent.
+  static FormulaHelp partShort(double balance, double reserved) {
+    final short = reserved - balance;
+    return Formulas.partShort.withExample([
+      balance < 0
+          ? '${_m(reserved)} bills + ${_m(-balance)} overspent'
+          : '${_m(reserved)} bills \u2212 ${_m(balance)} in it',
+      '= ${_m(short)}',
+    ]);
+  }
+
+  static FormulaHelp billsTotal(
+    List<double> bills,
+    double total,
+    double pay,
+    double percent,
+  ) => Formulas.billsTotal.withExample([
+    if (bills.length > 1) bills.map(_m).join(' + '),
+    '= ${_m(total)}',
+    '${_m(total)} \u00f7 ${_m(pay)} \u00d7 100',
+    '= ${_p(percent)}%',
+  ]);
+
+  static FormulaHelp goalProgress(double saved, double target, int percent) =>
+      Formulas.goalProgress.withExample([
+        '${_m(saved)} \u00f7 ${_m(target)} \u00d7 100',
+        '= $percent%',
+      ]);
+
+  static FormulaHelp afterSpending(
+    double available,
+    double amount,
+    double after,
+  ) => Formulas.afterSpending.withExample([
+    '${_m(available)} \u2212 ${_m(amount)}',
+    after < 0 ? '= \u2212${_m(-after)}' : '= ${_m(after)}',
+  ]);
+
+  static FormulaHelp moneyThisMonth(
+    List<({String name, double left, double total})> parts,
+    double left,
+  ) => Formulas.moneyThisMonth.withExample([
+    for (final part in parts)
+      '${part.name}: ${_m(part.left)} of ${_m(part.total)}',
+    if (parts.length > 1) parts.map((p) => _m(p.left)).join(' + '),
+    '= ${_m(left)} left',
+  ]);
+
   static FormulaHelp installmentMonthly(InstallmentComparison plan) =>
       Formulas.installmentMonthly.withExample([
         '${_m(plan.purchaseAmount)} \u00f7 ${plan.tenureMonths} months',
@@ -152,6 +244,15 @@ abstract final class FormulaExamples {
       kasyaVerdict(phone),
       leftAfterBuying(phone),
       installmentMonthly(plan),
+      partShort(1000, 1500),
+      billsTotal([6000, 2000, 1000], 9000, 20000, 45),
+      moneyThisMonth([
+        (name: 'Recurring bills', left: 0, total: 500),
+        (name: 'Savings', left: 7500, total: 7500),
+        (name: 'Personal spending', left: 1700, total: 2000),
+      ], 9200),
+      afterSpending(1200, 200, 1000),
+      goalProgress(5000, 20000, 25),
       goalRemaining(30000, 500),
       goalPerPayday(remaining: 29500, paysLeft: 6, perPayday: 4916.67),
       netThisMonth(25000, 18000),

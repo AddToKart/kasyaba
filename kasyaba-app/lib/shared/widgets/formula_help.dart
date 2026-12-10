@@ -154,7 +154,7 @@ abstract final class Formulas {
   );
 
   static const leftToSpend = FormulaHelp(
-    title: 'Left to spend',
+    title: 'Personal savings',
     meaning: 'What you can spend until payday.',
     formula: ['Everything left, except Savings'],
   );
@@ -162,13 +162,13 @@ abstract final class Formulas {
   static const perDay = FormulaHelp(
     title: 'About a day',
     meaning: 'What you can spend each day.',
-    formula: ['Left to spend \u00f7 days until payday'],
+    formula: ['Personal savings \u00f7 days until payday'],
   );
 
   static const spendingPace = FormulaHelp(
     title: 'At this pace',
     meaning: 'When your money would run out.',
-    formula: ['Left to spend \u00f7 what you spend a day'],
+    formula: ['Personal savings \u00f7 what you spend a day'],
   );
 
   static const payBack = FormulaHelp(
@@ -239,10 +239,47 @@ abstract final class Formulas {
     formula: ['Income \u2212 spent'],
   );
 
+  static const partShort = FormulaHelp(
+    title: 'Short by',
+    meaning: 'What a part is missing.',
+    formula: ['Bills to pay \u2212 money in the part'],
+  );
+
+  static const billsTotal = FormulaHelp(
+    title: 'Bills a month',
+    meaning: 'What your bills take from your pay.',
+    formula: ['Add up your bills', 'Bills \u00f7 pay \u00d7 100'],
+  );
+
+  static const goalProgress = FormulaHelp(
+    title: 'Progress',
+    meaning: 'How far along your goal is.',
+    formula: ['Saved \u00f7 goal price \u00d7 100'],
+  );
+
+  static const afterSpending = FormulaHelp(
+    title: 'After this expense',
+    meaning: 'What the part will have left.',
+    formula: ['Left now \u2212 this expense'],
+  );
+
+  static const moneyThisMonth = FormulaHelp(
+    title: 'Your money this month',
+    meaning: 'What is still in each part of your pay.',
+    formula: [
+      'Left: money still in the part',
+      'Total: its share of this month\u2019s pay',
+    ],
+  );
+
   /// Every formula, for the "How we calculate" page.
   static const List<FormulaHelp> all = [
     splitShare,
+    moneyThisMonth,
     partLeft,
+    partShort,
+    billsTotal,
+    afterSpending,
     leftToSpend,
     perDay,
     spendingPace,
@@ -251,6 +288,7 @@ abstract final class Formulas {
     spentThisMonthTotal,
     netThisMonth,
     totalSaved,
+    goalProgress,
     goalRemaining,
     goalPerPayday,
     paysLeft,

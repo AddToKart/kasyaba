@@ -269,8 +269,6 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
                 children: [
                   Text(
                     CurrencyFormatter.format(goal.currentAmount),
@@ -280,13 +278,23 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  Text(
-                    '$percent%',
-                    style: GoogleFonts.bricolageGrotesque(
-                      color: context.kColors.textPrimary,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$percent%',
+                        style: GoogleFonts.bricolageGrotesque(
+                          color: context.kColors.textPrimary,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      FormulaExamples.goalProgress(
+                        goal.currentAmount,
+                        goal.targetAmount,
+                        percent,
+                      ),
+                    ],
                   ),
                 ],
               ),

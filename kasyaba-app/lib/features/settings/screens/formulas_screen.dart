@@ -83,7 +83,7 @@ class _FormulasScreenState extends State<FormulasScreen> {
                   onChanged: (value) => setState(() => _query = value),
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search_rounded),
-                    hintText: 'Search a number, e.g. left to spend',
+                    hintText: 'Search a number, e.g. personal savings',
                   ),
                 ),
               ),

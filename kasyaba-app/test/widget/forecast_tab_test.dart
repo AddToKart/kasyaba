@@ -123,10 +123,10 @@ void main() {
     await qaSettle(tester);
 
     // Straight to the result, with what to do next.
-    expect(find.text('Kasya.'), findsOneWidget);
-    expect(find.text('From Savings'), findsOneWidget);
-    expect(find.text('Save for it as a goal'), findsOneWidget);
-    expect(find.textContaining('Remind me on'), findsOneWidget);
+    expect(find.text('Kasya!'), findsOneWidget);
+    expect(find.text('Your Savings'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Check another'), findsOneWidget);
 
     // Back from it is the form, still filled in.
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));

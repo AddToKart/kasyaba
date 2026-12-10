@@ -5,13 +5,16 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/allocation_provider.dart';
-import '../../../core/providers/api_providers.dart' show userProfileProvider;
+import '../../../core/providers/api_providers.dart'
+    show billsProvider, userProfileProvider;
 import '../../../core/providers/onboarding_provider.dart'
     show incomeTypeProvider;
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/split_math.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/app_sheet.dart';
+import '../../../shared/widgets/formula_examples.dart';
+import '../../../shared/widgets/formula_help.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../setup/widgets/setup_widgets.dart';
@@ -430,8 +433,8 @@ class LeftToSpendCard extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        'LEFT TO SPEND',
-                        maxLines: 1,
+                        'PERSONAL SAVINGS',
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: setupMuted(context, 12).copyWith(
                           fontWeight: FontWeight.w700,
@@ -473,31 +476,44 @@ class LeftToSpendCard extends StatelessWidget {
                 ),
             ],
           ),
-          Semantics(
-            button: true,
-            hint: 'Shows how this is worked out',
-            child: InkWell(
-              onTap: onExplain,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: shown(left),
-                        style: setupDisplay(context, 40),
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  hint: 'Shows how this is worked out',
+                  child: InkWell(
+                    onTap: onExplain,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: shown(left),
+                              style: setupDisplay(context, 40),
+                            ),
+                            TextSpan(
+                              text: '  of ${shown(total)}',
+                              style: setupMuted(context, 14),
+                            ),
+                          ],
+                        ),
+                        key: const ValueKey('left-to-spend-amount'),
                       ),
-                      TextSpan(
-                        text: '  of ${shown(total)}',
-                        style: setupMuted(context, 14),
-                      ),
-                    ],
+                    ),
                   ),
-                  key: const ValueKey('left-to-spend-amount'),
                 ),
               ),
-            ),
+              // Hidden amounts stay hidden in the sum too.
+              isVisible && summary.isPaid
+                  ? FormulaExamples.leftToSpend([
+                      for (final p in summary.parts)
+                        if (!p.isSavings) p.left,
+                    ], left)
+                  : Formulas.leftToSpend,
+            ],
           ),
           const SizedBox(height: 8),
           SplitBar(shares: [(colors.textPrimary, share * 100)]),
@@ -520,6 +536,10 @@ class LeftToSpendCard extends StatelessWidget {
                   style: setupStrong(context, 14),
                 ),
               ),
+              if (summary.isPaid)
+                isVisible
+                    ? FormulaExamples.perDay(left, summary.daysLeft, aDay)
+                    : Formulas.perDay,
             ],
           ),
           if (summary.spentToday > 0)
@@ -553,9 +573,19 @@ class SavingsUsedCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'You used $owed of your ${savings.name.toLowerCase()}',
-            style: setupStrong(context, 15),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'You used $owed of your ${savings.name.toLowerCase()}',
+                  style: setupStrong(context, 15),
+                ),
+              ),
+              FormulaExamples.payBack([
+                for (final value in summary.owedByPart.values)
+                  if (value > 0) value,
+              ], summary.owedToSavings),
+            ],
           ),
           Text(
             '${savings.name}: ${_short(savings.left)} left',
@@ -606,9 +636,16 @@ class ShortPartCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '${part.name} is short by ${_money(short)}',
-            style: setupStrong(context, 15),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${part.name} is short by ${_money(short)}',
+                  style: setupStrong(context, 15),
+                ),
+              ),
+              FormulaExamples.partShort(part.balance, part.reserved),
+            ],
           ),
           Text(
             sources.isEmpty
@@ -681,17 +718,29 @@ class SpendingHabitsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: _short(spent), style: setupDisplay(context, 26)),
-                TextSpan(
-                  text: '  spent this month',
-                  style: setupMuted(context, 13),
+          Row(
+            children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: _short(spent),
+                        style: setupDisplay(context, 26),
+                      ),
+                      TextSpan(
+                        text: '  spent this month',
+                        style: setupMuted(context, 13),
+                      ),
+                    ],
+                  ),
+                  key: const ValueKey('spent-this-month'),
                 ),
-              ],
-            ),
-            key: const ValueKey('spent-this-month'),
+              ),
+              FormulaExamples.spent([
+                for (final category in summary.byCategory) category.total,
+              ], spent),
+            ],
           ),
           const SizedBox(height: 10),
           if (rows.isEmpty)
@@ -734,10 +783,21 @@ class SpendingHabitsCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'At this pace, your money runs out around '
-                    '${_day(runsOut)}.',
-                    style: setupStrong(context, 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'At this pace, your money runs out around '
+                          '${_day(runsOut)}.',
+                          style: setupStrong(context, 14),
+                        ),
+                      ),
+                      FormulaExamples.spendingPace(
+                        summary.spendable,
+                        summary.pace,
+                        runsOut,
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -766,6 +826,235 @@ class SpendingHabitsCard extends StatelessWidget {
   static String _days(int n) => n == 1 ? '1 day' : '$n days';
 }
 
+/// Each part of this month's pay: what is still in it, out of what it got.
+class MoneyThisMonthCard extends ConsumerWidget {
+  const MoneyThisMonthCard({
+    super.key,
+    required this.summary,
+    required this.isVisible,
+  });
+
+  final SplitSummary summary;
+  final bool isVisible;
+
+  static const double _leftWidth = 100;
+  static const double _totalWidth = 82;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.kColors;
+    final pay = summary.payAmount ?? summary.plan!.monthlyIncome;
+    final shares = splitAmounts(pay, summary.parts);
+    final left =
+        summary.parts.fold<int>(
+          0,
+          (sum, p) => sum + CurrencyFormatter.toCentavos(p.balance),
+        ) /
+        100;
+    String shown(double value) => isVisible ? _money(value) : '₱•••••';
+
+    // Bills are paid once nothing is held for them and one was paid.
+    final billsPaid =
+        ref
+            .watch(billsProvider)
+            .valueOrNull
+            ?.any(
+              (bill) =>
+                  (bill.bucketKey == null || bill.bucketKey == kNeeds) &&
+                  bill.status.trim().toLowerCase() == 'paid' &&
+                  !bill.dueDate.isBefore(summary.periodStart) &&
+                  bill.dueDate.isBefore(summary.periodEnd),
+            ) ??
+        false;
+
+    Widget amount(
+      String text,
+      double width,
+      TextStyle style, {
+      Key? key,
+    }) => SizedBox(
+      width: width,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerRight,
+        child: Text(text, key: key, style: style),
+      ),
+    );
+    TextStyle heading(Color color) => setupMuted(
+      context,
+      11,
+    ).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1, color: color);
+
+    Widget row(SplitPart part, int index) {
+      final color = partColor(context, part.kind, index);
+      final share = shares[index];
+      final full = share > 0
+          ? (part.balance / share).clamp(0.0, 1.0)
+          : (part.balance > 0 ? 1.0 : 0.0);
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(part.name, style: setupStrong(context, 14)),
+                      if (part.isNeeds && billsPaid && part.reserved <= 0)
+                        Container(
+                          key: const ValueKey('money-bills-paid'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.textSecondary.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('Paid', style: setupStrong(context, 11)),
+                              const SizedBox(width: 3),
+                              Icon(
+                                Icons.check_rounded,
+                                size: 12,
+                                color: colors.textPrimary,
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                amount(
+                  shown(part.balance),
+                  _leftWidth,
+                  setupStrong(context, 15).copyWith(
+                    color: part.balance < 0 ? colors.danger : null,
+                  ),
+                  key: ValueKey('money-left-${part.key}'),
+                ),
+                amount(
+                  shown(share),
+                  _totalWidth,
+                  setupMuted(context, 12),
+                  key: ValueKey('money-total-${part.key}'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(left: 20),
+              child: SplitBar(shares: [(color, full * 100)], height: 5),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                'Your money this month',
+                style: setupStrong(context, 16),
+              ),
+            ),
+            isVisible
+                ? FormulaExamples.moneyThisMonth([
+                    for (final (i, part) in summary.parts.indexed)
+                      (name: part.name, left: part.balance, total: shares[i]),
+                  ], left)
+                : Formulas.moneyThisMonth,
+          ],
+        ),
+        const SizedBox(height: 2),
+        SetupCard(
+          key: const ValueKey('money-this-month'),
+          padding: EdgeInsets.zero,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(23),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          amount(
+                            'LEFT',
+                            _leftWidth,
+                            heading(colors.textPrimary),
+                          ),
+                          amount(
+                            'TOTAL',
+                            _totalWidth,
+                            heading(colors.textMuted),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      for (final (i, part) in summary.parts.indexed) ...[
+                        Divider(height: 1, color: colors.divider),
+                        row(part, i),
+                      ],
+                    ],
+                  ),
+                ),
+                Container(
+                  color: colors.textPrimary.withValues(alpha: 0.07),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text('Total', style: setupStrong(context, 14)),
+                      ),
+                      amount(
+                        shown(left),
+                        _leftWidth + 20,
+                        setupDisplay(context, 19),
+                        key: const ValueKey('money-left-total'),
+                      ),
+                      amount(
+                        shown(pay),
+                        _totalWidth,
+                        setupMuted(context, 12),
+                        key: const ValueKey('money-total-total'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// The monthly pay and what each part has left.
 class SplitBreakdownCard extends ConsumerWidget {
   const SplitBreakdownCard({
@@ -789,11 +1078,25 @@ class SplitBreakdownCard extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  'Monthly pay',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: setupMuted(context, 13),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Monthly pay',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: setupMuted(context, 13),
+                      ),
+                    ),
+                    FormulaExamples.splitShare(pay, [
+                      for (final (i, part) in summary.parts.indexed)
+                        (
+                          name: part.name,
+                          percent: part.percent,
+                          amount: splitAmounts(pay, summary.parts)[i],
+                        ),
+                    ]),
+                  ],
                 ),
               ),
               Text(_short(pay), style: setupStrong(context, 16)),
@@ -937,7 +1240,7 @@ Future<void> showSplitExplanation(BuildContext context, SplitSummary summary) {
       ),
     if (summary.isPaid)
       (
-        'Left to spend',
+        'Personal savings',
         [
           '${spending.map((p) => _money(p.left)).join(' + ')} '
               '= ${_money(summary.spendable)}',

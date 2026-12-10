@@ -51,6 +51,50 @@ Future<void> _addBill(
 }
 
 void main() {
+  testWidgets('Home lists what is left of each part this month', (tester) async {
+    final json = qaSplitJson(wantsLeft: 1700);
+    // The ₱65,000 of bills is paid: nothing is in the part or held for it.
+    final needs = (json['buckets'] as List).first as Map;
+    needs['balance'] = 0;
+    needs['reserved'] = 0;
+    final now = DateTime.now();
+    await QaHarness().pumpScreen(
+      tester,
+      const DashboardScreen(),
+      overrides: qaDefaultDataOverrides(
+        split: SplitSummary.fromJson(json),
+        bills: [
+          BillItem(
+            id: 'rent',
+            name: 'Rent',
+            amount: 65000,
+            dueDate: DateTime(now.year, now.month, 1),
+            status: 'paid',
+          ),
+        ],
+      ),
+      viewport: const Size(390, 2000),
+    );
+    await qaSettle(tester);
+
+    String text(String key) =>
+        tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+    expect(find.text('Your money this month'), findsOneWidget);
+    expect(find.byKey(const ValueKey('money-bills-paid')), findsOneWidget);
+    expect(text('money-left-needs'), '₱0.00');
+    expect(text('money-total-needs'), '₱65,000.00');
+    expect(text('money-left-savings'), '₱25,000.00');
+    expect(text('money-left-wants'), '₱1,700.00');
+    // ₱0 + ₱25,000 + ₱1,700 of the ₱100,000 pay.
+    expect(text('money-left-total'), '₱26,700.00');
+    expect(text('money-total-total'), '₱100,000.00');
+
+    // The eye hides these too.
+    await tester.tap(find.byKey(const ValueKey('left-to-spend-visibility')));
+    await tester.pump();
+    expect(text('money-left-total'), '₱•••••');
+  });
+
   test('the two default parts show their new names, older plans too', () {
     expect(partDisplayName('Needs', 'needs'), 'Recurring bills');
     expect(partDisplayName('Bills', 'needs'), 'Recurring bills');

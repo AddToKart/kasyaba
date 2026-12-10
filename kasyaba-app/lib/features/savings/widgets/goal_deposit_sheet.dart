@@ -10,6 +10,7 @@ import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/percent.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
@@ -175,28 +176,40 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
               controller: _amountController,
               inputFormatters: [currencyAmountInputFormatter],
               onChanged: (_) => setState(() {}),
-              below: RichText(
-                textAlign: TextAlign.center,
-                text: TextSpan(
-                  style: GoogleFonts.dmSans(
-                    color: context.kColors.textSecondary,
-                    fontSize: 13,
-                  ),
-                  children: [
-                    TextSpan(
-                      text:
-                          '${widget.goal.name}: ${CurrencyFormatter.format(widget.goal.currentAmount)} → ',
-                    ),
-                    TextSpan(
-                      text:
-                          '${CurrencyFormatter.format(projectedCurrent)} ($projectedPercent%)',
-                      style: GoogleFonts.dmSans(
-                        color: context.kColors.success,
-                        fontWeight: FontWeight.bold,
+              below: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: RichText(
+                      textAlign: TextAlign.center,
+                      text: TextSpan(
+                        style: GoogleFonts.dmSans(
+                          color: context.kColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                        children: [
+                          TextSpan(
+                            text:
+                                '${widget.goal.name}: ${CurrencyFormatter.format(widget.goal.currentAmount)} → ',
+                          ),
+                          TextSpan(
+                            text:
+                                '${CurrencyFormatter.format(projectedCurrent)} ($projectedPercent%)',
+                            style: GoogleFonts.dmSans(
+                              color: context.kColors.success,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  FormulaExamples.goalProgress(
+                    projectedCurrent,
+                    widget.goal.targetAmount,
+                    projectedPercent,
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 14),

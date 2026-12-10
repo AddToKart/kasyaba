@@ -12,11 +12,11 @@ void main() {
       Scaffold(body: Center(child: Formulas.leftToSpend)),
     );
 
-    expect(find.text('Left to spend'), findsNothing);
+    expect(find.text('Personal savings'), findsNothing);
     await tester.tap(find.byIcon(Icons.help_outline_rounded));
     await qaSettle(tester);
 
-    expect(find.text('Left to spend'), findsOneWidget);
+    expect(find.text('Personal savings'), findsOneWidget);
     expect(find.text('What you can spend until payday.'), findsOneWidget);
     expect(find.text('Everything left, except Savings'), findsOneWidget);
   });
@@ -32,7 +32,7 @@ void main() {
 
     // Every formula is on the page, with its lines.
     expect(find.text('About a day'), findsOneWidget);
-    expect(find.text('Left to spend ÷ days until payday'), findsOneWidget);
+    expect(find.text('Personal savings ÷ days until payday'), findsOneWidget);
     for (final item in Formulas.all) {
       await tester.scrollUntilVisible(
         find.text(item.title),

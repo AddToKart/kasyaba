@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../dashboard/widgets/move_money_sheet.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/motion_components.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
@@ -714,6 +715,18 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                                         ),
                                       ),
                                     ),
+                                    if (split?.isPaid ?? false)
+                                      FormulaExamples.afterSpending(
+                                        available,
+                                        (CurrencyFormatter.toCentavos(
+                                                  available,
+                                                ) -
+                                                CurrencyFormatter.toCentavos(
+                                                  afterPart,
+                                                )) /
+                                            100,
+                                        afterPart,
+                                      ),
                                     TextButton(
                                       key: const ValueKey('change-from'),
                                       onPressed: () =>

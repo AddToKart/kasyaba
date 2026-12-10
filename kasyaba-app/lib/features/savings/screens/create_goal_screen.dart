@@ -13,6 +13,7 @@ import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../widgets/goal_reserve_controls.dart';
 import '../../../core/utils/validated_input.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
@@ -436,14 +437,25 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  _previewNeed,
-                  key: const ValueKey('goal-need'),
-                  style: GoogleFonts.bricolageGrotesque(
-                    color: colors.success,
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _previewNeed,
+                        key: const ValueKey('goal-need'),
+                        style: GoogleFonts.bricolageGrotesque(
+                          color: colors.success,
+                          fontSize: 26,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (_targetAmount > 0)
+                      FormulaExamples.goalRemaining(
+                        _targetAmount,
+                        _alreadySaved,
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Text(

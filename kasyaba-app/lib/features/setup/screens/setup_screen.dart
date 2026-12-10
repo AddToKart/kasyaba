@@ -15,6 +15,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/onboarding_answers.dart';
 import '../../../core/utils/split_math.dart';
 import '../../../core/utils/validated_input.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
@@ -815,7 +816,22 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           children: [
             Row(
               children: [
-                Expanded(child: Text('Total', style: setupMuted(context, 14))),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text('Total', style: setupMuted(context, 14)),
+                      ),
+                      if (_pay > 0)
+                        FormulaExamples.billsTotal(
+                          const [],
+                          total,
+                          _pay,
+                          _needsMinimum,
+                        ),
+                    ],
+                  ),
+                ),
                 const SizedBox(width: 8),
                 // A large total shrinks to fit instead of running off.
                 Flexible(
@@ -1375,6 +1391,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     );
   }
 
+  /// The "?" behind each part's peso amount.
+  Widget _splitHelp() => FormulaExamples.splitShare(_pay, [
+    for (final part in _splitParts)
+      (name: part.name, percent: part.percent, amount: part.amount),
+  ]);
+
   /// ALL SET, OVER BY or what is still to be placed.
   Widget _splitStatus() {
     final colors = context.kColors;
@@ -1409,7 +1431,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     : 'REMAINING',
                 style: _overline().copyWith(color: tone),
               ),
-              const SizedBox(width: 8),
+              _splitHelp(),
               Expanded(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -1462,6 +1484,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       SetupCard(
         child: Column(
           children: [
+            Align(alignment: Alignment.centerRight, child: _splitHelp()),
             SplitBar(shares: _shares),
             for (final part in _splitParts)
               _summaryLine(
@@ -1714,7 +1737,16 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             Divider(color: colors.divider),
             Row(
               children: [
-                Expanded(child: Text('Total', style: setupStrong(context, 14))),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text('Total', style: setupStrong(context, 14)),
+                      ),
+                      _splitHelp(),
+                    ],
+                  ),
+                ),
                 Text(
                   '✓ 100% · ${CurrencyFormatter.format(_pay)}',
                   style: setupStrong(

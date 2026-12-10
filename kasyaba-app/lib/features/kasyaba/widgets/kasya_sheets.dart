@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/providers/allocation_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/kasya_verdict.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/pill_button.dart';
 
@@ -341,6 +342,142 @@ Future<void> showKasyaHelp(
             ],
           ),
           const SizedBox(height: 14),
+          PillButton(
+            label: 'Got it',
+            height: 54,
+            onPressed: () => Navigator.of(sheetContext).pop(),
+          ),
+        ],
+      ),
+    );
+  },
+);
+
+/// One step of the sum: what it is, how it is worked out and what it comes to.
+class KasyaStep {
+  const KasyaStep(this.label, this.working, this.value, {this.color});
+
+  final String label;
+  final String working;
+  final String value;
+  final Color? color;
+}
+
+/// "How did we get this?": the sum, then the rule with this answer marked.
+Future<void> showKasyaBreakdown(
+  BuildContext context, {
+  required List<KasyaStep> steps,
+  required KasyaVerdict verdict,
+  required String partName,
+  List<String> notes = const [],
+}) => showKasyabaSheet<void>(
+  context: context,
+  builder: (sheetContext) {
+    final colors = sheetContext.kColors;
+
+    Widget step(int number, KasyaStep step) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Row(
+        children: [
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colors.textSecondary.withValues(alpha: 0.18),
+            ),
+            child: Text('$number', style: _strong(sheetContext, 11)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(step.label, style: _muted(sheetContext, 12)),
+                Text(step.working, style: _strong(sheetContext, 13)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(step.value, style: _strong(sheetContext, 15, step.color)),
+        ],
+      ),
+    );
+
+    Widget rule(KasyaVerdict rule, String title, Color color, String meaning) =>
+        Container(
+          key: rule == verdict ? const ValueKey('kasya-rule-chosen') : null,
+          margin: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: rule == verdict ? color.withValues(alpha: 0.12) : null,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: rule == verdict
+                  ? color.withValues(alpha: 0.6)
+                  : Colors.transparent,
+            ),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 92,
+                child: Text(title, style: _strong(sheetContext, 12.5, color)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(meaning, style: _muted(sheetContext, 12.5))),
+            ],
+          ),
+        );
+
+    return AppSheet(
+      color: colors.card,
+      padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('How did we get this?', style: _title(sheetContext)),
+          const SizedBox(height: 6),
+          for (final (i, one) in steps.indexed) ...[
+            step(i + 1, one),
+            Divider(height: 1, color: colors.divider),
+          ],
+          for (final note in notes)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(note, style: _muted(sheetContext, 12.5)),
+            ),
+          const SizedBox(height: 14),
+          Text(
+            'HOW WE DECIDE',
+            style: _strong(
+              sheetContext,
+              12,
+              colors.textSecondary,
+            ).copyWith(letterSpacing: 1.2),
+          ),
+          const SizedBox(height: 8),
+          rule(
+            KasyaVerdict.kasya,
+            'Kasya',
+            colors.success,
+            'Half or more of your $partName is left.',
+          ),
+          rule(
+            KasyaVerdict.medyoKasya,
+            'Medyo kasya',
+            colors.partSavings,
+            'Less than half of your $partName is left.',
+          ),
+          rule(
+            KasyaVerdict.hindiKasya,
+            'Hindi kasya',
+            colors.danger,
+            'It costs more than your $partName.',
+          ),
+          const SizedBox(height: 12),
           PillButton(
             label: 'Got it',
             height: 54,

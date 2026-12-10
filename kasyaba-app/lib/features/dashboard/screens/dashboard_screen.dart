@@ -135,6 +135,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(height: 14),
           ],
       const PlannedDueCard(),
+      MoneyThisMonthCard(summary: summary, isVisible: _showAmounts),
+      const SizedBox(height: 18),
       Text('Spending habits', style: setupStrong(context, 16)),
       const SizedBox(height: 8),
       SpendingHabitsCard(

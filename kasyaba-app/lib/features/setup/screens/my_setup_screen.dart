@@ -12,6 +12,7 @@ import '../../../core/utils/split_math.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/pill_button.dart';
+import '../../../shared/widgets/formula_examples.dart';
 import '../widgets/setup_widgets.dart';
 
 /// What was entered in quick setup, in one place.
@@ -124,7 +125,19 @@ class MySetupScreen extends ConsumerWidget {
               style: setupMuted(context, 13),
             ),
             const SizedBox(height: 16),
-            Text('YOUR SPLIT', style: setupStrong(context, 12)),
+            Row(
+              children: [
+                Text('YOUR SPLIT', style: setupStrong(context, 12)),
+                FormulaExamples.splitShare(plan.monthlyIncome, [
+                  for (final part in plan.parts)
+                    (
+                      name: part.name,
+                      percent: part.percent,
+                      amount: part.amount,
+                    ),
+                ]),
+              ],
+            ),
             const SizedBox(height: 8),
             SplitBar(
               shares: [

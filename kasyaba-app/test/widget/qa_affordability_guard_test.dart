@@ -100,10 +100,32 @@ void main() {
     await tester.tap(find.text('Check it'));
     await qaSettle(tester);
 
-    expect(find.text('Kasya.'), findsOneWidget);
-    expect(find.text('From Personal spending'), findsOneWidget);
-    expect(find.text('You keep ₱600.00'), findsOneWidget);
-    expect(find.textContaining('Plan to buy it'), findsNothing);
+    // ₱600 of the ₱1,200 there is: exactly half stays "Kasya".
+    expect(find.text('Kasya!'), findsOneWidget);
+    expect(find.text('You can buy it.'), findsOneWidget);
+    expect(find.text('Your Personal spending'), findsOneWidget);
+    expect(find.text('Left after'), findsOneWidget);
+    expect(find.text('₱600.00'), findsOneWidget);
+    expect(
+      find.textContaining('You still have about', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Save for it as a goal'), findsNothing);
+
+    // The "?" next to the answer opens the sum.
+    await tester.tap(find.byKey(const ValueKey('kasya-explain-icon')));
+    await qaSettle(tester);
+    expect(find.text('Your Personal spending right now'), findsOneWidget);
+    expect(find.text('₱1,200.00 − ₱600.00'), findsOneWidget);
+    expect(find.text('Per day until payday'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await qaSettle(tester);
+
+    await tester.tap(find.text('Check another'));
+    await qaSettle(tester);
+    expect(find.text('Check it'), findsOneWidget);
+    expect(_checkButton(tester).onPressed, isNull);
   });
 
   testWidgets('"Others" takes a typed number of months', (tester) async {
@@ -122,9 +144,15 @@ void main() {
     await tester.tap(find.text('Check it'));
     await qaSettle(tester);
 
-    expect(find.text('18 MONTHLY PAYMENTS'), findsOneWidget);
+    expect(
+      find.textContaining('for 18 months', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.textContaining('payments to my plan'), findsNothing);
-    expect(find.text('Save for it as a goal'), findsOneWidget);
+    await tester.tap(find.text('How did we get this?'));
+    await qaSettle(tester);
+    expect(find.text('₱9,000.00 ÷ 18 months'), findsOneWidget);
+    expect(find.text('Left each month'), findsOneWidget);
   });
 
   testWidgets('Savings, when chosen, is judged on its own', (tester) async {
@@ -142,20 +170,26 @@ void main() {
     await tester.tap(find.text('Check it'));
     await qaSettle(tester);
 
-    expect(find.text('Medyo Kasya.'), findsOneWidget);
-    expect(find.text('From Savings'), findsOneWidget);
-    expect(find.text('You keep ₱5,000.00'), findsOneWidget);
-    expect(find.text('PAY IN FULL'), findsOneWidget);
+    expect(find.text('Medyo kasya.'), findsOneWidget);
+    expect(find.text('Your Savings'), findsOneWidget);
+    expect(find.text('₱5,000.00'), findsOneWidget);
     expect(find.textContaining('Plan to buy it'), findsNothing);
     expect(find.text('Save for it as a goal'), findsOneWidget);
     expect(find.textContaining('Remind me on'), findsOneWidget);
     expect(harness.adapter.calls('POST', '/forecasting/purchase-check'), isEmpty);
 
-    // The tip switches to the shortest installment that becomes Kasya.
-    await tester.tap(find.text('Try'));
+    await tester.tap(find.text('How did we get this?'));
     await qaSettle(tester);
-    expect(find.text('Kasya.'), findsOneWidget);
-    expect(find.text('3 MONTHLY PAYMENTS'), findsOneWidget);
+    expect(find.text('₱25,000.00 − ₱20,000.00'), findsOneWidget);
+    // A day's money is not worked out from Savings.
+    expect(find.text('Per day until payday'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('kasya-rule-chosen')),
+        matching: find.text('Less than half of your Savings is left.'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('no verdict appears while the price is typed', (tester) async {
@@ -181,8 +215,14 @@ void main() {
     await tester.tap(find.text('Check it'));
     await qaSettle(tester);
 
-    expect(find.text('Hindi Kasya.'), findsOneWidget);
-    expect(find.text('Short by ₱5,000.00'), findsOneWidget);
-    expect(find.textContaining('after 1 more payday'), findsOneWidget);
+    expect(find.text('Hindi kasya.'), findsOneWidget);
+    expect(find.text('Short by'), findsOneWidget);
+    expect(
+      find.textContaining('₱5,000.00 more to buy this', findRichText: true),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('How did we get this?'));
+    await qaSettle(tester);
+    expect(find.textContaining('You would have enough on'), findsOneWidget);
   });
 }
