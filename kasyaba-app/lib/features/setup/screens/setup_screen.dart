@@ -99,6 +99,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   int _index = 0;
   IncomeType? _incomeType;
+
+  /// "I am not working or studying": shows the page that says the app is not
+  /// for them yet.
+  bool _notForYou = false;
   final _income = TextEditingController();
 
   /// Pay arrives on the 30th, or the last day of a shorter month.
@@ -531,6 +535,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       );
     }
 
+    if (_notForYou) return _notForYouPage();
+
     final steps = widget.editing ? 3 : 4;
 
     return PopScope(
@@ -660,7 +666,161 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     _who(IncomeType.salary, Icons.work_outline_rounded, 'Employee'),
     _who(IncomeType.allowance, Icons.school_outlined, 'Student'),
     _who(IncomeType.other, Icons.autorenew_rounded, 'Prefer not to say'),
+    const SizedBox(height: 6),
+    Center(
+      child: TextButton(
+        key: const ValueKey('setup-not-working-or-studying'),
+        onPressed: () => setState(() => _notForYou = true),
+        child: Text(
+          'I am not working or studying',
+          style: setupStrong(context, 15),
+        ),
+      ),
+    ),
   ];
+
+  /// Signs out someone the app cannot work for.
+  Future<void> _leaveToLogin() async {
+    setState(() => _saving = true);
+    await ref.read(authProvider.notifier).logout();
+    if (mounted) setState(() => _saving = false);
+  }
+
+  /// "Sorry, this app is not for you yet", for someone who is neither working
+  /// nor studying.
+  Widget _notForYouPage() {
+    final colors = context.kColors;
+    void back() => setState(() => _notForYou = false);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) back();
+      },
+      child: Scaffold(
+        backgroundColor: colors.canvas,
+        body: KasyabaBackground(
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton.outlined(
+                      tooltip: 'Back',
+                      onPressed: _saving ? null : back,
+                      icon: Icon(
+                        Icons.arrow_back_rounded,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        const SizedBox(height: 36),
+                        Center(
+                          child: Container(
+                            width: 64,
+                            height: 64,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: colors.warning.withValues(alpha: 0.15),
+                              border: Border.all(
+                                color: colors.warning.withValues(alpha: 0.5),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.info_outline_rounded,
+                              size: 30,
+                              color: colors.warning,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Text(
+                          'Sorry, this app is not for you yet',
+                          key: const ValueKey('not-for-you-title'),
+                          textAlign: TextAlign.center,
+                          style: setupDisplay(context, 28),
+                        ),
+                        const SizedBox(height: 12),
+                        Text.rich(
+                          TextSpan(
+                            style: setupMuted(context, 15),
+                            children: [
+                              const TextSpan(text: 'KasyaBa? is made for '),
+                              TextSpan(
+                                text: 'employees',
+                                style: setupStrong(context, 15),
+                              ),
+                              const TextSpan(text: ' and '),
+                              TextSpan(
+                                text: 'students',
+                                style: setupStrong(context, 15),
+                              ),
+                              const TextSpan(text: '.'),
+                            ],
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 24),
+                        SetupCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Why?', style: setupStrong(context, 16)),
+                              const SizedBox(height: 8),
+                              Text(
+                                'The app plans your spending around your next '
+                                'salary or allowance. Without a regular salary '
+                                'or allowance, the numbers would not be right '
+                                'for you.',
+                                style: setupMuted(context, 15),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SetupCard(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.check_circle_outline_rounded,
+                                color: colors.success,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'If you start working or studying, come '
+                                  'back and choose Employee or Student.',
+                                  style: setupMuted(context, 14),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  PillButton(
+                    key: const ValueKey('not-for-you-go-back'),
+                    label: 'Go back',
+                    isLoading: _saving,
+                    onPressed: _saving ? null : _leaveToLogin,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _who(IncomeType type, IconData icon, String title) {
     final colors = context.kColors;

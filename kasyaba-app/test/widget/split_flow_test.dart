@@ -398,6 +398,38 @@ void main() {
       );
     });
 
+    testWidgets('someone not working or studying cannot use the app', (
+      tester,
+    ) async {
+      final harness = QaHarness();
+      await harness.pumpScreen(
+        tester,
+        const SetupScreen(),
+        overrides: _data(qaSplitJson()),
+        viewport: _tall,
+      );
+      final link = find.byKey(const ValueKey('setup-not-working-or-studying'));
+      final title = find.byKey(const ValueKey('not-for-you-title'));
+
+      await tester.tap(link);
+      await qaSettle(tester);
+      expect(title, findsOneWidget);
+      expect(find.text('Continue'), findsNothing);
+
+      // The arrow returns to the question.
+      await tester.tap(find.byTooltip('Back'));
+      await qaSettle(tester);
+      expect(title, findsNothing);
+      expect(find.text('Employee'), findsOneWidget);
+
+      // "Go back" signs them out.
+      await tester.tap(link);
+      await qaSettle(tester);
+      await tester.tap(find.text('Go back'));
+      await qaSettle(tester);
+      expect(harness.storage.values['access_token'], isNull);
+    });
+
     testWidgets('a half-filled bill is not let through', (tester) async {
       final harness = QaHarness();
       await harness.pumpScreen(
