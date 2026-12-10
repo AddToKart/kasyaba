@@ -140,8 +140,8 @@ async function restoreMoves(
 }
 
 /**
- * Entries from a backup made before the split (or by an older app) carry no
- * part. Those dated since the split began are given one, as new entries are.
+ * Entries brought back from a backup made before the split carry no part. Those
+ * dated since the split began are given one, as new entries are.
  */
 async function givePartsToRestored(
   tx: Prisma.TransactionClient,
@@ -205,13 +205,13 @@ export async function restoreSplit(
   tx: Prisma.TransactionClient,
   userId: string,
   source: Record<string, any>,
-  restored: { expenseIds: string[]; incomeIds: string[] },
+  restored: { expenseIds: string[]; unsorted: string[]; unsortedIncomes: string[] },
 ) {
   const plans = Array.isArray(source.allocationPlans) ? source.allocationPlans : [];
   const restoredPlans = plans.length ? await restorePlans(tx, userId, plans) : 0;
   const restoredMoves = Array.isArray(source.bucketMoves)
     ? await restoreMoves(tx, userId, source.bucketMoves, restored.expenseIds)
     : 0;
-  await givePartsToRestored(tx, userId, restored.expenseIds, restored.incomeIds);
+  await givePartsToRestored(tx, userId, restored.unsorted, restored.unsortedIncomes);
   return { plans: restoredPlans, moves: restoredMoves };
 }

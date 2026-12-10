@@ -234,7 +234,7 @@ abstract final class Formulas {
   static const leftToSpend = FormulaHelp(
     title: 'Left to spend',
     meaning: 'What you can spend until payday. Savings is never counted.',
-    formula: ['Left in Needs', '+ left in Wants', '+ left in your other parts'],
+    formula: ['Left in Bills', '+ left in Extras', '+ left in your other parts'],
     note: 'Bills are taken out first.',
   );
 

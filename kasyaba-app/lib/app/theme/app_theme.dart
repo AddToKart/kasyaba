@@ -29,7 +29,7 @@ class AppColors {
   static const warning = Color(0xFFF59E0B); // Amber
   static const info = Color(0xFF06B6D4); // Cyan / Sky
 
-  // ── Secondary Amber / Gold (Restricted to Warnings / Badges) 
+  // ── Secondary Amber / Gold (Restricted to Warnings / Badges)
   static const gold300 = Color(0xFFFDE68A);
   static const gold400 = Color(0xFFFBBF24);
   static const gold500 = Color(0xFFF59E0B);
@@ -39,7 +39,9 @@ class AppColors {
   static const obsidian = Color(0xFF09090B); // Zinc 950 Scaffold
   static const surface900 = Color(0xFF09090B);
   static const surface800 = Color(0xFF121215); // Zinc 900 Elevated Card
-  static const surface700 = Color(0xFF18181B); // Zinc 800 Input Fill & Subtle Surface
+  static const surface700 = Color(
+    0xFF18181B,
+  ); // Zinc 800 Input Fill & Subtle Surface
   static const surface600 = Color(0xFF27272A); // Zinc 700 Borders / Dividers
   static const surface500 = Color(0xFF3F3F46); // Zinc 600 Subtle Element
   static const surfaceCard = Color(0xFF121215);
@@ -63,12 +65,16 @@ class AppColors {
 
   // ── Text Colors ────────────────────────────────────────────
   static const textDark = Color(0xFFFAFAFA); // Crisp White Zinc 50 (Dark Mode)
-  static const textLight = Color(0xFF09090B); // Deep Obsidian Zinc 950 (Light Mode)
+  static const textLight = Color(
+    0xFF09090B,
+  ); // Deep Obsidian Zinc 950 (Light Mode)
   static const textMuted = Color(0xFFA1A1AA); // Zinc 400
   static const textMutedL = Color(0xFF71717A); // Zinc 500
 
   // ── Border Colors ──────────────────────────────────────────
-  static const subtleBorder = Color(0x1FFFFFFF); // 12% white opacity — ultra-luxury etched glass edge, zero glaring outlines
+  static const subtleBorder = Color(
+    0x1FFFFFFF,
+  ); // 12% white opacity — ultra-luxury etched glass edge, zero glaring outlines
   static const subtleBorderZinc = Color(0xFF27272A); // Zinc 700 solid fall-back
 
   // ── Sleek Restrained Gradients ─────────────────────────────
@@ -99,12 +105,9 @@ class AppColors {
   // ── Adaptive Theme Color Helpers ───────────────────────────
   static Color subtleBorderAdaptive(bool isDark) =>
       isDark ? subtleBorder : lightBorderHairline;
-  static Color cardBg(bool isDark) =>
-      isDark ? surfaceCard : lightCardSurface;
-  static Color scaffoldBg(bool isDark) =>
-      isDark ? obsidian : lightScaffold;
-  static Color textPrimary(bool isDark) =>
-      isDark ? textDark : lightTextPrimary;
+  static Color cardBg(bool isDark) => isDark ? surfaceCard : lightCardSurface;
+  static Color scaffoldBg(bool isDark) => isDark ? obsidian : lightScaffold;
+  static Color textPrimary(bool isDark) => isDark ? textDark : lightTextPrimary;
   static Color textSecondary(bool isDark) =>
       isDark ? textMuted : lightTextSecondary;
   static Color inputSurface(bool isDark) =>
@@ -226,7 +229,7 @@ class AppTheme {
           ),
           backgroundColor: KasyabaTokens.periwinkleGray,
           foregroundColor: KasyabaTokens.ebony,
-          textStyle: const TextStyle(
+          textStyle: GoogleFonts.dmSans(
             fontWeight: FontWeight.w700,
             fontSize: 14.5,
             letterSpacing: 0.2,
@@ -243,7 +246,7 @@ class AppTheme {
           ),
           side: const BorderSide(color: KasyabaTokens.kashmirBlue),
           foregroundColor: KasyabaTokens.periwinkleGray,
-          textStyle: const TextStyle(
+          textStyle: GoogleFonts.dmSans(
             fontWeight: FontWeight.w700,
             fontSize: 14.5,
           ),
@@ -254,7 +257,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: KasyabaTokens.periwinkleGray,
-          textStyle: const TextStyle(
+          textStyle: GoogleFonts.dmSans(
             fontWeight: FontWeight.w600,
             fontSize: 14,
           ),
@@ -574,10 +577,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(inputRadius),
-          borderSide: BorderSide(
-            color: colors.primaryButton,
-            width: 1.5,
-          ),
+          borderSide: BorderSide(color: colors.primaryButton, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(inputRadius),
@@ -585,10 +585,7 @@ class AppTheme {
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(inputRadius),
-          borderSide: BorderSide(
-            color: colors.danger,
-            width: 1.5,
-          ),
+          borderSide: BorderSide(color: colors.danger, width: 1.5),
         ),
         labelStyle: TextStyle(
           color: colors.textSecondary,
@@ -610,7 +607,7 @@ class AppTheme {
           ),
           backgroundColor: colors.primaryButton,
           foregroundColor: colors.onPrimaryButton,
-          textStyle: const TextStyle(
+          textStyle: GoogleFonts.dmSans(
             fontWeight: FontWeight.w700,
             fontSize: 14.5,
             letterSpacing: 0.2,
@@ -627,7 +624,7 @@ class AppTheme {
           ),
           side: BorderSide(color: colors.secondaryBorder),
           foregroundColor: colors.primaryButton,
-          textStyle: const TextStyle(
+          textStyle: GoogleFonts.dmSans(
             fontWeight: FontWeight.w700,
             fontSize: 14.5,
           ),
@@ -638,7 +635,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: colors.primaryButton,
-          textStyle: const TextStyle(
+          textStyle: GoogleFonts.dmSans(
             fontWeight: FontWeight.w600,
             fontSize: 14,
           ),
@@ -720,10 +717,7 @@ class AppTheme {
         space: 1,
       ),
 
-      iconTheme: IconThemeData(
-        color: colors.icon,
-        size: 22,
-      ),
+      iconTheme: IconThemeData(color: colors.icon, size: 22),
 
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,

@@ -5,6 +5,9 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/allocation_provider.dart';
+import '../../../core/providers/api_providers.dart' show userProfileProvider;
+import '../../../core/providers/onboarding_provider.dart'
+    show incomeTypeProvider;
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/split_math.dart';
 import '../../../core/utils/validated_input.dart';
@@ -108,6 +111,10 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
   String? _leftoverTo;
   bool _saving = false;
 
+  /// "Yes" was tapped and Savings is owed money. The pay is saved once the user
+  /// also says whether to give that back.
+  bool _paid = false;
+
   Future<void> _confirm({required bool payBack}) async {
     setState(() => _saving = true);
     final amount = _amount ?? widget.summary.plan!.monthlyIncome;
@@ -133,10 +140,17 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
     final amount = _amount ?? plan.monthlyIncome;
     final isToday = summary.periodStart == summary.today;
     final owed = summary.owedToSavings;
+    final incomeType =
+        ref.watch(userProfileProvider).valueOrNull?.incomeType ??
+        ref.watch(incomeTypeProvider).valueOrNull;
+    final payWord = switch (incomeType) {
+      'salary' => 'salary',
+      'allowance' => 'allowance',
+      _ => 'pay',
+    };
 
-    return SetupCard(
+    final payday = SetupCard(
       key: const ValueKey('payday-card'),
-      borderColor: colors.success,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -157,12 +171,27 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                'Your pay: +${_short(amount)}',
-                style: setupStrong(context, 14).copyWith(color: colors.success),
+              Text.rich(
+                TextSpan(
+                  text: 'Your $payWord: ',
+                  style: setupMuted(context, 14),
+                  children: [
+                    TextSpan(
+                      text: '+${_short(amount)}',
+                      style: setupStrong(
+                        context,
+                        14,
+                      ).copyWith(color: colors.success),
+                    ),
+                  ],
+                ),
               ),
               TextButton(
                 key: const ValueKey('payday-change-amount'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  minimumSize: const Size(0, 32),
+                ),
                 onPressed: () async {
                   final value = await askAmount(
                     context,
@@ -208,55 +237,146 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
             ),
           ],
           const SizedBox(height: 12),
-          if (owed > 0) ...[
-            Text(
-              'Pay back ${_short(owed)} to ${summary.savings?.name}?',
-              style: setupStrong(context, 16),
+          if (owed > 0 && _paid)
+            InkWell(
+              key: const ValueKey('payday-paid'),
+              onTap: _saving ? null : () => setState(() => _paid = false),
+              child: Row(
+                children: [
+                  Icon(Icons.check_rounded, size: 18, color: colors.success),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Yes, I got paid',
+                    style: setupStrong(
+                      context,
+                      14,
+                    ).copyWith(color: colors.success),
+                  ),
+                ],
+              ),
+            )
+          else
+            PillButton(
+              label: 'Yes, I got paid',
+              isLoading: _saving,
+              onPressed: _saving
+                  ? null
+                  : owed > 0
+                  ? () => setState(() => _paid = true)
+                  : () => _confirm(payBack: true),
             ),
-            Text(
-              'You used it when your money ran out.',
-              style: setupMuted(context, 13),
-            ),
-            const SizedBox(height: 10),
-            Text('THIS MONTH\'S SPLIT', style: setupMuted(context, 11)),
-            for (final (i, part) in plan.parts.indexed)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
+        ],
+      ),
+    );
+
+    if (owed <= 0 || !_paid) return payday;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        payday,
+        const SizedBox(height: 14),
+        _payBackCard(amount, owed),
+      ],
+    );
+  }
+
+  Widget _payBackCard(double amount, double owed) {
+    final colors = context.kColors;
+    final summary = widget.summary;
+    final plan = summary.plan!;
+    final ranOut = [
+      for (final part in plan.parts)
+        if ((summary.owedByPart[part.key] ?? 0) > 0) part.name,
+    ];
+    final shares = splitAmounts(amount, plan.parts);
+
+    return SetupCard(
+      key: const ValueKey('payback-card'),
+      borderColor: colors.success.withValues(alpha: 0.5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: colors.successTint,
+                child: Icon(
+                  Icons.join_inner_rounded,
+                  size: 20,
+                  color: colors.success,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(part.name, style: setupMuted(context, 14)),
+                    Text(
+                      'Pay back ${_short(owed)} to ${summary.savings?.name}?',
+                      style: setupStrong(context, 16),
                     ),
                     Text(
-                      _short(
-                        splitAmounts(amount, plan.parts)[i] +
-                            (part.isSavings ? owed : 0) -
-                            (summary.owedByPart[part.key] ?? 0),
-                      ),
-                      key: ValueKey('payback-preview-${part.key}'),
-                      style: setupStrong(context, 14),
+                      'You used it last month when '
+                      '${ranOut.isEmpty ? 'your money' : ranOut.join(' and ')} '
+                      'ran out.',
+                      style: setupMuted(context, 13),
                     ),
                   ],
                 ),
               ),
-            const SizedBox(height: 12),
-            PillButton(
-              label: 'Yes, pay it back',
-              isLoading: _saving,
-              onPressed: _saving ? null : () => _confirm(payBack: true),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'THIS MONTH\'S SPLIT',
+            style: setupMuted(
+              context,
+              11,
+            ).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1),
+          ),
+          for (final (i, part) in plan.parts.indexed)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: part.isSavings ? colors.successTint : colors.canvas,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: part.isSavings
+                      ? colors.success.withValues(alpha: 0.5)
+                      : Colors.transparent,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(part.name, style: setupStrong(context, 14)),
+                  ),
+                  Text(
+                    _short(
+                      shares[i] +
+                          (part.isSavings ? owed : 0) -
+                          (summary.owedByPart[part.key] ?? 0),
+                    ),
+                    key: ValueKey('payback-preview-${part.key}'),
+                    style: setupStrong(context, 14),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            PillButton(
-              label: 'Not this time',
-              variant: PillButtonVariant.secondary,
-              onPressed: _saving ? null : () => _confirm(payBack: false),
-            ),
-          ] else
-            PillButton(
-              label: 'Yes, I got paid',
-              isLoading: _saving,
-              onPressed: _saving ? null : () => _confirm(payBack: true),
-            ),
+          const SizedBox(height: 14),
+          PillButton(
+            label: 'Yes, pay it back',
+            isLoading: _saving,
+            onPressed: _saving ? null : () => _confirm(payBack: true),
+          ),
+          const SizedBox(height: 8),
+          PillButton(
+            label: 'Not this time',
+            variant: PillButtonVariant.secondary,
+            onPressed: _saving ? null : () => _confirm(payBack: false),
+          ),
         ],
       ),
     );

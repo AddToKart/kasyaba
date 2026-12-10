@@ -87,6 +87,41 @@ void main() {
       expect(sent.jsonBody!['amount'], '100000.00');
     });
 
+    testWidgets('payday asks about paying Savings back on its own card', (
+      tester,
+    ) async {
+      final harness = QaHarness();
+      await harness.pumpScreen(
+        tester,
+        const DashboardScreen(),
+        overrides: _data(qaSplitJson(paid: false, owedToSavings: 500)),
+        viewport: _tall,
+      );
+
+      expect(find.byKey(const ValueKey('payback-card')), findsNothing);
+      expect(find.byKey(const ValueKey('savings-used-card')), findsNothing);
+      await tester.tap(find.text('Yes, I got paid'));
+      await qaSettle(tester);
+
+      // Nothing is saved until the pay-back question is answered.
+      expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
+      expect(find.text('Pay back ₱500.00 to Savings?'), findsOneWidget);
+      expect(
+        find.text('You used it last month when your money ran out.'),
+        findsOneWidget,
+      );
+      expect(find.text("THIS MONTH'S SPLIT"), findsOneWidget);
+      final savings = tester.widget<Text>(
+        find.byKey(const ValueKey('payback-preview-savings')),
+      );
+      expect(savings.data, '₱25,500.00');
+
+      await tester.tap(find.text('Yes, pay it back'));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      final sent = harness.adapter.calls('POST', '/allocation/pay').single;
+      expect(sent.jsonBody!['payBack'], isTrue);
+    });
+
     testWidgets('Savings that was used can be paid back or not', (
       tester,
     ) async {
@@ -224,15 +259,12 @@ void main() {
       await tester.tap(find.text('Continue'));
       await qaSettle(tester);
 
-      // Needs starts at what the bills take; the rest is for the user.
-      TextField field(String key) => tester.widget<TextField>(
-        find.descendant(
-          of: find.byKey(ValueKey('setup-percent-$key')),
-          matching: find.byType(TextField),
-          matchRoot: true,
-        ),
-      );
-      expect(field('needs').controller!.text, '65');
+      // Bills is worked out from the bill and cannot be typed in.
+      expect(find.text('STEP 4 OF 4'), findsOneWidget);
+      expect(find.text('Split what is left'), findsOneWidget);
+      expect(find.text('Set from your bills'), findsOneWidget);
+      final bills = find.byKey(const ValueKey('setup-percent-needs'));
+      expect(tester.widget<Text>(bills).data, '65%');
 
       Future<void> percent(String key, String value) async {
         await tester.enterText(
@@ -247,7 +279,23 @@ void main() {
       await qaSettle(tester);
       expect(find.text('Make the total 100% to continue.'), findsOneWidget);
 
+      await percent('wants', '11');
+      expect(find.text('OVER BY'), findsOneWidget);
+      expect(find.text('₱1,000.00 (1%)'), findsOneWidget);
+      expect(
+        find.text(
+          '₱101,000.00 out of ₱100,000.00. Lower Savings or Extras by 1% so it '
+          'adds up to 100%.',
+        ),
+        findsOneWidget,
+      );
+
       await percent('wants', '10');
+      expect(find.text('ALL SET'), findsOneWidget);
+      expect(
+        find.text('₱100,000.00 out of ₱100,000.00. Every peso has a place.'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Finish setup'));
       await qaSettle(tester);
       expect(find.text('Open my dashboard'), findsOneWidget);
@@ -402,14 +450,16 @@ void main() {
       await next();
       await next();
 
-      expect(find.textContaining('What percent goes to each'), findsOneWidget);
+      expect(
+        find.text(
+          'Your Bills take 0%. Split the rest between Savings and Extras so '
+          'the total is 100%.',
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('savings-place-Bank')));
       await tester.pump();
-      for (final entry in const {
-        'needs': '70',
-        'savings': '20',
-        'wants': '10',
-      }.entries) {
+      for (final entry in const {'savings': '20', 'wants': '80'}.entries) {
         await tester.enterText(
           find.byKey(ValueKey('setup-percent-${entry.key}')),
           entry.value,
@@ -424,6 +474,103 @@ void main() {
       final plan = harness.adapter.calls('PUT', '/allocation').single.jsonBody!;
       final savings = (plan['buckets'] as List)[1] as Map;
       expect(savings['note'], 'Bank');
+    });
+
+    testWidgets('Edit my setup reads like the pictures', (tester) async {
+      final harness = QaHarness();
+      final router = GoRouter(
+        initialLocation: '/edit',
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const Text('home')),
+          GoRoute(
+            path: '/edit',
+            builder: (_, _) => const SetupScreen(editing: true),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      harness.adapter.responder = (request) {
+        if (request.path == '/auth/me') return _ok(harness.adapter.authProfile);
+        if (request.path == '/bill-templates' && !request.isPost) {
+          return _ok(<dynamic>[
+            {
+              'id': 't1',
+              'name': 'Rent',
+              'defaultAmount': '65000.00',
+              'recurrence': 'monthly',
+              'dayOfMonth': 5,
+            },
+          ]);
+        }
+        return _ok(<String, dynamic>{});
+      };
+      await harness.pumpScreen(
+        tester,
+        MaterialApp.router(routerConfig: router),
+        overrides: _data(qaSplitJson()),
+        viewport: _tall,
+      );
+      await qaSettle(tester);
+
+      Future<void> next(String label) async {
+        await tester.tap(find.text(label));
+        await qaSettle(tester);
+      }
+
+      expect(find.text('EDIT MY SETUP'), findsOneWidget);
+      await next('Continue');
+      await tester.tap(find.byKey(const ValueKey('setup-add-bill')));
+      await qaSettle(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-bill-name')),
+        'Phone plan',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-bill-amount')),
+        '1000',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('setup-bill-day')));
+      await qaSettle(tester);
+      await tester.tap(find.text('Every 5th').last);
+      await qaSettle(tester);
+      await tester.tap(find.widgetWithText(PillButton, 'Add bill'));
+      await qaSettle(tester);
+      await next('Continue');
+
+      expect(find.text('STEP 3 OF 3'), findsOneWidget);
+      expect(
+        find.text(
+          'Your Bills went up to 66%. Fix Savings or Extras so the total is '
+          '100%.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('OVER BY'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-percent-wants')),
+        '9',
+      );
+      await tester.pump();
+      await next('Review changes');
+
+      for (final text in [
+        'Check your changes',
+        'Here is your new split. Monthly pay stays ₱100,000.00.',
+        '65% → 66% · added Phone plan',
+        '25% · no change',
+        '10% → 9%',
+        '✓ 100% · ₱100,000.00',
+        'WHEN SHOULD THIS START?',
+        'This month stays the same. Best if you already spent from your '
+            'Extras.',
+        'Your Extras left changes today: ₱1,200.00 → ₱200.00.',
+        'Save changes',
+        'Calculated on your device. Your numbers stay yours.',
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      expect(tester.takeException(), isNull);
     });
   });
 

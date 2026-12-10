@@ -162,8 +162,8 @@ abstract final class FormulaExamples {
         '= ${_m(9000)} left',
       ]),
       Formulas.leftToSpend.withExample([
-        '${_m(9000)} left in Needs',
-        '+ ${_m(3000)} left in Wants',
+        '${_m(0)} left in Bills',
+        '+ ${_m(12000)} left in Extras',
         '= ${_m(12000)}',
       ]),
       Formulas.perDay.withExample([
@@ -177,8 +177,8 @@ abstract final class FormulaExamples {
         '= 15 days',
       ]),
       Formulas.payBack.withExample([
-        '${_m(300)} taken for Wants',
-        '+ ${_m(200)} taken for Needs',
+        '${_m(300)} taken for Extras',
+        '+ ${_m(200)} taken for Bills',
         '= ${_m(500)}',
       ]),
       kasyaVerdict(phone, subject: 'phone'),

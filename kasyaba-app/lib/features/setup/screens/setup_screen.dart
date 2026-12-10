@@ -83,7 +83,7 @@ class _Part {
   final Set<String> categoryIds;
 
   double get value => double.tryParse(percent.text.trim()) ?? 0;
-  bool get isRemovable => kind == kWants || kind == kCustom;
+  bool get isRemovable => kind == kCustom;
 }
 
 /// Quick setup after sign-up, and "Edit my setup" from Profile. Nothing is
@@ -108,14 +108,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   int _payday = 30;
   final List<_Bill> _bills = [];
   final List<_Part> _parts = [
-    _Part(key: 'needs', name: 'Needs', kind: kNeeds),
+    _Part(key: 'needs', name: 'Bills', kind: kNeeds),
     _Part(key: 'savings', name: 'Savings', kind: kSavings),
-    _Part(key: 'wants', name: 'Wants', kind: kWants),
+    _Part(key: 'wants', name: 'Extras', kind: kWants),
   ];
 
-  /// The percent last filled in for Needs, so it keeps following the bills
-  /// until the user types their own.
-  String _autoNeeds = '';
+  /// What the first test builds called these parts.
+  static const _oldNames = {'Needs': 'Bills', 'Wants': 'Extras'};
 
   /// Bills already due this month that were not paid yet.
   final Set<int> _stillUnpaid = {};
@@ -129,7 +128,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   List<_Bill> _savedBills = const [];
 
   /// Weekly, every-2-weeks and one-time bills, as a monthly figure. They are
-  /// changed in Plan, but Needs still has to cover them.
+  /// changed in Plan, but Bills still has to cover them.
   double _otherBills = 0;
 
   @override
@@ -217,7 +216,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               for (final p in plan.parts)
                 _Part(
                   key: p.key,
-                  name: p.name,
+                  name: _oldNames[p.name] ?? p.name,
                   kind: p.kind,
                   percent: percentText(p.percent),
                   categoryIds: p.categoryIds,
@@ -252,7 +251,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final response = await ref.read(dioProvider).get('/bill-templates');
     final raw = response.data['data'];
     if (raw is! List) return const [];
-    // A plan paid from Savings is not one of the bills Needs has to cover.
+    // A plan paid from Savings is not one of the bills Bills has to cover.
     return [
       for (final t in raw)
         if ((t as Map)['bucketKey'] == null) t.cast<String, dynamic>(),
@@ -275,8 +274,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   _Part get _needs => _parts.firstWhere((p) => p.kind == kNeeds);
   _Part get _savings => _parts.firstWhere((p) => p.kind == kSavings);
 
-  bool get _splitReady =>
-      _total == 100 && _savings.value > 0 && _needs.value >= _needsMinimum;
+  bool get _splitReady => _total == 100 && _savings.value > 0;
 
   _Page get _page => _pages[_index];
 
@@ -296,15 +294,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     });
   }
 
-  /// Bills come first: Needs starts at exactly what they take.
-  void _fillNeeds() {
-    final needed = _needsMinimum > 0 ? percentText(_needsMinimum) : '';
-    final current = _needs.percent.text;
-    if (current.isEmpty || current == _autoNeeds) {
-      _needs.percent.text = needed;
-    }
-    _autoNeeds = needed;
-  }
+  /// Bills come first: their part is exactly what the listed bills take.
+  void _fillNeeds() => _needs.percent.text = percentText(_needsMinimum);
 
   DateTime get _today {
     final now = DateTime.now();
@@ -495,11 +486,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
 
     final steps = widget.editing ? 3 : 4;
-    final label = switch (_page) {
-      _Page.who => 'QUESTION 1 OF 4',
-      _Page.done => 'ALL DONE',
-      _ => widget.editing ? 'EDIT MY SETUP' : 'STEP ${_index + 1} OF 4',
-    };
 
     return PopScope(
       canPop: _index == 0,
@@ -516,9 +502,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SetupHeader(
-                    label: label,
+                    label: widget.editing ? 'EDIT MY SETUP' : 'QUICK SETUP',
                     page: _index >= steps ? steps - 1 : _index,
-                    pages: steps,
+                    pages: _page == _Page.review ? 0 : steps,
                     onBack: _saving
                         ? null
                         : _index > 0
@@ -586,7 +572,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       Text(
         blocked
             ? 'Make the total 100% to continue.'
-            : 'Your numbers stay yours.',
+            : 'Calculated on your device. Your numbers stay yours.',
         textAlign: TextAlign.center,
         style: setupMuted(
           context,
@@ -596,7 +582,23 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     ];
   }
 
+  String? get _step => switch (_page) {
+    _Page.who => 'QUESTION 1 OF 4',
+    _Page.done => 'ALL DONE',
+    _Page.review => null,
+    _ => 'STEP ${_index + 1} OF ${widget.editing ? 3 : 4}',
+  };
+
+  TextStyle _overline() => setupMuted(
+    context,
+    12,
+  ).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1.2);
+
   List<Widget> _title(String title, String subtitle) => [
+    if (_step case final step?) ...[
+      Text(step, style: _overline()),
+      const SizedBox(height: 8),
+    ],
     Text(title, style: setupDisplay(context, 30)),
     const SizedBox(height: 8),
     Text(subtitle, style: setupMuted(context, 15)),
@@ -893,31 +895,68 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       (partColor(context, _parts[i].kind, i), _parts[i].value),
   ];
 
+  /// "Your Bills went up to 66%." — what the locked part did.
+  String get _splitIntro {
+    final bills = _needs.name;
+    final share = '${percentText(_needs.value)}%';
+    final before = (_before?.pending ?? _before?.plan)?.parts
+        .where((p) => p.isNeeds)
+        .firstOrNull
+        ?.percent;
+    if (widget.editing) {
+      final what = before == null || before == _needs.value
+          ? 'Your $bills take $share.'
+          : 'Your $bills went ${_needs.value > before ? 'up' : 'down'} to '
+                '$share.';
+      return '$what Fix ${_savings.name} or $_otherNames so the total is '
+          '100%.';
+    }
+    return 'Your $bills take $share. Split the rest between ${_savings.name} '
+        'and $_otherNames so the total is 100%.';
+  }
+
+  /// The parts besides Bills and Savings, as the sentences name them.
+  String get _otherNames =>
+      _parts.where((p) => p.kind == kWants).firstOrNull?.name ??
+      'your other parts';
+
   List<Widget> _splitPage() {
-    final colors = context.kColors;
-    final total = _total;
     final categories = ref.watch(categoriesProvider).valueOrNull ?? const [];
-    final over = total > 100;
-    final done = total == 100;
-    final allotted = _splitParts.fold<double>(0, (sum, p) => sum + p.amount);
-    final tone = over
-        ? colors.danger
-        : done
-        ? colors.success
-        : colors.textPrimary;
+    final others = [
+      for (var i = 0; i < _parts.length; i++)
+        if (_parts[i].kind != kNeeds) i,
+    ];
 
     return [
-      ..._title(
-        'Split your pay',
-        'What percent goes to each part? Bills come first, and the total must '
-            'be 100%.',
-      ),
+      ..._title('Split what is left', _splitIntro),
       SplitBar(shares: _shares),
-      const SizedBox(height: 12),
-      for (var i = 0; i < _parts.length; i++) ...[
-        _partRow(i, categories),
+      const SizedBox(height: 14),
+      _billsRow(),
+      const SizedBox(height: 10),
+      SetupCard(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+        child: Column(
+          children: [
+            for (final (n, i) in others.indexed) ...[
+              if (n > 0) Divider(height: 1, color: context.kColors.divider),
+              _partRow(i),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      _splitStatus(),
+      if (_savings.value <= 0 && _savings.percent.text.isNotEmpty) ...[
         const SizedBox(height: 8),
+        Text(
+          'Savings is required. Set a percent for it.',
+          style: setupMuted(
+            context,
+            13,
+          ).copyWith(color: context.kColors.danger),
+        ),
       ],
+      const SizedBox(height: 8),
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
@@ -937,202 +976,221 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             label: const Text('Choose where each category comes from'),
           ),
         ),
-      const SizedBox(height: 4),
-      SetupCard(
-        borderColor: over || done ? tone : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Text(
-                  over
-                      ? 'OVER BY'
-                      : done
-                      ? 'ALL SET'
-                      : 'REMAINING',
-                  style: setupMuted(
-                    context,
-                    12,
-                  ).copyWith(fontWeight: FontWeight.w700, color: tone),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    done
-                        ? '✓ 100%'
-                        : '${CurrencyFormatter.format((_pay - allotted).abs())} '
-                              '(${percentText((100 - total).abs())}%)',
-                    key: const ValueKey('setup-remaining'),
-                    textAlign: TextAlign.right,
-                    style: setupStrong(context, 18).copyWith(color: tone),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '${CurrencyFormatter.format(allotted)} out of '
-              '${CurrencyFormatter.format(_pay)}.'
-              '${done ? ' Every peso has a place.' : ''}',
-              style: setupMuted(context, 13),
-            ),
-          ],
-        ),
-      ),
-      if (_needs.value < _needsMinimum) ...[
-        const SizedBox(height: 8),
-        Text(
-          'Your bills take ${percentText(_needsMinimum)}%, so ${_needs.name} '
-          'cannot be lower than that.',
-          style: setupMuted(context, 13).copyWith(color: colors.danger),
-        ),
-      ],
-      if (_savings.value <= 0 && _savings.percent.text.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        Text(
-          'Savings is required. Set a percent for it.',
-          style: setupMuted(context, 13).copyWith(color: colors.danger),
-        ),
-      ],
+      const SizedBox(height: 8),
+      _savingsPlace(_savings),
+      const SizedBox(height: 8),
+      Text('Tap a part to rename it.', style: setupMuted(context, 12)),
     ];
   }
 
-  Widget _partRow(int index, List<Category> categories) {
+  Widget _dot(int index) => Container(
+    width: 10,
+    height: 10,
+    decoration: BoxDecoration(
+      color: partColor(context, _parts[index].kind, index),
+      shape: BoxShape.circle,
+    ),
+  );
+
+  void _removePart(_Part part) => setState(() {
+    _parts.remove(part);
+    // Disposed after this frame has let go of it.
+    WidgetsBinding.instance.addPostFrameCallback((_) => part.percent.dispose());
+  });
+
+  /// A part's name and what it is for. Tapping renames it.
+  Widget _partName(_Part part, {bool locked = false}) => InkWell(
+    onTap: () => _renamePart(part),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                part.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: setupStrong(context, 15),
+              ),
+            ),
+            // Beside the name, so every row's boxes stay in one line.
+            if (part.isRemovable)
+              Tooltip(
+                message: 'Remove ${part.name}',
+                child: InkResponse(
+                  onTap: () => _removePart(part),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: context.kColors.textMuted,
+                    ),
+                  ),
+                ),
+              ),
+            if (locked) ...[
+              const SizedBox(width: 6),
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 14,
+                color: context.kColors.textSecondary,
+              ),
+            ],
+          ],
+        ),
+        Text(partPurpose(part.kind), style: setupMuted(context, 12)),
+      ],
+    ),
+  );
+
+  Widget _amountText(int index) => SizedBox(
+    width: 88,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: Text(
+        CurrencyFormatter.format(_amounts[index]),
+        key: ValueKey('setup-amount-${_parts[index].key}'),
+        style: setupStrong(context, 15),
+      ),
+    ),
+  );
+
+  /// Bills is worked out from the bill list, so its percent cannot be typed.
+  Widget _billsRow() {
+    final index = _parts.indexOf(_needs);
+    return SetupCard(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      child: Row(
+        children: [
+          _dot(index),
+          const SizedBox(width: 12),
+          Expanded(child: _partName(_needs, locked: true)),
+          Text(
+            '${percentText(_needs.value)}%',
+            key: ValueKey('setup-percent-${_needs.key}'),
+            style: setupMuted(context, 14),
+          ),
+          const SizedBox(width: 12),
+          _amountText(index),
+        ],
+      ),
+    );
+  }
+
+  Widget _partRow(int index) {
     final colors = context.kColors;
     final part = _parts[index];
-    final tagged = [
-      for (final c in categories)
-        if (isCategoryUuid(c.id) && _partOfCategory(c).key == part.key) c.name,
-    ];
+    final over = _total > 100;
+    OutlineInputBorder pill(Color color) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(24),
+      borderSide: BorderSide(color: color),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          _dot(index),
+          const SizedBox(width: 12),
+          Expanded(child: _partName(part)),
+          SizedBox(
+            width: 84,
+            child: TextField(
+              key: ValueKey('setup-percent-${part.key}'),
+              controller: part.percent,
+              // Beside the % sign, as one figure.
+              textAlign: TextAlign.right,
+              keyboardType: kAmountKeyboard,
+              inputFormatters: [currencyAmountInputFormatter],
+              onChanged: (_) => setState(() {}),
+              style: setupStrong(context, 16),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: false,
+                // Little side room, so "33.33" is never cut off.
+                contentPadding: const EdgeInsets.fromLTRB(10, 12, 18, 12),
+                hintText: '?',
+                suffixText: '%',
+                semanticCounterText: 'What percent?',
+                enabledBorder: pill(over ? colors.danger : colors.cardBorder),
+                focusedBorder: pill(over ? colors.danger : colors.textPrimary),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _amountText(index),
+        ],
+      ),
+    );
+  }
+
+  /// ALL SET, OVER BY or what is still to be placed.
+  Widget _splitStatus() {
+    final colors = context.kColors;
+    final total = _total;
+    final over = total > 100;
+    final done = total == 100;
+    final allotted = _splitParts.fold<double>(0, (sum, p) => sum + p.amount);
+    final tone = over
+        ? colors.danger
+        : done
+        ? colors.success
+        : colors.textPrimary;
+    final gap = '${percentText((100 - total).abs())}%';
+    final where = '${_savings.name} or $_otherNames';
     return SetupCard(
-      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      borderColor: over || done ? tone : null,
+      tint: over
+          ? colors.dangerTint
+          : done
+          ? colors.successTint
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: partColor(context, part.kind, index),
-                  shape: BoxShape.circle,
-                ),
+              Text(
+                over
+                    ? 'OVER BY'
+                    : done
+                    ? 'ALL SET'
+                    : 'REMAINING',
+                style: _overline().copyWith(color: tone),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
-                child: InkWell(
-                  onTap: () => _renamePart(part),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              part.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: setupStrong(context, 15),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          // Shows that the name can be changed.
-                          Icon(
-                            Icons.edit_outlined,
-                            size: 13,
-                            color: colors.textMuted,
-                          ),
-                        ],
-                      ),
-                      Text(
-                        partPurpose(part.kind),
-                        style: setupMuted(context, 12),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 76,
-                child: TextField(
-                  key: ValueKey('setup-percent-${part.key}'),
-                  controller: part.percent,
-                  textAlign: TextAlign.center,
-                  keyboardType: kAmountKeyboard,
-                  inputFormatters: [currencyAmountInputFormatter],
-                  onChanged: (_) => setState(() {}),
-                  style: setupStrong(context, 15),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    // Little side room, so "33.33" is never cut off.
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 14,
-                    ),
-                    hintText: '?',
-                    suffixText: '%',
-                    semanticCounterText: 'What percent?',
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 80,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
                   child: Text(
-                    CurrencyFormatter.format(_amounts[index]),
-                    key: ValueKey('setup-amount-${part.key}'),
-                    style: setupStrong(context, 14),
+                    done
+                        ? '✓ 100%'
+                        : '${CurrencyFormatter.format((_pay - allotted).abs())} ($gap)',
+                    key: const ValueKey('setup-remaining'),
+                    style: setupDisplay(context, 22).copyWith(color: tone),
                   ),
                 ),
               ),
-              if (part.isRemovable)
-                IconButton(
-                  tooltip: 'Remove ${part.name}',
-                  visualDensity: VisualDensity.compact,
-                  // Narrow, so the part's name keeps its room.
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 28,
-                    minHeight: 40,
-                  ),
-                  onPressed: () => setState(() {
-                    _parts.remove(part);
-                    // Disposed after this frame has let go of it.
-                    WidgetsBinding.instance.addPostFrameCallback(
-                      (_) => part.percent.dispose(),
-                    );
-                  }),
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 18,
-                    color: colors.textMuted,
-                  ),
-                ),
             ],
           ),
-          if (part.kind == kNeeds && _bills.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 20, top: 4),
-              child: Text(
-                'Bills ${CurrencyFormatter.format(_billsTotal)}: '
-                '${_bills.map((b) => b.name).join(' · ')}',
-                key: const ValueKey('setup-needs-bills'),
-                style: setupMuted(context, 12),
-              ),
-            ),
-          if (tagged.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 20, top: 4),
-              child: Text(tagged.join(' · '), style: setupMuted(context, 12)),
-            ),
-          if (part.kind == kSavings) ...[
-            const SizedBox(height: 8),
-            _savingsPlace(part),
-          ],
+          const SizedBox(height: 10),
+          SplitBar(
+            shares: [(over ? colors.textPrimary : tone, total)],
+            height: 6,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '${CurrencyFormatter.format(allotted)} out of ${CurrencyFormatter.format(_pay)}.'
+            '${done
+                ? ' Every peso has a place.'
+                : over
+                ? ' Lower $where by $gap so it adds up to 100%.'
+                : ' Add $gap to $where so it adds up to 100%.'}',
+            style: setupMuted(context, 13),
+          ),
         ],
       ),
     );
@@ -1144,11 +1202,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   Widget _savingsPlace(_Part part) {
     final other = part.note.isNotEmpty && !_places.contains(part.note);
     return Padding(
-      padding: const EdgeInsets.only(left: 20),
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Where do you keep it?', style: setupMuted(context, 12)),
+          Text(
+            'Where do you keep your savings?',
+            style: setupMuted(context, 12),
+          ),
           const SizedBox(height: 6),
           Wrap(
             spacing: 8,
@@ -1530,12 +1591,27 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: partColor(context, part.kind, index),
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(part.name, style: setupStrong(context, 15)),
-                  Text(note, style: setupMuted(context, 12)),
+                  Text(
+                    note,
+                    style: setupMuted(
+                      context,
+                      12,
+                    ).copyWith(color: changed ? colors.success : null),
+                  ),
                 ],
               ),
             ),
@@ -1568,10 +1644,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       final after = splitAmounts(received, _splitParts);
       final changes = [
         for (final (i, part) in _splitParts.indexed)
-          if (current.part(part.key) case final live? when !live.isSavings)
+          // Bills is left out: a new bill is set aside out of it at once.
+          if (current.part(part.key) case final live?
+              when !live.isSavings && !live.isNeeds)
             for (final (j, old) in current.plan!.parts.indexed)
               if (old.key == part.key && after[i] != before[j])
-                '${part.name} left: ${CurrencyFormatter.format(live.left)} → '
+                'Your ${part.name} left changes today: '
+                    '${CurrencyFormatter.format(live.left)} → '
                     '${CurrencyFormatter.format((CurrencyFormatter.toCentavos(live.left) + CurrencyFormatter.toCentavos(after[i]) - CurrencyFormatter.toCentavos(before[j])) / 100)}',
       ];
       if (changes.isNotEmpty) nowText = '${changes.join('. ')}.';
@@ -1620,25 +1699,41 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     return [
       ..._title(
         'Check your changes',
-        'Here is your new split. Monthly pay is '
+        'Here is your new split. Monthly pay '
+            '${current?.plan?.monthlyIncome == _pay ? 'stays' : 'is'} '
             '${CurrencyFormatter.format(_pay)}.',
       ),
       SetupCard(
         child: Column(
           children: [
-            for (var i = 0; i < parts.length; i++) line(parts[i], i),
+            for (var i = 0; i < parts.length; i++) ...[
+              if (i > 0) Divider(height: 1, color: colors.divider),
+              line(parts[i], i),
+            ],
             Divider(color: colors.divider),
-            _summaryLine('Total', '✓ 100%', CurrencyFormatter.format(_pay)),
+            Row(
+              children: [
+                Expanded(child: Text('Total', style: setupStrong(context, 14))),
+                Text(
+                  '✓ 100% · ${CurrencyFormatter.format(_pay)}',
+                  style: setupStrong(
+                    context,
+                    14,
+                  ).copyWith(color: colors.success),
+                ),
+              ],
+            ),
           ],
         ),
       ),
       const SizedBox(height: 18),
-      Text('WHEN SHOULD THIS START?', style: setupStrong(context, 12)),
+      Text('WHEN SHOULD THIS START?', style: _overline()),
       const SizedBox(height: 10),
       option(
         false,
         'On my next payday · ${DateFormat('MMM d').format(next)}',
-        'This month stays the same. Best if you already spent from it.',
+        'This month stays the same. Best if you already spent from your '
+            '$_otherNames.',
       ),
       option(true, 'Right now', nowText),
       if (added.isNotEmpty || removed.isNotEmpty)

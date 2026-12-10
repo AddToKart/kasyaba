@@ -39,7 +39,7 @@ export const savePlanSchema = z
         fail(kind === 'needs' ? 'Keep one part for your bills.' : 'Savings is required.');
       }
     }
-    if (value.buckets.filter((b) => b.kind === 'wants').length > 1) fail('Only one Wants part.');
+    if (value.buckets.filter((b) => b.kind === 'wants').length > 1) fail('Only one Extras part.');
     if (value.buckets.some((b) => b.kind === 'savings' && b.percent <= 0)) {
       fail('Set a percent for Savings.');
     }

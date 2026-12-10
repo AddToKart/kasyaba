@@ -8,7 +8,7 @@ Amounts are shown to the centavo. The only rounding is at the end of a division
 or a percent, at the centavo.
 
 The examples use one person: monthly pay **₱100,000** on the **30th**, split
-into Needs 65%, Savings 25% and Wants 10%. Today is **Dec 18**, so the next
+into Bills 65%, Savings 25% and Extras 10%. Today is **Dec 18**, so the next
 payday is Dec 30, 12 days away.
 
 ## 1. Your split
@@ -18,16 +18,16 @@ payday is Dec 30, 12 days away.
 Rounded down to the centavo. Spare centavos go to Savings. The percents must add
 up to exactly 100, and Savings must be more than 0.
 
-Needs ₱65,000, Savings ₱25,000, Wants ₱10,000.
+Bills ₱65,000, Savings ₱25,000, Extras ₱10,000.
 
 Pay is split only after you answer **Yes, I got paid**.
 
 ## 2. Bills come first
 
-    Percent Needs must have = Monthly bills ÷ Monthly pay × 100
+    Bills percent = Monthly bills ÷ Monthly pay × 100
 
-Rounded up to 2 decimals. Example: ₱18,500 of bills on ₱100,000 is 18.5%.
-₱10,000 of bills on ₱30,000 is 33.333…%, so Needs needs at least **33.34%**.
+Rounded up to 2 decimals. The setup fills this in from your bill list. Example: ₱18,500 of bills on ₱100,000 is 18.5%.
+₱10,000 of bills on ₱30,000 is 33.333…%, so Bills is **33.34%**.
 
 ## 3. What is left in a part
 
@@ -37,9 +37,9 @@ Rounded up to 2 decimals. Example: ₱18,500 of bills on ₱100,000 is 18.5%.
 
 Goal money comes out of Savings. What you do not spend stays in its part.
 
-Example: Needs got ₱65,000. ₱50,000 of bills are paid and ₱15,000 is still due
-on Dec 25, so Needs has ₱0 left. Wants got ₱10,000 and you spent ₱8,800, so
-Wants has **₱1,200** left.
+Example: Bills got ₱65,000. ₱50,000 of bills are paid and ₱15,000 is still due
+on Dec 25, so Bills has ₱0 left. Extras got ₱10,000 and you spent ₱8,800, so
+Extras has **₱1,200** left.
 
 ## 4. Left to spend, and a day
 

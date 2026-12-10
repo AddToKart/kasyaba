@@ -636,7 +636,18 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
 
       // 4. Expenses
       let restoredExpenses = 0;
+      // Only an entry brought back from a backup made before it could have a
+      // part is given one. What is still here is left as it is.
       const expenseIds: string[] = [];
+      const unsorted: string[] = [];
+      const here = new Set(
+        (
+          await tx.expenseEntry.findMany({
+            where: { userId, id: { in: expenses.map((e) => e.id).filter(Boolean) } },
+            select: { id: true },
+          })
+        ).map((row) => row.id),
+      );
       for (const exp of expenses) {
         if (!exp.id || exp.amount === undefined || !exp.accountId || !exp.categoryId) continue;
         await tx.expenseEntry.upsert({
@@ -666,12 +677,21 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
           },
         });
         expenseIds.push(exp.id);
+        if (!here.has(exp.id) && !('bucketKey' in exp)) unsorted.push(exp.id);
         restoredExpenses++;
       }
 
       // 5. Incomes
       let restoredIncomes = 0;
-      const incomeIds: string[] = [];
+      const unsortedIncomes: string[] = [];
+      const hereIncomes = new Set(
+        (
+          await tx.incomeEntry.findMany({
+            where: { userId, id: { in: incomes.map((i) => i.id).filter(Boolean) } },
+            select: { id: true },
+          })
+        ).map((row) => row.id),
+      );
       for (const inc of incomes) {
         if (!inc.id || inc.amount === undefined || !inc.accountId) continue;
         // A month has one pay. If another entry holds it now, this one comes
@@ -709,7 +729,7 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
             createdAt: inc.createdAt ? new Date(inc.createdAt) : new Date(),
           },
         });
-        incomeIds.push(inc.id);
+        if (!hereIncomes.has(inc.id) && !('bucketKey' in inc)) unsortedIncomes.push(inc.id);
         restoredIncomes++;
       }
 
@@ -908,7 +928,11 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
       }
 
       // 11. The monthly split: plans, money moved between parts.
-      const split = await restoreSplit(tx, userId, source, { expenseIds, incomeIds });
+      const split = await restoreSplit(tx, userId, source, {
+        expenseIds,
+        unsorted,
+        unsortedIncomes,
+      });
 
       return {
         restoredAt: new Date().toISOString(),

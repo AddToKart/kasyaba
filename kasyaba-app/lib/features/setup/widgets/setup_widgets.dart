@@ -33,11 +33,15 @@ class SetupCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.borderColor,
+    this.tint,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color? borderColor;
+
+  /// A wash of colour over the card, for a state such as "over by".
+  final Color? tint;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +49,9 @@ class SetupCard extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: colors.card,
+        color: tint == null
+            ? colors.card
+            : Color.alphaBlend(tint!, colors.card),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: borderColor ?? colors.cardBorder),
       ),
@@ -103,6 +109,7 @@ class SetupHeader extends StatelessWidget {
         const SizedBox(height: 10),
         Row(
           children: [
+            // No bar on a page that is not one of the steps.
             for (var i = 0; i < pages; i++) ...[
               if (i > 0) const SizedBox(width: 6),
               Expanded(
@@ -129,8 +136,8 @@ Color partColor(BuildContext context, String kind, [int index = 0]) {
   final colors = context.kColors;
   return switch (kind) {
     'needs' => colors.textPrimary,
-    'savings' => colors.accentTeal,
-    'wants' => colors.accentViolet,
+    'savings' => colors.partSavings,
+    'wants' => colors.partExtras,
     _ => index.isEven ? colors.warning : colors.success,
   };
 }
@@ -147,6 +154,15 @@ class SplitBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.kColors;
     final total = shares.fold<double>(0, (sum, s) => sum + s.$2);
+    // Past 100 the parts stop at the end of the bar and the excess shows red.
+    var room = 100.0;
+    final shown = <(Color, double)>[];
+    for (final (color, percent) in shares) {
+      final fits = percent < room ? percent : room;
+      shown.add((color, fits));
+      room -= fits;
+    }
+    if (total > 100) shown.add((colors.danger, total - 100));
     return ExcludeSemantics(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(height / 2),
@@ -155,7 +171,7 @@ class SplitBar extends StatelessWidget {
           color: colors.textSecondary.withValues(alpha: 0.18),
           child: Row(
             children: [
-              for (final (color, percent) in shares)
+              for (final (color, percent) in shown)
                 if (percent > 0)
                   Expanded(
                     flex: (percent * 100).round(),

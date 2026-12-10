@@ -557,7 +557,7 @@ export async function coverShortfall(
   const state = await loadLedger(tx, userId);
   if (!state) return;
   const parts = state.ledger.buckets;
-  // A part since removed from the split counts in Wants.
+  // A part since removed from the split counts in Extras.
   const target =
     parts.find((b) => b.key === expense.bucketKey) ??
     parts.find((b) => b.kind === 'wants') ??

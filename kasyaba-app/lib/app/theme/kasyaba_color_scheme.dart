@@ -34,6 +34,10 @@ abstract class KasyabaColorScheme {
   Color get dangerTint;
   Color get accentViolet;
   Color get accentTeal;
+
+  /// The dots and bar segments of Savings and Extras; Bills is [textPrimary].
+  Color get partSavings;
+  Color get partExtras;
   Color get dockFill;
   Color get dockBorder;
   Color get dockSelected;
@@ -116,6 +120,12 @@ class KasyabaColorsDark extends KasyabaColorScheme {
   Color get accentTeal => KasyabaTokens.java;
 
   @override
+  Color get partSavings => const Color(0xFF8FB0CC);
+
+  @override
+  Color get partExtras => const Color(0xFF4F7396);
+
+  @override
   Color get dockFill => KasyabaTokens.ebony85;
 
   @override
@@ -157,11 +167,11 @@ class KasyabaColorsLight extends KasyabaColorScheme {
 
   @override
   RadialGradient get backgroundGradient => const RadialGradient(
-        center: Alignment(0.8, -1.0),
-        radius: 1.4,
-        colors: <Color>[Color(0x599DB8D2), Color(0x009DB8D2)],
-        stops: <double>[0.0, 0.7],
-      );
+    center: Alignment(0.8, -1.0),
+    radius: 1.4,
+    colors: <Color>[Color(0x599DB8D2), Color(0x009DB8D2)],
+    stops: <double>[0.0, 0.7],
+  );
 
   @override
   Color get card => const Color(0xFFFFFFFF);
@@ -222,6 +232,12 @@ class KasyabaColorsLight extends KasyabaColorScheme {
 
   @override
   Color get accentTeal => const Color(0xFF138D82);
+
+  @override
+  Color get partSavings => const Color(0xFF4F7396);
+
+  @override
+  Color get partExtras => const Color(0xFF8FB0CC);
 
   @override
   Color get dockFill => const Color(0xEBFFFFFF);

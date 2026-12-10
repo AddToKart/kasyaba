@@ -213,6 +213,16 @@ describe('bucketForCategory', () => {
     expect(bucketForCategory(plan, 'c-rent', 'Rent')).toBe('needs');
     expect(bucketForCategory(plan, 'c-shop', 'Shopping')).toBe('wants');
   });
+
+  it('keeps only bill-like categories in Bills', () => {
+    const untagged = { ...plan, buckets: plan.buckets.map((b) => ({ ...b, categoryIds: [] })) };
+    for (const name of ['Rent', 'Utilities', 'Amortization']) {
+      expect(bucketForCategory(untagged, 'x', name)).toBe('needs');
+    }
+    for (const name of ['Food', 'Transportation', 'Healthcare', 'Education']) {
+      expect(bucketForCategory(untagged, 'x', name)).toBe('wants');
+    }
+  });
 });
 
 describe('docs/FORMULAS.md examples (sections 3 to 5)', () => {

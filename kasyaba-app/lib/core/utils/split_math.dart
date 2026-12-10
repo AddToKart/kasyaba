@@ -2,26 +2,20 @@
 //
 // Money is worked out in whole centavos so the parts always add up.
 
-/// The kinds of part. Needs holds the bills and Savings is required.
+/// The kinds of part. The `needs` kind is Bills, `wants` is Extras, and Savings
+/// is required.
 const String kNeeds = 'needs';
 const String kSavings = 'savings';
 const String kWants = 'wants';
 const String kCustom = 'custom';
 
-/// Categories that count as Needs unless the user tags them elsewhere.
-const Set<String> kNeedsCategories = {
-  'food',
-  'transportation',
-  'utilities',
-  'rent',
-  'healthcare',
-  'education',
-  'amortization',
-};
+/// Categories that count as Bills unless the user tags them elsewhere. Bills
+/// holds only what the listed bills take, so food and fare come out of Extras.
+const Set<String> kNeedsCategories = {'utilities', 'rent', 'amortization'};
 
 /// What each kind of part is for, in a few words.
 String partPurpose(String kind) => switch (kind) {
-  kNeeds => 'Bills and daily needs',
+  kNeeds => 'Set from your bills',
   kSavings => 'Set aside',
   kWants => 'Free to spend',
   _ => 'Your own part',

@@ -93,9 +93,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       onRetry: () => ref.invalidate(allocationProvider),
                     ),
                   ],
-                  data: (summary) => summary.isConfigured
-                      ? _cards(summary)
-                      : [_setupPrompt()],
+                  data: (summary) =>
+                      summary.isConfigured ? _cards(summary) : [_setupPrompt()],
                 ),
               ],
             ),
@@ -123,7 +122,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
       ),
       const SizedBox(height: 14),
-      if (summary.owedToSavings > 0) ...[
+      // Before the pay is in, the payday card asks about this itself.
+      if (summary.isPaid && summary.owedToSavings > 0) ...[
         SavingsUsedCard(summary: summary),
         const SizedBox(height: 14),
       ],
@@ -162,7 +162,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         const SizedBox(height: 8),
         Text(
           'Tell us your monthly pay and bills, then split what is left into '
-          'Needs, Savings and Wants.',
+          'Bills, Savings and Extras.',
           style: setupMuted(context, 14),
         ),
         const SizedBox(height: 16),

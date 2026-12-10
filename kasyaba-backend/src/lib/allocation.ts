@@ -3,7 +3,8 @@
  *
  * Rules:
  * - Every pay is split by the plan in effect on its payday.
- * - Unpaid bills due before the next payday are set aside in Needs first.
+ * - Unpaid bills due before the next payday are set aside in Bills (the `needs`
+ *   kind) first. The `wants` kind is shown as Extras.
  * - Spending comes out of the part its category is tagged to.
  * - Goals are paid from Savings.
  * - What is not spent stays in its part until the user moves it.
@@ -125,15 +126,8 @@ export function splitPay(amount: Decimal, buckets: Bucket[]): Map<string, Decima
 }
 
 /** Where a category's spending comes from when it has no tag of its own. */
-const NEEDS_CATEGORIES = new Set([
-  'food',
-  'transportation',
-  'utilities',
-  'rent',
-  'healthcare',
-  'education',
-  'amortization',
-]);
+// Bills holds only what the listed bills take, so food and fare come from Extras.
+const NEEDS_CATEGORIES = new Set(['utilities', 'rent', 'amortization']);
 
 export function bucketForCategory(plan: Plan, categoryId: string, categoryName: string): string {
   const tagged = plan.buckets.find((b) => b.categoryIds.includes(categoryId));
@@ -153,7 +147,7 @@ export function computeLedger(input: LedgerInput) {
   const keys = new Set(plan.buckets.map((b) => b.key));
   const needsKey = plan.buckets.find((b) => b.kind === 'needs')!.key;
   const savingsKey = plan.buckets.find((b) => b.kind === 'savings')!.key;
-  // Money in a part that has since been removed counts in Wants.
+  // Money in a part that has since been removed counts in Extras.
   const fallback = plan.buckets.find((b) => b.kind === 'wants')?.key ?? savingsKey;
   const known = (key: string) => (keys.has(key) ? key : fallback);
 
