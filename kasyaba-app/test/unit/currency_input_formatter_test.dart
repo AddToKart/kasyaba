@@ -81,4 +81,38 @@ void main() {
       expect(_edit(_value('12.50'), _value('12.509')).text, '12.50');
     });
   });
+
+  group('groupedAmountInputFormatter', () {
+    String edit(String from, String to, [int? cursor]) =>
+        groupedAmountInputFormatter
+            .formatEditUpdate(
+              _value(from),
+              TextEditingValue(
+                text: to,
+                selection: TextSelection.collapsed(
+                  offset: cursor ?? to.length,
+                ),
+              ),
+            )
+            .text;
+
+    test('adds the thousands separators as the figure is typed', () {
+      expect(edit('', '6000'), '6,000');
+      expect(edit('6,000', '6,0000'), '60,000');
+      expect(edit('1,437', '1,437.5'), '1,437.5');
+    });
+
+    test('a figure filled in with commas can still be changed', () {
+      expect(edit('20,000', '20,00'), '2,000');
+      expect(edit('20,000', '25,000'), '25,000');
+      // Backspace over the comma takes the digit before it.
+      expect(edit('20,000', '20000', 2), '2,000');
+      expect(edit('20,000', ''), '');
+    });
+
+    test('still turns down what is not an amount', () {
+      expect(edit('500', '500a'), '500');
+      expect(edit('1.50', '1.509'), '1.50');
+    });
+  });
 }

@@ -779,7 +779,6 @@ class SplitBreakdownCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.kColors;
     final plan = summary.plan!;
     final pay = summary.payAmount ?? plan.monthlyIncome;
     return SetupCard(
@@ -790,43 +789,11 @@ class SplitBreakdownCard extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Monthly pay',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: setupMuted(context, 13),
-                      ),
-                    ),
-                    if (summary.isPaid)
-                      IconButton(
-                        key: const ValueKey('edit-pay-received'),
-                        tooltip: 'Edit pay received',
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(
-                          Icons.edit_outlined,
-                          size: 16,
-                          color: colors.textMuted,
-                        ),
-                        onPressed: () async {
-                          final value = await askAmount(
-                            context,
-                            title: 'Pay you received',
-                            initial: pay,
-                          );
-                          if (value == null || !context.mounted) return;
-                          await _attempt(
-                            context,
-                            () => ref
-                                .read(splitActionsProvider)
-                                .confirmPay(amount: value),
-                            done: 'Pay updated.',
-                          );
-                        },
-                      ),
-                  ],
+                child: Text(
+                  'Monthly pay',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: setupMuted(context, 13),
                 ),
               ),
               Text(_short(pay), style: setupStrong(context, 16)),
@@ -963,18 +930,16 @@ Future<void> showSplitExplanation(BuildContext context, SplitSummary summary) {
         [
           for (final p in summary.parts)
             p.reserved > 0
-                ? '${p.name}: ${_money(p.balance)} in it − '
-                      '${_money(p.reserved)} for unpaid bills = '
-                      '${_money(p.left)}'
+                ? '${p.name}: ${_money(p.balance)} − '
+                      '${_money(p.reserved)} bills = ${_money(p.left)}'
                 : '${p.name}: ${_money(p.left)}',
-          'Money not spent last month stays in its part until you move it.',
         ],
       ),
     if (summary.isPaid)
       (
         'Left to spend',
         [
-          '${spending.map((p) => '${p.name} ${_money(p.left)}').join(' + ')} '
+          '${spending.map((p) => _money(p.left)).join(' + ')} '
               '= ${_money(summary.spendable)}',
           'Savings is not counted.',
         ],
@@ -983,20 +948,16 @@ Future<void> showSplitExplanation(BuildContext context, SplitSummary summary) {
       (
         'About a day',
         [
-          '${_money(summary.spendable)} ÷ ${summary.daysLeft} days until '
-              '${_day(summary.periodEnd)} = '
-              '${_money((CurrencyFormatter.toCentavos(summary.spendable) ~/ summary.daysLeft) / 100)}, '
-              'rounded down to the centavo.',
+          '${_money(summary.spendable)} ÷ ${summary.daysLeft} days = '
+              '${_money((CurrencyFormatter.toCentavos(summary.spendable) ~/ summary.daysLeft) / 100)}',
         ],
       ),
     if (summary.runsOutOn != null)
       (
         'When it runs out',
         [
-          'You have spent ${_money(summary.spentThisPeriod)} this month, about '
-              '${_money(summary.pace)} a day.',
-          '${_money(summary.spendable)} ÷ ${_money(summary.pace)} lasts until '
-              '${_day(summary.runsOutOn!)}.',
+          '${_money(summary.spendable)} ÷ ${_money(summary.pace)} a day = '
+              'until ${_day(summary.runsOutOn!)}',
         ],
       ),
   ];

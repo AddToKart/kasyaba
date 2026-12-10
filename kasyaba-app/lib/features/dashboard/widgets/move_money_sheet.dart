@@ -81,34 +81,6 @@ class _MoveMoneySheetState extends State<_MoveMoneySheet> {
         CurrencyFormatter.toCentavos(_value) >
         CurrencyFormatter.toCentavos(_from.left);
 
-    Widget choices(
-      String label,
-      List<SplitPart> parts,
-      SplitPart selected,
-      String keyPrefix,
-      String Function(SplitPart) text,
-      void Function(SplitPart) onPick,
-    ) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(label, style: setupStrong(context, 13)),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final part in parts)
-              CategoryChoicePill(
-                key: ValueKey('$keyPrefix-${part.key}'),
-                label: text(part),
-                isSelected: part.key == selected.key,
-                onTap: () => setState(() => onPick(part)),
-              ),
-          ],
-        ),
-      ],
-    );
-
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: AppSheet(
@@ -119,25 +91,25 @@ class _MoveMoneySheetState extends State<_MoveMoneySheet> {
           children: [
             Text('Move money', style: setupDisplay(context, 22)),
             const SizedBox(height: 14),
-            choices(
-              'From',
-              _sources,
-              _from,
-              'move-from',
-              (p) => '${p.name} · ${money(p.left)}',
-              (p) {
+            PartChoices(
+              label: 'From',
+              parts: _sources,
+              selected: _from,
+              keyPrefix: 'move-from',
+              text: (p) => '${p.name} · ${money(p.left)}',
+              onPick: (p) => setState(() {
                 _from = p;
                 if (_to.key == p.key) _to = _targets.first;
-              },
+              }),
             ),
             const SizedBox(height: 14),
-            choices(
-              'To',
-              _targets,
-              _to,
-              'move-to',
-              (p) => p.name,
-              (p) => _to = p,
+            PartChoices(
+              label: 'To',
+              parts: _targets,
+              selected: _to,
+              keyPrefix: 'move-to',
+              text: (p) => p.name,
+              onPick: (p) => setState(() => _to = p),
             ),
             const SizedBox(height: 14),
             TextField(
@@ -174,4 +146,46 @@ class _MoveMoneySheetState extends State<_MoveMoneySheet> {
       ),
     );
   }
+}
+
+/// A labelled row of parts to pick one from.
+class PartChoices extends StatelessWidget {
+  const PartChoices({
+    super.key,
+    required this.label,
+    required this.parts,
+    required this.selected,
+    required this.keyPrefix,
+    required this.text,
+    required this.onPick,
+  });
+
+  final String label;
+  final List<SplitPart> parts;
+  final SplitPart selected;
+  final String keyPrefix;
+  final String Function(SplitPart) text;
+  final ValueChanged<SplitPart> onPick;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(label, style: setupStrong(context, 13)),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final part in parts)
+            CategoryChoicePill(
+              key: ValueKey('$keyPrefix-${part.key}'),
+              label: text(part),
+              isSelected: part.key == selected.key,
+              onTap: () => onPick(part),
+            ),
+        ],
+      ),
+    ],
+  );
 }

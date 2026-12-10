@@ -85,6 +85,15 @@ String? _billRecurrenceLabel(String? recurrence) {
 ///    - Node 106:1563 (Paid Month view)
 ///    - Node 106:1740 (Overdue Month view)
 /// ─────────────────────────────────────────────────────────────
+/// A titled group of bills. [brief] rows show only name and amount; [heading]
+/// sits above the first group of a run, such as "PAID" above its months.
+typedef _BillSection = ({
+  String title,
+  List<BillItem> bills,
+  bool brief,
+  String? heading,
+});
+
 /// The week shown in the bills calendar, and the day picked in it, if any.
 typedef BillsCalendar = ({DateTime anchor, DateTime? selected});
 
@@ -577,12 +586,18 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                         "Add your bills and due dates. Keep track of what's coming up.",
                   )
                 else
-                  for (final (title, items) in sections) ...[
-                    _sectionLabel(title),
-                    for (final bill in items)
+                  for (final section in sections) ...[
+                    if (section.heading case final heading?)
+                      _sectionLabel(heading),
+                    _sectionLabel(section.title),
+                    for (final bill in section.bills)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: _buildBillCard(bill, today, section: title),
+                        child: _buildBillCard(
+                          bill,
+                          today,
+                          brief: section.brief,
+                        ),
                       ),
                     const SizedBox(height: 6),
                   ],
@@ -594,11 +609,9 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     );
   }
 
-  /// Titled groups for the current filter and selected day.
-  List<(String, List<BillItem>)> _sections(
-    List<BillItem> bills,
-    DateTime today,
-  ) {
+  /// Titled groups for the current filter and selected day. Next month's bills
+  /// and paid ones are listed by month, and show only name and amount.
+  List<_BillSection> _sections(List<BillItem> bills, DateTime today) {
     BillDisplayStatus statusOf(BillItem b) =>
         resolveBillDisplayStatus(b, today);
     bool isOpen(BillItem b) =>
@@ -610,6 +623,15 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
       'Overdue' => statusOf(b) == BillDisplayStatus.overdue,
       _ => true,
     };
+    _BillSection section(
+      String title,
+      List<BillItem> bills, {
+      bool brief = false,
+      String? heading,
+    }) => (title: title, bills: bills, brief: brief, heading: heading);
+    String month(DateTime date) => DateFormat(
+      date.year == today.year ? 'MMMM' : 'MMMM yyyy',
+    ).format(date).toUpperCase();
 
     final selected = _selectedDay;
     if (selected != null) {
@@ -618,25 +640,34 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
           .toList();
       return [
         if (due.isNotEmpty)
-          ('DUE ${DateFormat('MMM d').format(selected).toUpperCase()}', due),
+          section(
+            'DUE ${DateFormat('MMM d').format(selected).toUpperCase()}',
+            due,
+          ),
       ];
     }
 
     final weekEnd = DateTime(today.year, today.month, today.day + 6);
-    // Coming up looks one month ahead, no further.
+    // Only one month ahead is listed.
     final nextMonth = DateTime(today.year, today.month + 1);
     final shown = bills.where(matches);
     List<BillItem> pick(bool Function(BillItem) test) =>
         shown.where(test).toList();
 
+    // Paid bills a month at a time, the latest month first.
+    final paid = pick((b) => statusOf(b) == BillDisplayStatus.paid);
+    final paidMonths = {
+      for (final b in paid) DateTime(b.dueDate.year, b.dueDate.month),
+    }.toList()..sort((a, b) => b.compareTo(a));
+
     return [
       // Unpaid bills stay visible however old they are.
-      ('OVERDUE', pick((b) => statusOf(b) == BillDisplayStatus.overdue)),
-      (
+      section('OVERDUE', pick((b) => statusOf(b) == BillDisplayStatus.overdue)),
+      section(
         'DUE THIS WEEK',
         pick((b) => isOpen(b) && !_dateOnly(b.dueDate).isAfter(weekEnd)),
       ),
-      (
+      section(
         'LATER THIS MONTH',
         pick(
           (b) =>
@@ -645,24 +676,28 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
               DateUtils.isSameMonth(b.dueDate, today),
         ),
       ),
-      (
-        'COMING UP',
+      section(
+        // Next month is only its name, even across the new year.
+        DateFormat('MMMM').format(nextMonth).toUpperCase(),
         pick(
           (b) =>
               isOpen(b) &&
               _dateOnly(b.dueDate).isAfter(weekEnd) &&
               DateUtils.isSameMonth(b.dueDate, nextMonth),
         ),
+        brief: true,
       ),
-      (
-        'PAID',
-        pick(
-          (b) =>
-              statusOf(b) == BillDisplayStatus.paid &&
-              DateUtils.isSameMonth(b.dueDate, today),
+      for (final (i, m) in paidMonths.indexed)
+        section(
+          month(m),
+          [
+            for (final b in paid)
+              if (DateUtils.isSameMonth(b.dueDate, m)) b,
+          ],
+          brief: true,
+          heading: i == 0 ? 'PAID' : null,
         ),
-      ),
-    ].where((section) => section.$2.isNotEmpty).toList();
+    ].where((s) => s.bills.isNotEmpty).toList();
   }
 
   Widget _sectionLabel(String text) => Padding(
@@ -678,11 +713,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     ),
   );
 
-  Widget _buildBillCard(
-    BillItem bill,
-    DateTime today, {
-    required String section,
-  }) {
+  Widget _buildBillCard(BillItem bill, DateTime today, {bool brief = false}) {
     final colors = context.kColors;
     final status = resolveBillDisplayStatus(bill, today);
     final days = daysBetween(today, bill.dueDate);
@@ -691,18 +722,10 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     final repeating = repeats == null || repeats == 'One-time'
         ? due
         : '$due · repeats ${repeats.toLowerCase()}';
-    // Coming up needs only its date, and a paid bill only its month.
-    final brief = switch (section) {
-      'COMING UP' => DateFormat('MMM d').format(bill.dueDate),
-      'PAID' => DateFormat('MMMM').format(bill.dueDate),
-      _ => null,
-    };
     // Loans and installments say when they finish.
-    final subtitle =
-        brief ??
-        (bill.endsOn == null || repeats == 'One-time'
-            ? repeating
-            : '$repeating · last payment ${DateFormat('MMM yyyy').format(bill.endsOn!)}');
+    final subtitle = bill.endsOn == null || repeats == 'One-time'
+        ? repeating
+        : '$repeating · last payment ${DateFormat('MMM yyyy').format(bill.endsOn!)}';
     final (pill, pillColor) = switch (status) {
       BillDisplayStatus.paid => ('Paid', colors.success),
       BillDisplayStatus.overdue => (
@@ -751,14 +774,16 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                       color: colors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 12.5,
-                      color: colors.textSecondary,
+                  if (!brief) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: GoogleFonts.dmSans(
+                        fontSize: 12.5,
+                        color: colors.textSecondary,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -774,7 +799,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                     color: colors.textPrimary,
                   ),
                 ),
-                if (brief == null) ...[
+                if (!brief) ...[
                   const SizedBox(height: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
+import '../../dashboard/widgets/move_money_sheet.dart';
 import '../../../shared/widgets/motion_components.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
@@ -77,9 +78,10 @@ List<Category> _tileCategories(List<Category> all, Category selected) {
   return tiles;
 }
 
-enum TransactionTypeMode { expense, income }
+enum TransactionTypeMode { expense, income, transfer }
 
-/// Adds or edits an expense or other money coming in.
+/// Adds or edits an expense or other money coming in, or moves money from one
+/// part of the split to another.
 class AddTransactionScreen extends ConsumerStatefulWidget {
   final TransactionEntry? transaction;
   final String? initialType;
@@ -103,6 +105,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   TransactionTypeMode _mode = TransactionTypeMode.expense;
   bool get _isExpense => _mode == TransactionTypeMode.expense;
   bool get _isIncome => _mode == TransactionTypeMode.income;
+  bool get _isTransfer => _mode == TransactionTypeMode.transfer;
+
+  /// Where money is moved from and to. Null until the user picks.
+  String? _moveFrom;
+  String? _moveTo;
 
   bool _isSubmitting = false;
   String? _selectedCategory;
@@ -150,6 +157,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           : TransactionTypeMode.income;
     } else if (widget.initialType?.toLowerCase() == 'income') {
       _mode = TransactionTypeMode.income;
+    } else if (widget.initialType?.toLowerCase() == 'transfer') {
+      _mode = TransactionTypeMode.transfer;
     }
 
     _selectedCategory = transaction?.categoryId ?? 'cat_food';
@@ -588,8 +597,18 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final goesBelowZero =
         part != null && (split?.isPaid ?? false) && afterPart < -0.005;
 
+    final move = _isTransfer ? _moveChoice(split) : null;
+    final canMove =
+        move != null &&
+        isOnline &&
+        inputAmount > 0 &&
+        CurrencyFormatter.toCentavos(inputAmount) <=
+            CurrencyFormatter.toCentavos(move.from.left);
+
     final String buttonLabel;
-    if (isEditing) {
+    if (_isTransfer) {
+      buttonLabel = 'Move money';
+    } else if (isEditing) {
       buttonLabel = _isExpense ? 'Update expense' : 'Update income';
     } else {
       buttonLabel = _isExpense ? 'Save expense' : 'Save income';
@@ -661,7 +680,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                                 borderRadius: 28,
                                 fontSize: 14,
                                 backgroundColor: colors.canvas,
-                                items: const ['Expense', 'Income'],
+                                // A saved entry cannot become a transfer.
+                                items: [
+                                  'Expense',
+                                  'Income',
+                                  if (!isEditing) 'Transfer',
+                                ],
                                 selectedIndex: _mode.index,
                                 onChanged: (idx) => _switchMode(
                                   TransactionTypeMode.values[idx],
@@ -701,37 +725,47 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                               const SizedBox(height: 10),
                               if (_isExpense)
                                 ..._buildCategorySection(categories)
-                              else ...[
+                              else if (_isIncome) ...[
                                 ..._buildSourceSection(),
                                 ..._buildDestinationSection(split),
-                              ],
+                              ] else
+                                ..._buildMoveSection(move, inputAmount),
                               const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    flex: 3,
-                                    child: _buildDetailPill(
-                                      icon: Icons.calendar_today_outlined,
-                                      label: _formatDateDisplay(_selectedDate),
-                                      onTap: _selectDate,
+                              // A move happens now and keeps no date or note.
+                              if (!_isTransfer)
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      flex: 3,
+                                      child: _buildDetailPill(
+                                        icon: Icons.calendar_today_outlined,
+                                        label: _formatDateDisplay(
+                                          _selectedDate,
+                                        ),
+                                        onTap: _selectDate,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    flex: 3,
-                                    child: _buildDetailPill(
-                                      icon: Icons.edit_outlined,
-                                      label: _hasNote
-                                          ? 'Edit note'
-                                          : 'Add note',
-                                      onTap: _showNoteSheet,
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      flex: 3,
+                                      child: _buildDetailPill(
+                                        icon: Icons.edit_outlined,
+                                        label: _hasNote
+                                            ? 'Edit note'
+                                            : 'Add note',
+                                        onTap: _showNoteSheet,
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
+                                  ],
+                                ),
                               if (!isOnline) ...[
                                 const SizedBox(height: 10),
-                                if (isEditing)
+                                if (_isTransfer)
+                                  const NeedsInternetNotice(
+                                    message:
+                                        'Moving money needs an internet connection.',
+                                  )
+                                else if (isEditing)
                                   const NeedsInternetNotice(
                                     message:
                                         'Editing a transaction needs an internet connection.',
@@ -756,8 +790,13 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         child: PillButton(
                           label: buttonLabel,
                           height: 52,
-                          onPressed: _isSubmitting || (isEditing && !isOnline)
+                          onPressed:
+                              _isSubmitting ||
+                                  (isEditing && !isOnline) ||
+                                  (_isTransfer && !canMove)
                               ? null
+                              : _isTransfer
+                              ? () => _saveMove(move!, inputAmount)
                               : _handleSave,
                           isLoading: _isSubmitting,
                         ),
@@ -771,6 +810,132 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         ),
       ),
     );
+  }
+
+  /// The two parts of a move: spending money into Savings unless changed.
+  /// Null before the pay is in, when there is nothing to move.
+  ({
+    SplitPart from,
+    SplitPart to,
+    List<SplitPart> sources,
+    List<SplitPart> targets,
+  })?
+  _moveChoice(SplitSummary? split) {
+    if (split == null || !split.isPaid || split.parts.length < 2) return null;
+    final sources = [
+      for (final p in split.parts)
+        if (p.left > 0) p,
+    ];
+    if (sources.isEmpty) return null;
+    final from =
+        sources.where((p) => p.key == _moveFrom).firstOrNull ??
+        sources.where((p) => !p.isSavings).firstOrNull ??
+        sources.first;
+    final targets = [
+      for (final p in split.parts)
+        if (p.key != from.key) p,
+    ];
+    final to =
+        targets.where((p) => p.key == _moveTo).firstOrNull ??
+        targets.where((p) => p.isSavings).firstOrNull ??
+        targets.first;
+    return (from: from, to: to, sources: sources, targets: targets);
+  }
+
+  List<Widget> _buildMoveSection(
+    ({
+      SplitPart from,
+      SplitPart to,
+      List<SplitPart> sources,
+      List<SplitPart> targets,
+    })?
+    move,
+    double amount,
+  ) {
+    final colors = context.kColors;
+    TextStyle note(Color color) =>
+        GoogleFonts.dmSans(fontSize: 13, color: color);
+    if (move == null) {
+      return [
+        Text(
+          'You can move money once your pay is in.',
+          key: const ValueKey('transfer-nothing'),
+          textAlign: TextAlign.center,
+          style: note(colors.textSecondary),
+        ),
+      ];
+    }
+    return [
+      PartChoices(
+        label: 'From',
+        parts: move.sources,
+        selected: move.from,
+        keyPrefix: 'transfer-from',
+        text: (p) => '${p.name} · ${CurrencyFormatter.format(p.left)}',
+        onPick: (p) => setState(() => _moveFrom = p.key),
+      ),
+      const SizedBox(height: 12),
+      PartChoices(
+        label: 'To',
+        parts: move.targets,
+        selected: move.to,
+        keyPrefix: 'transfer-to',
+        text: (p) => p.name,
+        onPick: (p) => setState(() => _moveTo = p.key),
+      ),
+      if (CurrencyFormatter.toCentavos(amount) >
+          CurrencyFormatter.toCentavos(move.from.left)) ...[
+        const SizedBox(height: 8),
+        Text(
+          '${move.from.name} only has '
+          '${CurrencyFormatter.format(move.from.left)}.',
+          style: note(colors.danger),
+        ),
+      ],
+      if (move.from.isSavings) ...[
+        const SizedBox(height: 8),
+        Text(
+          'You will be asked to pay it back on payday.',
+          style: note(colors.warning),
+        ),
+      ],
+    ];
+  }
+
+  Future<void> _saveMove(
+    ({
+      SplitPart from,
+      SplitPart to,
+      List<SplitPart> sources,
+      List<SplitPart> targets,
+    })
+    move,
+    double amount,
+  ) async {
+    await _hideKeyboard();
+    if (!mounted) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await ref
+          .read(splitActionsProvider)
+          .move(fromKey: move.from.key, toKey: move.to.key, amount: amount);
+      if (!mounted) return;
+      KasyabaToast.showSuccess(
+        context,
+        'Money moved',
+        subtitle:
+            '${CurrencyFormatter.format(amount)} from ${move.from.name} to '
+            '${move.to.name}',
+      );
+      _handleClose();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      KasyabaToast.showError(
+        context,
+        friendlyErrorMessage(e, fallback: 'Could not move the money.'),
+      );
+    }
   }
 
   /// Typed with the phone's own number keyboard.

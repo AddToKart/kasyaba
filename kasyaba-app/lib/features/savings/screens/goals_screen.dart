@@ -12,7 +12,6 @@ import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../shared/widgets/formula_examples.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_card.dart';
@@ -80,7 +79,6 @@ class GoalsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final goalsAsync = ref.watch(goalsProvider);
-    final profile = ref.watch(userProfileProvider).valueOrNull;
     final isOnline = ref.watch(isOnlineProvider);
 
     return Scaffold(
@@ -191,113 +189,9 @@ class GoalsScreen extends ConsumerWidget {
                       onRetry: () => ref.invalidate(goalsProvider),
                     ),
                     data: (goals) {
-                      // A bought goal holds no money any more.
-                      final open = [
-                        for (final g in goals)
-                          if (g.status != GoalStatus.completed) g,
-                      ];
-                      final totalSaved = open.fold<double>(
-                        0.0,
-                        (sum, g) => sum + g.currentAmount,
-                      );
-                      final totalTarget = open.fold<double>(
-                        0.0,
-                        (sum, g) => sum + g.targetAmount,
-                      );
-                      final overallProgress = totalTarget > 0
-                          ? (totalSaved / totalTarget).clamp(0.0, 1.0)
-                          : 0.0;
-
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (goals.isNotEmpty) ...[
-                            // ─── Total Saved Hero Card (Figma Node 11:1987) ───
-                            FadeSlideEntrance.staggered(
-                              index: 0,
-                              child: KasyabaCard(
-                                padding: const EdgeInsets.all(19),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          'Total saved',
-                                          style: GoogleFonts.dmSans(
-                                            fontSize: 14,
-                                            color:
-                                                context.kColors.textSecondary,
-                                          ),
-                                        ),
-                                        FormulaExamples.totalSaved([
-                                          for (final g in open) g.currentAmount,
-                                        ], totalSaved),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.baseline,
-                                      textBaseline: TextBaseline.alphabetic,
-                                      children: [
-                                        Text(
-                                          '${CurrencyFormatter.format(totalSaved)} ',
-                                          style: GoogleFonts.bricolageGrotesque(
-                                            fontSize: 28,
-                                            fontWeight: FontWeight.w700,
-                                            color: context.kColors.textPrimary,
-                                          ),
-                                        ),
-                                        Text(
-                                          'of ${CurrencyFormatter.format(totalTarget)}',
-                                          style: GoogleFonts.dmSans(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w500,
-                                            color:
-                                                context.kColors.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 12),
-                                    // 8px progress bar
-                                    Container(
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: context.kColors.icon.withValues(
-                                          alpha: 0.2,
-                                        ),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: LayoutBuilder(
-                                        builder: (context, constraints) {
-                                          final fillWidth =
-                                              constraints.maxWidth *
-                                              overallProgress;
-                                          return Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: AnimatedContainer(
-                                              duration: AppMotion.bouncy,
-                                              curve: Curves.easeOutCubic,
-                                              width: fillWidth,
-                                              decoration: BoxDecoration(
-                                                color: context.kColors.success,
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                          ],
-
                           // ─── Empty state if no goals ───
                           if (goals.isEmpty)
                             const KasyabaEmptyState(
@@ -317,9 +211,11 @@ class GoalsScreen extends ConsumerWidget {
                             final dateText = goal.isFlexible
                                 ? 'No deadline'
                                 : _formatTargetDate(goal.targetDate);
-                            final paceLabel = isBought
-                                ? 'Bought'
-                                : goalPaceText(goal, profile);
+                            final reached = isBought
+                                ? 'Goal achieved'
+                                : goal.remainingAmount <= 0
+                                ? 'Goal reached'
+                                : null;
                             final isLeftOut =
                                 goal.isPausedOrSkipped || goal.isFlexible;
 
@@ -380,7 +276,7 @@ class GoalsScreen extends ConsumerWidget {
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  'Target ${CurrencyFormatter.format(goal.targetAmount)}',
+                                                  '${CurrencyFormatter.format(goal.currentAmount)} saved of ${CurrencyFormatter.format(goal.targetAmount)}',
                                                   style: GoogleFonts.dmSans(
                                                     fontSize: 14,
                                                     color: context
@@ -463,16 +359,16 @@ class GoalsScreen extends ConsumerWidget {
                                                     ],
                                                   ],
                                                 ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  paceLabel,
-                                                  style: GoogleFonts.dmSans(
-                                                    fontSize: 13,
-                                                    color: context
-                                                        .kColors
-                                                        .textSecondary,
+                                                if (reached != null)
+                                                  Text(
+                                                    reached,
+                                                    style: GoogleFonts.dmSans(
+                                                      fontSize: 13,
+                                                      color: context
+                                                          .kColors
+                                                          .textSecondary,
+                                                    ),
                                                   ),
-                                                ),
                                               ],
                                             ),
                                           ),

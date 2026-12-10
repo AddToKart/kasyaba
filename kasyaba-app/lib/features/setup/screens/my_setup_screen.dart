@@ -103,7 +103,8 @@ class MySetupScreen extends ConsumerWidget {
     List<Category> categories,
   ) {
     final colors = context.kColors;
-    final plan = summary.plan!;
+    // A change waiting for the next payday shows as typed, not the old one.
+    final plan = summary.pending ?? summary.plan!;
     String money(double v) => CurrencyFormatter.format(v);
 
     return [

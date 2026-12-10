@@ -824,7 +824,8 @@ class _MySetup extends ConsumerWidget {
     final profile = profileAsync.valueOrNull;
     final remembered = ref.watch(incomeTypeProvider).valueOrNull;
     final type = incomeTypeLabel(profile?.incomeType ?? remembered);
-    final plan = ref.watch(allocationProvider).valueOrNull?.plan;
+    final split = ref.watch(allocationProvider).valueOrNull;
+    final plan = split?.pending ?? split?.plan;
     final summary = [
       ?type,
       plan == null

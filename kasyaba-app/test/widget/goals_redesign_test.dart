@@ -25,7 +25,7 @@ void main() {
     ),
   ];
 
-  testWidgets('GoalsScreen renders header, total saved, and goal cards', (
+  testWidgets('GoalsScreen renders header and goal cards', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -40,13 +40,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Goals'), findsOneWidget);
-    expect(find.text('Total saved'), findsOneWidget);
+    expect(find.text('Total saved'), findsNothing);
     expect(find.text('New Gadget'), findsOneWidget);
     expect(find.text('Vacation Trip'), findsOneWidget);
-    // A goal card shows only its target: no saved amount and no percent.
-    expect(find.textContaining('Target ₱'), findsNWidgets(2));
+    // A goal card says what is saved of what, with no amount per pay.
+    expect(find.textContaining('saved of ₱'), findsNWidgets(2));
+    expect(find.textContaining('each pay'), findsNothing);
+    expect(find.textContaining('pays left'), findsNothing);
     expect(find.text('20%'), findsNothing);
-    expect(find.textContaining('of ₱'), findsOneWidget); // the Total saved card
     expect(find.text('Deposit'), findsNWidgets(2));
     // KasyaBa? is reached from Home and Forecast, as in Figma.
     expect(find.text('Can I afford it?'), findsNothing);
@@ -85,7 +86,16 @@ void main() {
     expect(find.text('Vacation Trip'), findsAtLeastNWidgets(1));
     expect(find.text('20%'), findsOneWidget);
     expect(find.text('Details'), findsOneWidget);
-    expect(find.text('Target date'), findsOneWidget);
+    for (final label in [
+      'Goal price',
+      'Saved so far',
+      'Still needed',
+      'Buy it by',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.text('Save each pay'), findsNothing);
+    expect(find.text('Pays left'), findsNothing);
     expect(find.text('Delete goal'), findsOneWidget);
   });
 

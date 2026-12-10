@@ -67,7 +67,7 @@ void main() {
     expect(find.text('KasyaBa?'), findsOneWidget);
     expect(find.text('How much is it?'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
-    expect(find.text('History'), findsOneWidget);
+    expect(find.text('See past checks'), findsOneWidget);
   });
 
   testWidgets('opened from Home it keeps its back arrow', (tester) async {
@@ -88,7 +88,7 @@ void main() {
     await qaSettle(tester);
     await tester.tap(find.byKey(const ValueKey('kasya-history-link')));
     await qaSettle(tester);
-    expect(find.text('Tap one to check it again.'), findsOneWidget);
+    expect(find.text('Tap one to see its result.'), findsOneWidget);
     expect(find.byKey(const ValueKey('history-empty')), findsOneWidget);
 
     await tester.tap(find.byTooltip('Back'));
@@ -96,31 +96,65 @@ void main() {
     expect(find.text('How much is it?'), findsOneWidget);
   });
 
-  testWidgets('a check in History can be tried again', (tester) async {
+  testWidgets('a check in History opens its result again', (tester) async {
     await _open(tester, '/planning');
     await tester.enterText(find.byKey(const ValueKey('kasya-amount')), '600');
-    await tester.enterText(find.byKey(const ValueKey('kasya-item')), 'Shoes');
+    await tester.tap(find.byKey(const ValueKey('kasya-item')));
+    await qaSettle(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('kasya-name-field')),
+      'Shoes',
+    );
     await tester.pump();
-    await tester.tap(find.text('Savings'));
+    await tester.tap(find.text('Done'));
+    await qaSettle(tester);
+    await tester.tap(find.byKey(const ValueKey('kasya-from')));
+    await qaSettle(tester);
+    await tester.tap(find.byKey(const ValueKey('kasya-from-savings')));
     await qaSettle(tester);
     await tester.tap(find.text('Check it'));
     await qaSettle(tester);
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await qaSettle(tester);
 
-    await tester.ensureVisible(find.byKey(const ValueKey('kasya-history-link')));
     await tester.tap(find.byKey(const ValueKey('kasya-history-link')));
     await qaSettle(tester);
     await tester.tap(find.textContaining('Shoes'));
     await qaSettle(tester);
 
-    // Back on the form, filled in, with the same part chosen.
-    expect(find.text('How much is it?'), findsOneWidget);
+    // Straight to the result, with what to do next.
+    expect(find.text('Kasya.'), findsOneWidget);
+    expect(find.text('From Savings'), findsOneWidget);
+    expect(find.text('Save for it as a goal'), findsOneWidget);
+    expect(find.textContaining('Remind me on'), findsOneWidget);
+
+    // Back from it is the form, still filled in.
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await qaSettle(tester);
     expect(find.text('Shoes'), findsOneWidget);
     expect(find.text('600'), findsOneWidget);
-    expect(find.text('₱25,000.00 in Savings now'), findsOneWidget);
-    await tester.tap(find.text('Check it'));
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('kasya-from'))).data,
+      'Savings',
+    );
+  });
+
+  testWidgets('the question mark explains KasyaBa?', (tester) async {
+    await _open(tester, '/planning');
+    await tester.tap(find.byKey(const ValueKey('kasya-help')));
     await qaSettle(tester);
-    expect(find.text('Kasya.'), findsOneWidget);
+    for (final text in [
+      'What is KasyaBa?',
+      'HOW TO USE',
+      'Pick where the money comes from: Personal spending or Savings.',
+      'WHAT THE ANSWER MEANS',
+      'You can buy it and still have enough.',
+      'Your bills are never used for this check.',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    await tester.tap(find.text('Got it'));
+    await qaSettle(tester);
+    expect(find.text('HOW TO USE'), findsNothing);
   });
 }

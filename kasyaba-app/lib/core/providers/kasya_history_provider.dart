@@ -23,7 +23,6 @@ class KasyaHistoryEntry {
   /// earlier builds do not have these.
   final String? partKey;
   final int? months;
-  final double? interest;
 
   const KasyaHistoryEntry({
     required this.id,
@@ -35,7 +34,6 @@ class KasyaHistoryEntry {
     this.isInstallment = false,
     this.partKey,
     this.months,
-    this.interest,
   });
 
   Map<String, dynamic> toJson() => {
@@ -48,7 +46,6 @@ class KasyaHistoryEntry {
     'installment': isInstallment,
     'part': ?partKey,
     'months': ?months,
-    'interest': ?interest,
   };
 
   static KasyaHistoryEntry? fromJson(Object? raw) {
@@ -75,9 +72,6 @@ class KasyaHistoryEntry {
       isInstallment: raw['installment'] == true,
       partKey: raw['part'] is String ? raw['part'] as String : null,
       months: raw['months'] is int ? raw['months'] as int : null,
-      interest: raw['interest'] is num
-          ? (raw['interest'] as num).toDouble()
-          : null,
     );
   }
 }
@@ -105,10 +99,7 @@ class KasyaHistoryNotifier extends StateNotifier<List<KasyaHistoryEntry>> {
       if (_changed || raw == null || raw.trim().isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is! List) return;
-      state = [
-        for (final item in decoded)
-          ?KasyaHistoryEntry.fromJson(item),
-      ];
+      state = [for (final item in decoded) ?KasyaHistoryEntry.fromJson(item)];
     } catch (_) {
       return;
     }

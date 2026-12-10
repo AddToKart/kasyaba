@@ -172,7 +172,7 @@ class _KasyaHistoryScreenState extends ConsumerState<KasyaHistoryScreen> {
                           ),
                         ),
                         Text(
-                          'Tap one to check it again.',
+                          'Tap one to see its result.',
                           style: GoogleFonts.dmSans(
                             fontSize: 13,
                             color: colors.textSecondary,
@@ -406,7 +406,7 @@ class _HistoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.kColors;
     final color = verdictColorOf(context, entry.verdict);
-    // Tapping a check opens it in KasyaBa? again, ready to be re-run.
+    // Tapping a check opens its result again, with what to do next.
     return InkWell(
       key: ValueKey('history-entry-${entry.id}'),
       onTap: () => context.pushReplacement(kasyaCheckRoute, extra: entry),

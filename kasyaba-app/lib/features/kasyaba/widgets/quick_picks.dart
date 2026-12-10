@@ -12,7 +12,10 @@ import '../data/purchase_presets.dart';
 class QuickPicks extends StatelessWidget {
   final ValueChanged<PurchasePreset> onPick;
 
-  const QuickPicks({super.key, required this.onPick});
+  /// The category the item came from, shown filled in.
+  final String? selected;
+
+  const QuickPicks({super.key, required this.onPick, this.selected});
 
   Future<void> _open(BuildContext context, PresetCategory category) async {
     AppHaptics.selectionClick();
@@ -26,67 +29,49 @@ class QuickPicks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'QUICK PICKS',
-          style: GoogleFonts.dmSans(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1,
-            color: context.kColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 8),
-        // Always two rows, with every category in view.
-        for (final (i, row) in [
-          kPurchasePresets.take(3),
-          kPurchasePresets.skip(3),
-        ].indexed) ...[
-          if (i > 0) const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final category in row) ...[
-                  _chip(context, category),
-                  const SizedBox(width: 6),
-                ],
-              ],
-            ),
-          ),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (i, category) in kPurchasePresets.indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            _chip(context, category),
+          ],
         ],
-      ],
+      ),
     );
   }
 
   Widget _chip(BuildContext context, PresetCategory category) {
     final colors = context.kColors;
+    final isSelected = category.name == selected;
+    final tone = isSelected ? colors.onPrimaryButton : colors.textPrimary;
     return Semantics(
       button: true,
+      selected: isSelected,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         onTap: () => _open(context, category),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: colors.cardBorder),
+            color: isSelected ? colors.primaryButton : null,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isSelected ? colors.primaryButton : colors.cardBorder,
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(category.icon, size: 14, color: colors.textPrimary),
-              const SizedBox(width: 6),
+              Icon(category.icon, size: 15, color: tone),
+              const SizedBox(width: 7),
               Text(
                 category.name,
                 style: GoogleFonts.dmSans(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: colors.textPrimary,
+                  color: tone,
                 ),
               ),
             ],

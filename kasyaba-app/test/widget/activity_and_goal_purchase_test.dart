@@ -126,7 +126,7 @@ void main() {
     status: GoalStatus.flexible,
   );
 
-  testWidgets('"I bought it" sends what it cost, to be paid from Savings', (
+  testWidgets('"Goal Achieved" sends what it cost, to be paid from Savings', (
     tester,
   ) async {
     final harness = QaHarness();

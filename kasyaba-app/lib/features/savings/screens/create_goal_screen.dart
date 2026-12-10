@@ -106,26 +106,12 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
         0.0;
   }
 
-  /// What the goal would ask for on each payday.
-  String get _previewPaceLabel {
+  /// What is still needed for the goal, in words.
+  String get _previewNeed {
     if (_targetAmount <= 0) return 'Enter a target amount';
-    final remaining = (_targetAmount - _alreadySaved).clamp(
-      0.0,
-      double.infinity,
-    );
+    final remaining = _targetAmount - _alreadySaved;
     if (remaining <= 0) return 'Goal already funded';
-    if (_targetDate == null) return 'Pick a target date';
-    final goal = SavingsGoal(
-      id: widget.existingGoal?.id ?? 'preview',
-      name: _nameController.text.trim(),
-      targetAmount: _targetAmount,
-      currentAmount: _alreadySaved,
-      targetDate: _targetDate!.toIso8601String(),
-    );
-    final profile = ref.watch(userProfileProvider).valueOrNull;
-    final left = goalPaydaysLeft(goal, profile);
-    final perPayday = CurrencyFormatter.format(goalPerPayday(goal, profile));
-    return left == 0 ? '$perPayday now' : '$perPayday each pay';
+    return CurrencyFormatter.format(remaining);
   }
 
   /// Savings, when money typed in for a new goal would come out of it.
@@ -157,22 +143,10 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
   }
 
   String get _previewDetail {
-    if (_targetDate == null || _targetAmount <= _alreadySaved) {
-      return 'Save each pay = what is left ÷ the pays until the goal date.';
-    }
-    final goal = SavingsGoal(
-      id: 'preview',
-      name: '',
-      targetAmount: _targetAmount,
-      currentAmount: _alreadySaved,
-      targetDate: _targetDate!.toIso8601String(),
-    );
-    final left = goalPaydaysLeft(
-      goal,
-      ref.watch(userProfileProvider).valueOrNull,
-    );
-    final remaining = CurrencyFormatter.format(_targetAmount - _alreadySaved);
-    return '$remaining ÷ $left ${left == 1 ? 'pay' : 'pays'}. It comes out of your Savings. You can pause it any time.';
+    final date = _targetDate;
+    if (date == null) return 'Pick the date you want to buy it.';
+    return 'You want it by ${DateFormat('MMM d, yyyy').format(date)}. It comes '
+        'out of your Savings. You can pause it any time.';
   }
 
   Future<void> _pickDate() async {
@@ -455,7 +429,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
             children: [
               if (_hasDeadline) ...[
                 Text(
-                  'You would need to save',
+                  'You still need',
                   style: GoogleFonts.dmSans(
                     color: colors.textSecondary,
                     fontSize: 14,
@@ -463,8 +437,8 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _previewPaceLabel,
-                  key: const ValueKey('goal-per-payday'),
+                  _previewNeed,
+                  key: const ValueKey('goal-need'),
                   style: GoogleFonts.bricolageGrotesque(
                     color: colors.success,
                     fontSize: 26,
@@ -495,7 +469,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                 ],
               ] else
                 Text(
-                  'No deadline and no amount each pay. Add money from your Savings whenever you can.',
+                  'No deadline. Add money from your Savings whenever you can.',
                   style: GoogleFonts.dmSans(
                     color: colors.textSecondary,
                     fontSize: 13,

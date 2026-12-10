@@ -21,6 +21,13 @@ Future<void> _type(WidgetTester tester, String amount) async {
   await tester.pump();
 }
 
+Future<void> _payFromSavings(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('kasya-from')));
+  await qaSettle(tester);
+  await tester.tap(find.byKey(const ValueKey('kasya-from-savings')));
+  await qaSettle(tester);
+}
+
 PillButton _checkButton(WidgetTester tester) =>
     tester.widget<PillButton>(find.widgetWithText(PillButton, 'Check it'));
 
@@ -85,7 +92,10 @@ void main() {
   ) async {
     await _open(tester);
 
-    expect(find.text('₱1,200.00 in Personal spending now'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('kasya-from'))).data,
+      'Personal spending',
+    );
     await _type(tester, '600');
     await tester.tap(find.text('Check it'));
     await qaSettle(tester);
@@ -93,7 +103,7 @@ void main() {
     expect(find.text('Kasya.'), findsOneWidget);
     expect(find.text('From Personal spending'), findsOneWidget);
     expect(find.text('You keep ₱600.00'), findsOneWidget);
-    expect(find.text('Plan to buy it from Personal spending'), findsOneWidget);
+    expect(find.textContaining('Plan to buy it'), findsNothing);
   });
 
   testWidgets('"Others" takes a typed number of months', (tester) async {
@@ -101,18 +111,14 @@ void main() {
     await _type(tester, '9000');
     await tester.tap(find.text('Installment'));
     await qaSettle(tester);
-    expect(find.text('24m'), findsNothing);
-    await tester.tap(find.text('Others'));
+    expect(find.text('24 mos'), findsNothing);
+    await tester.tap(find.text('Other'));
     await qaSettle(tester);
-    await tester.tap(find.byKey(const ValueKey('kasya-date')));
-    await qaSettle(tester);
-    await tester.tap(find.text('OK'));
-    await qaSettle(tester);
-    // No months typed yet.
-    expect(_checkButton(tester).onPressed, isNull);
-
     await tester.enterText(find.byKey(const ValueKey('kasya-months')), '18');
     await tester.pump();
+    await tester.tap(find.text('Done'));
+    await qaSettle(tester);
+    expect(find.text('18 mos'), findsOneWidget);
     await tester.tap(find.text('Check it'));
     await qaSettle(tester);
 
@@ -125,8 +131,7 @@ void main() {
     final harness = await _open(tester);
 
     expect(_checkButton(tester).onPressed, isNull);
-    await tester.tap(find.text('Savings'));
-    await qaSettle(tester);
+    await _payFromSavings(tester);
 
     // ₱25,000 is in Savings; the ₱65,000 held for bills is never counted.
     await _type(tester, '20000');
@@ -141,17 +146,13 @@ void main() {
     expect(find.text('From Savings'), findsOneWidget);
     expect(find.text('You keep ₱5,000.00'), findsOneWidget);
     expect(find.text('PAY IN FULL'), findsOneWidget);
-    expect(find.text('Plan to buy it from Savings'), findsOneWidget);
+    expect(find.textContaining('Plan to buy it'), findsNothing);
     expect(find.text('Save for it as a goal'), findsOneWidget);
     expect(find.textContaining('Remind me on'), findsOneWidget);
     expect(harness.adapter.calls('POST', '/forecasting/purchase-check'), isEmpty);
 
-    // The tip switches to the shortest installment that becomes Kasya. A plan
-    // has no date yet, so Try asks for one before checking it.
+    // The tip switches to the shortest installment that becomes Kasya.
     await tester.tap(find.text('Try'));
-    await qaSettle(tester);
-    expect(find.text('First installment due'), findsOneWidget);
-    await tester.tap(find.text('OK'));
     await qaSettle(tester);
     expect(find.text('Kasya.'), findsOneWidget);
     expect(find.text('3 MONTHLY PAYMENTS'), findsOneWidget);
@@ -175,8 +176,7 @@ void main() {
   testWidgets('more than Savings says when it would be enough', (tester) async {
     await _open(tester);
 
-    await tester.tap(find.text('Savings'));
-    await qaSettle(tester);
+    await _payFromSavings(tester);
     await _type(tester, '30000');
     await tester.tap(find.text('Check it'));
     await qaSettle(tester);

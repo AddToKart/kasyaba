@@ -257,10 +257,6 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
         ? DateFormat('MMM d, yyyy').format(targetDateTime)
         : 'No target date';
 
-    final profile = ref.watch(userProfileProvider).valueOrNull;
-    final perPayday = goalPerPayday(goal, profile);
-    final paydaysLeft = goalPaydaysLeft(goal, profile);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -338,16 +334,18 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
                   ],
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                goal.status == GoalStatus.completed
-                    ? 'Bought'
-                    : goalPaceText(goal, profile),
-                style: GoogleFonts.dmSans(
-                  color: context.kColors.textSecondary,
-                  fontSize: 14,
+              if (goal.status == GoalStatus.completed || remaining <= 0) ...[
+                const SizedBox(height: 4),
+                Text(
+                  goal.status == GoalStatus.completed
+                      ? 'Goal achieved'
+                      : 'Goal reached',
+                  style: GoogleFonts.dmSans(
+                    color: context.kColors.textSecondary,
+                    fontSize: 14,
+                  ),
                 ),
-              ),
+              ],
               if (goal.status != GoalStatus.completed &&
                   !goal.isFlexible &&
                   remaining > 0) ...[
@@ -376,7 +374,17 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
             child: Column(
               children: [
                 _DetailRow(
-                  label: 'Remaining',
+                  label: 'Goal price',
+                  value: CurrencyFormatter.format(goal.targetAmount),
+                ),
+                Divider(color: context.kColors.divider, height: 16),
+                _DetailRow(
+                  label: 'Saved so far',
+                  value: CurrencyFormatter.format(goal.currentAmount),
+                ),
+                Divider(color: context.kColors.divider, height: 16),
+                _DetailRow(
+                  label: 'Still needed',
                   help: FormulaExamples.goalRemaining(
                     goal.targetAmount,
                     goal.currentAmount,
@@ -384,29 +392,10 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
                   value: CurrencyFormatter.format(remaining),
                 ),
                 Divider(color: context.kColors.divider, height: 16),
-                _DetailRow(label: 'Target date', value: targetDateStr),
-                Divider(color: context.kColors.divider, height: 16),
                 _DetailRow(
-                  label: 'Save each pay',
-                  help: goal.isFlexible
-                      ? null
-                      : FormulaExamples.goalPerPayday(
-                          remaining: remaining,
-                          paysLeft: paydaysLeft,
-                          perPayday: perPayday,
-                        ),
-                  value: goal.isFlexible
-                      ? 'When you can'
-                      : CurrencyFormatter.format(perPayday),
+                  label: 'Buy it by',
+                  value: goal.isFlexible ? 'No deadline' : targetDateStr,
                 ),
-                if (!goal.isFlexible) ...[
-                  Divider(color: context.kColors.divider, height: 16),
-                  _DetailRow(
-                    label: 'Pays left',
-                    help: FormulaExamples.paysLeft(paydaysLeft, targetDateTime),
-                    value: '$paydaysLeft',
-                  ),
-                ],
               ],
             ),
           ),
@@ -430,7 +419,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
 
         if (goal.status == GoalStatus.completed) ...[
           Text(
-            'Bought. What it cost was taken from your Savings.',
+            'Goal achieved. What it cost was taken from your Savings.',
             key: const ValueKey('goal-bought-note'),
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
@@ -453,7 +442,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
               false) ...[
             PillButton(
               key: const ValueKey('goal-bought'),
-              label: 'I bought it',
+              label: 'Goal Achieved',
               variant: PillButtonVariant.secondary,
               onPressed: isOnline ? () => _handleBought(goal) : null,
             ),

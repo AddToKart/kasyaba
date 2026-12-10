@@ -147,7 +147,7 @@ void main() {
     expect(find.text('Save bill'), findsOneWidget);
   });
 
-  testWidgets('coming up is dates for next month only, paid is the month', (
+  testWidgets('next month and paid bills are listed under their month', (
     tester,
   ) async {
     final now = DateTime.now();
@@ -168,17 +168,30 @@ void main() {
           bill('Water', 1),
           bill('Internet', 2),
           bill('Rent', 0, status: 'paid'),
+          bill('Load', -1, status: 'paid'),
         ],
       ),
       viewport: const Size(420, 2000),
     );
     await qaSettle(tester);
 
-    final next = DateTime(now.year, now.month + 1, 15);
-    expect(find.text(DateFormat('MMM d').format(next)), findsOneWidget);
-    expect(find.text(DateFormat('MMMM').format(now)), findsOneWidget);
+    String month(int ahead) {
+      final day = DateTime(now.year, now.month + ahead);
+      // A paid month of another year says which year.
+      return DateFormat(ahead > 0 || day.year == now.year ? 'MMMM' : 'MMMM yyyy')
+          .format(day)
+          .toUpperCase();
+    }
+
+    expect(find.text('COMING UP'), findsNothing);
+    expect(find.text('PAID'), findsOneWidget);
+    for (final ahead in [1, 0, -1]) {
+      expect(find.text(month(ahead)), findsOneWidget, reason: '$ahead');
+    }
+    // The month heading is all the date there is.
+    expect(find.textContaining('repeats'), findsNothing);
+    expect(find.textContaining('Due '), findsNothing);
     // Two months ahead is not listed yet.
     expect(find.text('Internet'), findsNothing);
-    expect(find.textContaining('repeats'), findsNothing);
   });
 }

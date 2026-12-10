@@ -12,13 +12,13 @@ void main() {
       Scaffold(body: Center(child: Formulas.leftToSpend)),
     );
 
-    expect(find.text('How we calculate'), findsNothing);
+    expect(find.text('Left to spend'), findsNothing);
     await tester.tap(find.byIcon(Icons.help_outline_rounded));
     await qaSettle(tester);
 
     expect(find.text('Left to spend'), findsOneWidget);
-    expect(find.text('How we calculate'), findsOneWidget);
-    expect(find.text('+ left in Personal spending'), findsOneWidget);
+    expect(find.text('What you can spend until payday.'), findsOneWidget);
+    expect(find.text('Everything left, except Savings'), findsOneWidget);
   });
 
   testWidgets('"How we calculate" lists every formula and can be searched', (
@@ -32,7 +32,7 @@ void main() {
 
     // Every formula is on the page, with its lines.
     expect(find.text('About a day'), findsOneWidget);
-    expect(find.text('Left to spend ÷ days until payday, counting today'), findsOneWidget);
+    expect(find.text('Left to spend ÷ days until payday'), findsOneWidget);
     for (final item in Formulas.all) {
       await tester.scrollUntilVisible(
         find.text(item.title),
@@ -47,20 +47,20 @@ void main() {
       scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first,
     );
 
-    await tester.enterText(find.byKey(const ValueKey('formulas-search')), 'interest');
+    await tester.enterText(find.byKey(const ValueKey('formulas-search')), 'installment');
     await qaSettle(tester);
-    expect(find.text('Total interest'), findsOneWidget);
+    expect(find.text('Each month'), findsOneWidget);
     expect(find.text('About a day'), findsNothing);
 
-    // Each card can show a worked example, e.g. a ₱50,000 phone.
-    await tester.enterText(find.byKey(const ValueKey('formulas-search')), 'phone');
+    // Each card can show a worked example.
+    await tester.enterText(find.byKey(const ValueKey('formulas-search')), 'medyo');
     await qaSettle(tester);
     expect(
-      find.byKey(const ValueKey('formula-sample-Kasya, Medyo kasya, Hindi kasya')),
+      find.byKey(const ValueKey('formula-sample-Kasya or not?')),
       findsOneWidget,
     );
-    expect(find.text('× 100 = 156.25%'), findsOneWidget);
-    expect(find.text('= Hindi kasya (over 100%)'), findsOneWidget);
+    expect(find.text('₱50,000.00 ÷ ₱32,000.00 in Savings'), findsOneWidget);
+    expect(find.textContaining('% → Hindi kasya'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('formulas-search')), 'zzzz');
     await qaSettle(tester);

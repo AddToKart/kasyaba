@@ -9,7 +9,6 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
-import '../../../shared/widgets/formula_help.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 
@@ -34,24 +33,6 @@ int goalPaydaysLeft(SavingsGoal goal, UserProfile? profile, {DateTime? on}) =>
       frequency: profile?.paydayFrequency,
       schedule: profile?.paydaySchedule,
     );
-
-/// One line about how the goal is saved for.
-String goalPaceText(SavingsGoal goal, UserProfile? profile) {
-  if (goal.remainingAmount <= 0) return 'Goal reached';
-  if (goal.isFlexible) return 'Save when you can · no amount each pay';
-  if (goal.status == GoalStatus.paused) {
-    return 'Nothing is set aside for it from your money after bills.';
-  }
-  if (goal.status == GoalStatus.skipThisPayday && goal.skipUntilDay != null) {
-    return 'Skipped this pay · counted again on '
-        '${DateFormat('MMM d').format(goal.skipUntilDay!)}';
-  }
-  final perPayday = CurrencyFormatter.format(goalPerPayday(goal, profile));
-  final left = goalPaydaysLeft(goal, profile);
-  return left == 0
-      ? '$perPayday due now · the goal date has passed'
-      : '$perPayday each pay · $left ${left == 1 ? 'pay' : 'pays'} left';
-}
 
 /// A grey "Paused" or "Skipped" tag for goals left out of money after bills.
 class GoalStatusTag extends StatelessWidget {
@@ -167,7 +148,9 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
               ListTile(
                 key: const ValueKey('goal-pause'),
                 title: const Text('Pause until I turn it back on'),
-                subtitle: const Text('Nothing is set aside for it from your money after bills.'),
+                subtitle: const Text(
+                  'Nothing is set aside for it from your money after bills.',
+                ),
                 onTap: () => Navigator.of(sheetContext).pop(GoalStatus.paused),
               ),
               TextButton(
@@ -183,9 +166,7 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
   }
 
   Future<void> _turnOn() async {
-    final profile = ref.read(userProfileProvider).valueOrNull;
     final target = goal.targetDay;
-    final perPayday = CurrencyFormatter.format(goalPerPayday(goal, profile));
     final when = target == null
         ? ''
         : ' by ${DateFormat('MMM d').format(target)}';
@@ -195,7 +176,7 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
         backgroundColor: dialogContext.kColors.card,
         title: const Text('Start saving again'),
         content: Text(
-          'To reach ${CurrencyFormatter.format(goal.targetAmount)}$when you now need $perPayday each pay.',
+          'To reach ${CurrencyFormatter.format(goal.targetAmount)}$when, keep the date or move it.',
           key: const ValueKey('goal-resume-amount'),
         ),
         actions: [
@@ -268,7 +249,6 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
             ],
           ),
         ),
-        Formulas.goalPerPayday,
         Switch(
           key: ValueKey('goal-count-${goal.id}'),
           value: _isCounted,

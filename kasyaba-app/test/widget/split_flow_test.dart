@@ -277,7 +277,10 @@ void main() {
       // Bills is worked out from the bill and cannot be typed in.
       expect(find.text('STEP 4 OF 4'), findsOneWidget);
       expect(find.text('Split what is left'), findsOneWidget);
-      expect(find.text('Set from your bills'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('setup-meaning-needs')),
+        findsOneWidget,
+      );
       final bills = find.byKey(const ValueKey('setup-percent-needs'));
       expect(tester.widget<Text>(bills).data, '65%');
 
@@ -493,7 +496,9 @@ void main() {
       expect(sent.containsKey('coverFrom'), isFalse);
     });
 
-    testWidgets('the split page holds only the three parts', (tester) async {
+    testWidgets('the split page explains each part and can add one', (
+      tester,
+    ) async {
       final harness = QaHarness();
       await harness.pumpScreen(
         tester,
@@ -530,25 +535,143 @@ void main() {
         findsOneWidget,
       );
       for (final gone in [
-        'Add a part',
+        'Set from your bills',
+        'Set aside',
+        'Free to spend',
         'Choose where each category comes from',
         'Where do you keep your savings?',
         'Tap a part to rename it.',
       ]) {
         expect(find.text(gone), findsNothing, reason: gone);
       }
-      for (final purpose in [
-        'Set from your bills',
-        'Set aside',
-        'Free to spend',
-      ]) {
-        expect(find.text(purpose), findsOneWidget, reason: purpose);
-      }
-      // A name is not a button any more.
-      await tester.tap(find.text('Savings'));
+      await tester.tap(find.byKey(const ValueKey('setup-meaning-savings')));
       await qaSettle(tester);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        find.text('The money you set aside. Your goals are paid from it.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Got it'));
+      await qaSettle(tester);
+
+      await tester.tap(find.byKey(const ValueKey('setup-add-part')));
+      await qaSettle(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-part-name')),
+        'Family',
+      );
+      await tester.tap(find.text('Add'));
+      await qaSettle(tester);
+      expect(find.text('Family'), findsOneWidget);
+      await tester.tap(find.byTooltip('Remove Family'));
+      await qaSettle(tester);
+      expect(find.text('Family'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a new monthly pay replaces the one filled in', (
+      tester,
+    ) async {
+      final harness = QaHarness();
+      final router = GoRouter(
+        initialLocation: '/edit',
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const Text('home')),
+          GoRoute(
+            path: '/edit',
+            builder: (_, _) => const SetupScreen(editing: true),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      harness.adapter.responder = (request) {
+        if (request.path == '/auth/me') return _ok(harness.adapter.authProfile);
+        if (request.path == '/bill-templates') return _ok(<dynamic>[]);
+        return _ok(<String, dynamic>{});
+      };
+      await harness.pumpScreen(
+        tester,
+        MaterialApp.router(routerConfig: router),
+        overrides: _data(qaSplitJson()),
+        viewport: _tall,
+      );
+      await qaSettle(tester);
+
+      final field = find.byKey(const ValueKey('setup-monthly-pay'));
+      String text() => tester.widget<TextField>(field).controller!.text;
+      expect(text(), '100,000');
+      // The figure filled in, commas and all, can be typed over.
+      await tester.enterText(field, '100,0005');
+      await tester.pump();
+      expect(text(), '1,000,005');
+      await tester.enterText(field, '120,000');
+      await tester.pump();
+
+      await tester.tap(find.text('Continue'));
+      await qaSettle(tester);
+      await tester.tap(find.text('Continue'));
+      await qaSettle(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-percent-savings')),
+        '90',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Review changes'));
+      await qaSettle(tester);
+      expect(
+        find.textContaining('This month’s pay becomes ₱120,000.00'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+
+      final plan = harness.adapter.calls('PUT', '/allocation').single.jsonBody!;
+      expect(plan['monthlyIncome'], '120000.00');
+      expect(plan['startNow'], true);
+      // The pay already in follows, so Home shows the new figure.
+      final pay = harness.adapter
+          .calls('POST', '/allocation/pay')
+          .single
+          .jsonBody!;
+      expect(pay['amount'], '120000.00');
+    });
+
+    testWidgets('money is moved by hand from Activity\'s add sheet', (
+      tester,
+    ) async {
+      final harness = QaHarness();
+      await harness.pumpScreen(
+        tester,
+        const AddTransactionScreen(),
+        overrides: _data(qaSplitJson()),
+        viewport: _tall,
+      );
+      await tester.tap(find.text('Transfer'));
+      await qaSettle(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('transaction-amount')),
+        '1300',
+      );
+      await tester.pump();
+      // Spending money goes to Savings unless changed, and only what is there.
+      expect(
+        find.text('Personal spending only has ₱1,200.00.'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('transaction-amount')),
+        '200',
+      );
+      await tester.pump();
+      await tester.tap(find.widgetWithText(PillButton, 'Move money'));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+
+      final sent = harness.adapter
+          .calls('POST', '/allocation/moves')
+          .single
+          .jsonBody!;
+      expect(sent['fromKey'], 'wants');
+      expect(sent['toKey'], 'savings');
+      expect(sent['amount'], '200.00');
     });
 
     testWidgets('Edit my setup reads like the pictures', (tester) async {

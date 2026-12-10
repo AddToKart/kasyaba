@@ -115,7 +115,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   /// Bills already due this month that were not paid yet.
   final Set<_Bill> _stillUnpaid = {};
   bool _gotPaid = false;
-  bool _startNow = false;
+  bool _startNow = true;
+  bool _payTyped = false;
   bool _loading = false;
   bool _saving = false;
 
@@ -237,7 +238,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         }
         _readBills(templates);
         _savedBills = _snapshot();
-        _startNow = false;
         _loading = false;
       });
     } catch (e) {
@@ -477,16 +477,26 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
   }
 
+  /// This month's pay is already in and the monthly pay was edited, so what
+  /// Home shows has to follow it.
+  bool get _repay {
+    final current = _before;
+    final plan = current?.plan;
+    if (current == null || plan == null || !current.isPaid) return false;
+    return current.payAmount != _pay &&
+        (_payTyped || _pay != plan.monthlyIncome);
+  }
+
   Future<void> _saveChanges() => _run(() async {
     final mutator = ref.read(transactionMutatorProvider);
-    await ref
-        .read(splitActionsProvider)
-        .savePlan(
-          monthlyIncome: _pay,
-          payday: _payday,
-          parts: _splitParts,
-          startNow: _startNow,
-        );
+    final actions = ref.read(splitActionsProvider);
+    await actions.savePlan(
+      monthlyIncome: _pay,
+      payday: _payday,
+      parts: _splitParts,
+      startNow: _startNow,
+    );
+    if (_startNow && _repay) await actions.confirmPay(amount: _pay);
     await _updateSavedBills();
     for (final bill in _listed) {
       if (bill.templateId != null) continue;
@@ -703,9 +713,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       TextField(
         key: const ValueKey('setup-monthly-pay'),
         controller: _income,
-        inputFormatters: [currencyAmountInputFormatter],
+        inputFormatters: [groupedAmountInputFormatter],
         keyboardType: kAmountKeyboard,
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) => setState(() => _payTyped = true),
         style: setupDisplay(context, 30),
         decoration: InputDecoration(
           labelText: 'Monthly pay',
@@ -948,7 +958,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     controller: bill.amountText,
                     textAlign: TextAlign.right,
                     keyboardType: kAmountKeyboard,
-                    inputFormatters: [currencyAmountInputFormatter],
+                    inputFormatters: [groupedAmountInputFormatter],
                     onChanged: (_) => setState(() {}),
                     style: setupStrong(context, 15),
                     decoration: InputDecoration(
@@ -1113,7 +1123,15 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           ],
         ),
       ),
-      const SizedBox(height: 10),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const ValueKey('setup-add-part'),
+          onPressed: _parts.length >= 8 ? null : _addPart,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Add a part'),
+        ),
+      ),
       _splitStatus(),
       if (_savings.value <= 0 && _savings.percent.text.isNotEmpty) ...[
         const SizedBox(height: 8),
@@ -1183,9 +1201,98 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           ],
         ],
       ),
-      Text(partPurpose(part.kind), style: setupMuted(context, 12)),
+      InkResponse(
+        key: ValueKey('setup-meaning-${part.key}'),
+        onTap: () => _showMeaning(part),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 2, right: 8),
+          child: Icon(
+            Icons.info_outline_rounded,
+            size: 18,
+            color: context.kColors.textSecondary,
+            semanticLabel: 'What is ${part.name}?',
+          ),
+        ),
+      ),
     ],
   );
+
+  /// What a part is for, in a sentence.
+  Future<void> _showMeaning(_Part part) {
+    FocusScope.of(context).unfocus();
+    final meaning = switch (part.kind) {
+      kNeeds =>
+        'The money set aside for your recurring bills. It is worked out from '
+            'your bill list, so its percent cannot be typed.',
+      kSavings => 'The money you set aside. Your goals are paid from it.',
+      kWants =>
+        'The money you are free to spend, such as on food, fare and wants.',
+      _ =>
+        'A part you added. An expense comes out of it when you choose it '
+            'under From.',
+    };
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => AppSheet(
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(part.name, style: setupDisplay(sheetContext, 22)),
+            const SizedBox(height: 8),
+            Text(meaning, style: setupMuted(sheetContext, 14)),
+            const SizedBox(height: 18),
+            PillButton(
+              label: 'Got it',
+              onPressed: () => Navigator.of(sheetContext).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addPart() async {
+    var typed = '';
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: dialogContext.kColors.card,
+        title: const Text('Name the new part'),
+        content: TextField(
+          key: const ValueKey('setup-part-name'),
+          autofocus: true,
+          maxLength: 40,
+          textCapitalization: TextCapitalization.sentences,
+          onChanged: (value) => typed = value,
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(typed),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    setState(() {
+      _parts.add(
+        _Part(
+          key: 'p${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
+          name: name.trim(),
+          kind: kCustom,
+        ),
+      );
+    });
+  }
 
   Widget _amountText(int index) => SizedBox(
     width: 88,
@@ -1527,8 +1634,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     if (current != null && current.isPaid && current.plan != null) {
       // The pay already received is split again; a new monthly figure does
       // not change what came in.
-      final received = current.payAmount ?? current.plan!.monthlyIncome;
-      final before = splitAmounts(received, current.plan!.parts);
+      final had = current.payAmount ?? current.plan!.monthlyIncome;
+      final received = _repay ? _pay : had;
+      final before = splitAmounts(had, current.plan!.parts);
       final after = splitAmounts(received, _splitParts);
       final changes = [
         for (final (i, part) in _splitParts.indexed)
@@ -1541,7 +1649,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     '${CurrencyFormatter.format(live.left)} → '
                     '${CurrencyFormatter.format((CurrencyFormatter.toCentavos(live.left) + CurrencyFormatter.toCentavos(after[i]) - CurrencyFormatter.toCentavos(before[j])) / 100)}',
       ];
-      if (changes.isNotEmpty) nowText = '${changes.join('. ')}.';
+      final lines = [
+        if (_repay)
+          'This month’s pay becomes ${CurrencyFormatter.format(_pay)}',
+        ...changes,
+      ];
+      if (lines.isNotEmpty) nowText = '${lines.join('. ')}.';
     }
 
     Widget option(bool now, String title, String body) {
@@ -1617,13 +1730,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       const SizedBox(height: 18),
       Text('WHEN SHOULD THIS START?', style: _overline()),
       const SizedBox(height: 10),
+      option(true, 'Right now', nowText),
       option(
         false,
         'On my next payday · ${DateFormat('MMM d').format(next)}',
         'This month stays the same. Best if you already spent from your '
             '$_otherNames.',
       ),
-      option(true, 'Right now', nowText),
       if (added.isNotEmpty || removed.isNotEmpty)
         Text(
           'Changes to your bills apply right away.',

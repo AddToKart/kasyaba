@@ -72,30 +72,29 @@ Rounded up to the centavo.
 Example: ₱6,000 goal, ₱1,500 saved, 3 pays left (Dec 30, Jan 30, Feb 28).
 (₱6,000 − ₱1,500) ÷ 3 = **₱1,500** each pay. ₱10,000 ÷ 3 = **₱3,333.34**.
 
-When you buy it, tap **I bought it** and enter the price. What was set aside
+When you buy it, tap **Goal Achieved** and enter the price. What was set aside
 goes back to Savings and the price is taken from Savings, so it counts once.
 
 ## 7. Installment
 
-    Monthly payment = (Price + Price × Monthly rate × Months) ÷ Months
+    Monthly payment = Price ÷ Months
 
-Interest is rounded to the centavo and the payment is rounded up.
+The payment is rounded up to the centavo.
 
-Example: ₱24,000 at 1.5% a month for 12 months.
-Interest ₱4,320. (₱24,000 + ₱4,320) ÷ 12 = **₱2,360**.
+Example: ₱24,000 for 12 months. ₱24,000 ÷ 12 = **₱2,000** a month.
 
 ## 8. KasyaBa? answer
 
-A purchase is checked against **Savings only**. The money for bills is never
-counted.
+A purchase is checked against **Personal spending**, or against **Savings** when
+you choose it. The money for bills is never counted.
 
-    Percent used = Cost ÷ Savings on that day
+    Percent used = Cost ÷ The chosen part on that day
 
 | Percent used | Answer |
 | --- | --- |
 | 50% or less | Kasya |
 | Over 50%, up to 100% | Medyo kasya |
-| Over 100%, or nothing in Savings | Hindi kasya |
+| Over 100%, or nothing in that part | Hindi kasya |
 
 With ₱25,000 in Savings: ₱10,000 is 40% → Kasya. ₱20,000 is 80% → Medyo kasya.
 ₱30,000 is 120% → Hindi kasya, short by ₱5,000.
@@ -117,7 +116,7 @@ uses the rule above. The monthly payment uses the same limits against:
 
     Free each month = Savings share − Monthly payments already taken from Savings
 
-Example: ₱25,000 − ₱1,500 = ₱23,500. A ₱2,360 payment is 10% → Kasya. A
+Example: ₱25,000 − ₱1,500 = ₱23,500. A ₱2,000 payment is 9% → Kasya. A
 ₱13,000 payment is 55% → Medyo kasya.
 
 ## 9. How percentages are rounded
