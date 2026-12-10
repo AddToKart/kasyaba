@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { authenticate } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import { sendSuccess } from '../../lib/response';
-import { confirmPaySchema, moveSchema, payBackSchema, savePlanSchema } from './validation';
+import { buyGoalSchema, confirmPaySchema, moveSchema, payBackSchema, savePlanSchema } from './validation';
 import * as allocation from './service';
 
 export function registerRoutes(app: import('express').Router) {
@@ -34,6 +34,12 @@ export function registerRoutes(app: import('express').Router) {
     authenticate,
     validate(moveSchema),
     handle((req) => allocation.move(req.userId!, req.body)),
+  );
+  app.post(
+    '/api/v1/allocation/goals/:id/bought',
+    authenticate,
+    validate(buyGoalSchema),
+    handle((req) => allocation.buyGoal(req.userId!, req.params.id as string, req.body)),
   );
   app.put(
     '/api/v1/allocation/payback',

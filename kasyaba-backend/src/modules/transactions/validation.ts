@@ -14,6 +14,9 @@ export const transactionQuerySchema = z.object({
   status: z.enum(['planned', 'posted', 'cancelled']).optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
+  // Also list money moved between the parts of the split. Asked for by the app
+  // versions that can show it.
+  moves: z.enum(['1']).optional(),
 }).refine((value) => !value.from || !value.to || value.from <= value.to, {
   path: ['to'],
   message: 'The end date must be on or after the start date',

@@ -52,7 +52,8 @@ export function createApp() {
   }
   app.use(cors({ origin: allowedOrigins }));
 
-  // Body parsing
+  // Body parsing. A backup file holds every record, so restore takes more.
+  app.use('/api/v1/auth/restore', express.json({ limit: '8mb' }));
   app.use(express.json({ limit: '1mb' }));
 
   // Request ID

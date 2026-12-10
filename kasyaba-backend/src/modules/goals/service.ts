@@ -2,7 +2,7 @@ import Decimal from 'decimal.js';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { percentRoundedDown, toDecimalOrZero } from '../../lib/decimal';
-import { NotFoundError, ValidationError } from '../../lib/errors';
+import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
 import { ledgerDay } from '../../lib/ledger-time';
 import { lastPayday, nextPayday, paydaysLeftInMonth, type PaySettings } from '../../lib/paydays';
 import { countsInReserve, paydaysLeftForGoal, savePerPayday } from '../../lib/goal-savings';
@@ -147,6 +147,7 @@ export async function updateGoal(userId: string, id: string, input: UpdateGoalIn
     : existing.targetDate;
 
   if (input.status !== undefined) {
+    if (input.status !== 'completed') await assertNotBought(userId, existing.status);
     data.status = input.status;
     data.skipUntil = null;
     if (input.status === 'skip_this_payday') {
@@ -169,8 +170,16 @@ export async function deleteGoal(userId: string, id: string) {
   return prisma.savingsGoal.delete({ where: { id } });
 }
 
+/** With a monthly split, a bought goal takes no more money and stays bought. */
+async function assertNotBought(userId: string, status: string) {
+  if (status !== 'completed') return;
+  if ((await prisma.allocationPlan.count({ where: { userId } })) > 0) {
+    throw new ConflictError('That goal is already bought.');
+  }
+}
+
 export async function addContribution(userId: string, goalId: string, input: CreateContributionInput) {
-  await getGoal(userId, goalId);
+  const goal = await getGoal(userId, goalId);
 
   // Idempotent replay: an offline-queued contribution that was already stored
   // returns the original row instead of double-counting the amount.
@@ -180,6 +189,7 @@ export async function addContribution(userId: string, goalId: string, input: Cre
     });
     if (existing) return existing;
   }
+  await assertNotBought(userId, goal.status);
 
   if (input.accountId) {
     const account = await prisma.financialAccount.findFirst({

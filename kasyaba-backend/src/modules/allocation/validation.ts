@@ -64,6 +64,10 @@ export const moveSchema = z
 
 export const payBackSchema = z.object({ enabled: z.boolean() });
 
+// What the goal really cost.
+export const buyGoalSchema = z.object({ amount });
+
 export type SavePlanInput = z.infer<typeof savePlanSchema>;
 export type ConfirmPayInput = z.infer<typeof confirmPaySchema>;
 export type MoveInput = z.infer<typeof moveSchema>;
+export type BuyGoalInput = z.infer<typeof buyGoalSchema>;

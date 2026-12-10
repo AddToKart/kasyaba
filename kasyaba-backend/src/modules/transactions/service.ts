@@ -13,7 +13,7 @@ export interface UnifiedTransaction {
   amount: string;
   title: string;
   date: Date;
-  type: 'expense' | 'income' | 'transfer' | 'goal_deposit';
+  type: 'expense' | 'income' | 'transfer' | 'goal_deposit' | 'part_move';
   status: 'planned' | 'posted' | 'cancelled';
   categoryName: string;
   notes: string | null;
@@ -97,6 +97,14 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
     const like = `%${escapeLike(query.search)}%`;
     depositConditions.push(Prisma.sql`(d."notes" ILIKE ${like} OR g."name" ILIKE ${like})`);
   }
+
+  // Money moved between parts of the split. One line per move: a record cut in
+  // two when part of it was given back reads as the one move it was.
+  const moveConditions: Prisma.Sql[] = [Prisma.sql`m."userId" = ${userId}`];
+  if (query.from) moveConditions.push(Prisma.sql`m."movedAt" >= ${parseDateOnlyStart(query.from)}`);
+  if (query.to) moveConditions.push(Prisma.sql`m."movedAt" <= ${parseDateOnlyEnd(query.to)}`);
+  if (!query.moves || query.accountId || query.categoryId || query.search) moveConditions.push(Prisma.sql`FALSE`);
+  if (query.status && query.status !== 'posted') moveConditions.push(Prisma.sql`FALSE`);
 
   return Prisma.sql`
     SELECT
@@ -186,6 +194,27 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
     FROM "savings_contributions" d
     JOIN "savings_goals" g ON g."id" = d."goalId"
     WHERE ${Prisma.join(depositConditions, ' AND ')}
+
+    UNION ALL
+
+    SELECT
+      MIN(m."id") AS "id",
+      NULL::text AS "accountId",
+      NULL::text AS "categoryId",
+      SUM(m."amount")::numeric(14, 2)::text AS "amount",
+      m."reason" AS "title",
+      m."movedAt" AS "date",
+      'part_move'::text AS "type",
+      'posted'::text AS "status",
+      'Moved'::text AS "categoryName",
+      NULL::text AS "notes",
+      FALSE AS "isBill",
+      m."toKey" AS "bucketKey",
+      m."fromKey" AS "coveredFrom",
+      MIN(m."createdAt") AS "createdAt"
+    FROM "bucket_moves" m
+    WHERE ${Prisma.join(moveConditions, ' AND ')}
+    GROUP BY m."createdAt", m."movedAt", m."fromKey", m."toKey", m."reason", m."expenseEntryId"
   `;
 }
 

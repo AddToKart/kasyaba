@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
-import { ValidationError } from '../../lib/errors';
+import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
 import { toDecimalOrZero } from '../../lib/decimal';
 import { ledgerDay } from '../../lib/ledger-time';
 import {
@@ -15,7 +15,7 @@ import {
 } from '../../lib/allocation';
 import { defaultAccountId } from '../accounts/default-account';
 import { generateBillInstances } from '../bills/service';
-import type { ConfirmPayInput, MoveInput, SavePlanInput } from './validation';
+import type { BuyGoalInput, ConfirmPayInput, MoveInput, SavePlanInput } from './validation';
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -67,9 +67,10 @@ export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
     }),
     db.bucketMove.findMany({ where: { userId } }),
     // Goal money put aside since setup. Setup itself brings in what was put
-    // aside earlier in that period.
+    // aside earlier in that period. A bought goal holds nothing any more: what
+    // it cost is an expense from Savings instead.
     db.savingsContribution.findMany({
-      where: { userId, createdAt: { gte: setUpAt } },
+      where: { userId, createdAt: { gte: setUpAt }, goal: { status: { not: 'completed' } } },
       select: { amount: true },
     }),
     db.billInstance.findMany({
@@ -403,6 +404,45 @@ export async function confirmPay(userId: string, input: ConfirmPayInput) {
   return getSummary(userId);
 }
 
+/**
+ * "I bought it": what was set aside for the goal is released back into Savings
+ * and what it really cost is spent from Savings, in one step.
+ */
+export async function buyGoal(userId: string, goalId: string, input: BuyGoalInput) {
+  await prisma.$transaction(
+    async (tx) => {
+      const goal = await tx.savingsGoal.findFirst({ where: { id: goalId, userId } });
+      if (!goal) throw new NotFoundError('Goal not found');
+      if (goal.status === 'completed') throw new ConflictError('That goal is already bought.');
+
+      // Released first, so the check below sees what Savings can really pay.
+      await tx.savingsGoal.update({ where: { id: goal.id }, data: { status: 'completed', skipUntil: null } });
+      const state = await loadLedger(tx, userId);
+      if (!state) throw new ValidationError('Finish your setup first.');
+      const savings = state.ledger.buckets.find((b) => b.kind === 'savings')!;
+      if (savings.left.lt(input.amount)) throw new ValidationError(`${savings.name} does not have that much.`);
+
+      const category =
+        (await tx.expenseCategory.findFirst({ where: { userId: null, name: 'Shopping', isArchived: false } })) ??
+        (await tx.expenseCategory.findFirst({ where: { userId: null, name: 'Other', isArchived: false } }));
+      if (!category) throw new NotFoundError('Default expense category not found');
+      await tx.expenseEntry.create({
+        data: {
+          userId,
+          accountId: await defaultAccountId(tx, userId),
+          categoryId: category.id,
+          amount: input.amount,
+          description: goal.name,
+          spentAt: state.today,
+          bucketKey: savings.key,
+        },
+      });
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
+  return getSummary(userId);
+}
+
 export async function move(userId: string, input: MoveInput) {
   await prisma.$transaction(
     async (tx) => {
@@ -464,6 +504,8 @@ async function settleCovers(
         reason: 'cover',
         expenseEntryId: cover.expenseEntryId,
         settledAt: new Date(),
+        // Same moment as the record it was cut from: Activity reads them as one.
+        createdAt: cover.createdAt,
       },
     });
     remaining = new Decimal(0);

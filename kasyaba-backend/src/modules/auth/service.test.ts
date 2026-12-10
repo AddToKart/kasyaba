@@ -20,6 +20,8 @@ const { txMocks } = vi.hoisted(() => ({
     expenseEntry: { deleteMany: vi.fn(), upsert: vi.fn(), findMany: vi.fn(async () => []) },
     financialAccount: { deleteMany: vi.fn(), upsert: vi.fn(), findMany: vi.fn(async () => []) },
     expenseCategory: { deleteMany: vi.fn(), upsert: vi.fn(), findMany: vi.fn(async () => []) },
+    allocationPlan: { count: vi.fn(async () => 0), findMany: vi.fn(async () => []), create: vi.fn() },
+    bucketMove: { findMany: vi.fn(async () => []), create: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
     authSession: { deleteMany: vi.fn() },
     user: { delete: vi.fn(), update: vi.fn() },
   },

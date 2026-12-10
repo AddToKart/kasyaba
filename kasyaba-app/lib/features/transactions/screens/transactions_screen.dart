@@ -87,10 +87,7 @@ Future<void> _showTransactionActions(
               const SizedBox(height: 16),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  Icons.refresh_rounded,
-                  color: colors.success,
-                ),
+                leading: Icon(Icons.refresh_rounded, color: colors.success),
                 title: Text(
                   'Retry Sync',
                   style: GoogleFonts.dmSans(
@@ -100,9 +97,7 @@ Future<void> _showTransactionActions(
                 ),
                 subtitle: Text(
                   'Re-queue this transaction for the next sync',
-                  style: GoogleFonts.dmSans(
-                    color: colors.textSecondary,
-                  ),
+                  style: GoogleFonts.dmSans(color: colors.textSecondary),
                 ),
                 onTap: () => Navigator.of(sheetContext).pop('retry'),
               ),
@@ -121,13 +116,11 @@ Future<void> _showTransactionActions(
                 ),
                 subtitle: Text(
                   'Discard this transaction from local storage',
-                  style: GoogleFonts.dmSans(
-                    color: colors.textSecondary,
-                  ),
+                  style: GoogleFonts.dmSans(color: colors.textSecondary),
                 ),
                 onTap: () => Navigator.of(sheetContext).pop('delete'),
               ),
-              ],
+            ],
           ),
         ),
       ),
@@ -285,25 +278,19 @@ Future<void> _showTransactionActions(
         transaction.isTransfer
             ? 'This will restore the money to the source account and remove it from the destination account.'
             : 'This will remove it from your balances and reports.',
-        style: GoogleFonts.dmSans(
-          color: colors.textSecondary,
-        ),
+        style: GoogleFonts.dmSans(color: colors.textSecondary),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
           child: Text(
             'Cancel',
-            style: GoogleFonts.dmSans(
-              color: colors.textSecondary,
-            ),
+            style: GoogleFonts.dmSans(color: colors.textSecondary),
           ),
         ),
         FilledButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          style: FilledButton.styleFrom(
-            backgroundColor: colors.danger,
-          ),
+          style: FilledButton.styleFrom(backgroundColor: colors.danger),
           child: Text(
             'Delete',
             style: GoogleFonts.dmSans(
@@ -422,6 +409,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final filter = ref.read(transactionFilterProvider);
     ref.read(transactionFilterProvider.notifier).state = filter.copyWith(
       page: 1,
+      everything: true,
       fromDate: DateTime(month.year, month.month),
       toDate: DateTime(month.year, month.month + 1, 0, 23, 59, 59),
     );
@@ -442,6 +430,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final filter = ref.read(transactionFilterProvider);
     ref.read(transactionFilterProvider.notifier).state = filter.copyWith(
       page: 1,
+      everything: true,
       clearDates: true,
     );
   }
@@ -478,10 +467,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       unawaited(
         ref
             .read(secureStorageProvider)
-            .writeRaw(
-              _recentSearchesKey(userId),
-              jsonEncode(notifier.state),
-            )
+            .writeRaw(_recentSearchesKey(userId), jsonEncode(notifier.state))
             .catchError((_) {}),
       );
     }
@@ -511,7 +497,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     if (_searchCategory != null && t.categoryName != _searchCategory) {
       return false;
     }
-    if (_searchPart != null && (t.coveredFrom ?? t.bucketKey) != _searchPart) {
+    if (_searchPart != null &&
+        (t.isPartMove
+            ? t.coveredFrom != _searchPart && t.bucketKey != _searchPart
+            : (t.coveredFrom ?? t.bucketKey) != _searchPart)) {
       return false;
     }
     final day = _searchDay;
@@ -630,10 +619,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
-  TextStyle _muted(double size) => GoogleFonts.dmSans(
-    fontSize: size,
-    color: context.kColors.textSecondary,
-  );
+  TextStyle _muted(double size) =>
+      GoogleFonts.dmSans(fontSize: size, color: context.kColors.textSecondary);
 
   TextStyle _strong(double size, [Color? color]) => GoogleFonts.dmSans(
     fontSize: size,
@@ -687,11 +674,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     var moved = 0.0;
     for (final t in transactions) {
       if (!DateUtils.isSameMonth(t.date, _currentMonth)) continue;
-      if (t.status == 'planned' ||
-          DateUtils.dateOnly(t.date).isAfter(today)) {
+      if (t.status == 'planned' || DateUtils.dateOnly(t.date).isAfter(today)) {
         continue;
       }
-      if (t.isGoalDeposit) {
+      if (t.isGoalDeposit || t.isPartMove) {
         continue;
       } else if (t.isTransfer) {
         moved += t.amount;
@@ -792,9 +778,23 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       const SizedBox(height: 10),
       Row(
         children: [
-          Expanded(child: _totalCard('Income', income, colors.success, FormulaExamples.incomeThisMonth(income, incomeCount))),
+          Expanded(
+            child: _totalCard(
+              'Income',
+              income,
+              colors.success,
+              FormulaExamples.incomeThisMonth(income, incomeCount),
+            ),
+          ),
           const SizedBox(width: 10),
-          Expanded(child: _totalCard('Spent', spent, colors.danger, FormulaExamples.spentThisMonthTotal(spent, spentCount))),
+          Expanded(
+            child: _totalCard(
+              'Spent',
+              spent,
+              colors.danger,
+              FormulaExamples.spentThisMonthTotal(spent, spentCount),
+            ),
+          ),
         ],
       ),
       // Says where transfers went, since they are in neither total.
@@ -830,8 +830,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         borderRadius: 28,
         items: _filters,
         selectedIndex: _filters.indexOf(_activeFilter),
-        onChanged: (index) =>
-            setState(() => _activeFilter = _filters[index]),
+        onChanged: (index) => setState(() => _activeFilter = _filters[index]),
       ),
       const SizedBox(height: 16),
     ];
@@ -883,10 +882,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
-  List<Widget> _dayGroups(
-    List<TransactionEntry> entries,
-    SplitSummary? split,
-  ) {
+  List<Widget> _dayGroups(List<TransactionEntry> entries, SplitSummary? split) {
     final groups = <DateTime, List<TransactionEntry>>{};
     for (final t in entries) {
       groups.putIfAbsent(DateUtils.dateOnly(t.date), () => []).add(t);
@@ -905,10 +901,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   DateUtils.isSameDay(day, DateTime.now())
                       ? 'TODAY · ${DateFormat('MMM d').format(day).toUpperCase()}'
                       : DateFormat('MMM d').format(day).toUpperCase(),
-                  style: _muted(12).copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1,
-                  ),
+                  style: _muted(
+                    12,
+                  ).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1),
                 ),
               ),
               Text(
@@ -947,8 +942,68 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         children: [
           for (var i = 0; i < entries.length; i++) ...[
             if (i > 0) Divider(height: 1, color: colors.divider),
-            _row(entries[i], split?.noteFor(entries[i]), showDate),
+            if (entries[i].isPartMove)
+              _moveRow(entries[i], split, showDate)
+            else
+              _row(entries[i], split?.noteFor(entries[i]), showDate),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// Money moved between parts: a record only, so nothing happens on a tap.
+  Widget _moveRow(TransactionEntry t, SplitSummary? split, bool showDate) {
+    final colors = context.kColors;
+    String name(String? key) => split?.part(key)?.name ?? 'a removed part';
+    final why = switch (t.title) {
+      'cover' => 'To make up what was short',
+      'payback' => 'Paid back on payday',
+      'leftover' => 'Left over from last month',
+      _ => 'Moved by you',
+    };
+
+    return Padding(
+      key: ValueKey('move-${t.id}'),
+      padding: const EdgeInsets.symmetric(vertical: 13),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: colors.cardBorderStrong),
+            ),
+            child: Icon(
+              Icons.compare_arrows_rounded,
+              size: 20,
+              color: colors.textPrimary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${name(t.coveredFrom)} → ${name(t.bucketKey)}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: _strong(15.5),
+                ),
+                Text(
+                  [
+                    why,
+                    if (showDate) DateFormat('MMM d').format(t.date),
+                  ].join(' · '),
+                  style: _muted(12.5),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(CurrencyFormatter.format(t.amount), style: _strong(15)),
         ],
       ),
     );
@@ -1214,8 +1269,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         color: sheetContext.kColors.card,
         child: Column(
           children: [
-            for (final entry in {'': 'Any ${title.toLowerCase()}', ...options}
-                .entries)
+            for (final entry in {
+              '': 'Any ${title.toLowerCase()}',
+              ...options,
+            }.entries)
               ListTile(
                 title: Text(entry.value, style: _strong(15)),
                 onTap: () => Navigator.of(sheetContext).pop(entry.key),
@@ -1244,9 +1301,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
     if (picked == null || !mounted) return;
     setState(
-      () => _searchDay = DateUtils.isSameDay(picked, _searchDay)
-          ? null
-          : picked,
+      () =>
+          _searchDay = DateUtils.isSameDay(picked, _searchDay) ? null : picked,
     );
   }
 
@@ -1261,10 +1317,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         _searchCategory != null ||
         _searchPart != null ||
         _searchDay != null;
-    final label = _muted(12).copyWith(
-      fontWeight: FontWeight.w700,
-      letterSpacing: 1,
-    );
+    final label = _muted(
+      12,
+    ).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1);
 
     return [
       if (isSearching) ...[
@@ -1289,8 +1344,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        if (results.isNotEmpty)
-          _rowCard(results, split, showDate: true),
+        if (results.isNotEmpty) _rowCard(results, split, showDate: true),
         const SizedBox(height: 18),
       ],
       if (recent.isNotEmpty) ...[

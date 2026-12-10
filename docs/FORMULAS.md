@@ -72,6 +72,9 @@ Rounded up to the centavo.
 Example: ₱6,000 goal, ₱1,500 saved, 3 pays left (Dec 30, Jan 30, Feb 28).
 (₱6,000 − ₱1,500) ÷ 3 = **₱1,500** each pay. ₱10,000 ÷ 3 = **₱3,333.34**.
 
+When you buy it, tap **I bought it** and enter the price. What was set aside
+goes back to Savings and the price is taken from Savings, so it counts once.
+
 ## 7. Installment
 
     Monthly payment = (Price + Price × Monthly rate × Months) ÷ Months
@@ -100,8 +103,11 @@ With ₱25,000 in Savings: ₱10,000 is 40% → Kasya. ₱20,000 is 80% → Medy
 **A later date** adds what will reach Savings by then, and takes off what you
 already planned to buy:
 
-    Savings on that day = Savings now + Savings share × Paydays until then
+    Savings on that day = Savings now
+                        + (Savings share − Monthly payments from Savings) × Paydays until then
                         − Planned purchases up to then
+
+A payment plan stops being taken off after its last payment.
 
 Example: on Jan 31, with ₱5,000 planned: ₱25,000 + 2 × ₱25,000 − ₱5,000 =
 **₱70,000**.

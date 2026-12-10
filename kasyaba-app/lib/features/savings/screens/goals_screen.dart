@@ -191,11 +191,16 @@ class GoalsScreen extends ConsumerWidget {
                       onRetry: () => ref.invalidate(goalsProvider),
                     ),
                     data: (goals) {
-                      final totalSaved = goals.fold<double>(
+                      // A bought goal holds no money any more.
+                      final open = [
+                        for (final g in goals)
+                          if (g.status != GoalStatus.completed) g,
+                      ];
+                      final totalSaved = open.fold<double>(
                         0.0,
                         (sum, g) => sum + g.currentAmount,
                       );
-                      final totalTarget = goals.fold<double>(
+                      final totalTarget = open.fold<double>(
                         0.0,
                         (sum, g) => sum + g.targetAmount,
                       );
@@ -225,10 +230,9 @@ class GoalsScreen extends ConsumerWidget {
                                                 context.kColors.textSecondary,
                                           ),
                                         ),
-                                        FormulaExamples.totalSaved(
-                                          [for (final g in goals) g.currentAmount],
-                                          totalSaved,
-                                        ),
+                                        FormulaExamples.totalSaved([
+                                          for (final g in open) g.currentAmount,
+                                        ], totalSaved),
                                       ],
                                     ),
                                     const SizedBox(height: 4),
@@ -250,7 +254,8 @@ class GoalsScreen extends ConsumerWidget {
                                           style: GoogleFonts.dmSans(
                                             fontSize: 15,
                                             fontWeight: FontWeight.w500,
-                                            color: context.kColors.textSecondary,
+                                            color:
+                                                context.kColors.textSecondary,
                                           ),
                                         ),
                                       ],
@@ -306,11 +311,15 @@ class GoalsScreen extends ConsumerWidget {
                           ...goals.asMap().entries.map((entry) {
                             final i = entry.key;
                             final goal = entry.value;
-                            final progress = goal.progress;
+                            final isBought =
+                                goal.status == GoalStatus.completed;
+                            final progress = isBought ? 1.0 : goal.progress;
                             final dateText = goal.isFlexible
                                 ? 'No deadline'
                                 : _formatTargetDate(goal.targetDate);
-                            final paceLabel = goalPaceText(goal, profile);
+                            final paceLabel = isBought
+                                ? 'Bought'
+                                : goalPaceText(goal, profile);
                             final isLeftOut =
                                 goal.isPausedOrSkipped || goal.isFlexible;
 
@@ -431,64 +440,69 @@ class GoalsScreen extends ConsumerWidget {
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
                                               children: [
-                                                 Row(
-                                                   children: [
-                                                     Flexible(
-                                                       child: Text(
-                                                         dateText,
-                                                         style: GoogleFonts.dmSans(
-                                                           fontSize: 14,
-                                                           fontWeight:
-                                                               FontWeight.w700,
-                                                           color: context
-                                                               .kColors
-                                                               .textSecondary,
-                                                         ),
-                                                       ),
-                                                     ),
-                                                     if (isLeftOut) ...[
-                                                       const SizedBox(width: 8),
-                                                       GoalStatusTag(goal: goal),
-                                                     ],
-                                                   ],
-                                                 ),
-                                                 const SizedBox(height: 2),
-                                                 Text(
-                                                   paceLabel,
-                                                   style: GoogleFonts.dmSans(
-                                                     fontSize: 13,
-                                                     color: context
-                                                         .kColors
-                                                         .textSecondary,
-                                                   ),
-                                                 ),
+                                                Row(
+                                                  children: [
+                                                    Flexible(
+                                                      child: Text(
+                                                        dateText,
+                                                        style:
+                                                            GoogleFonts.dmSans(
+                                                              fontSize: 14,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                              color: context
+                                                                  .kColors
+                                                                  .textSecondary,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                    if (isLeftOut) ...[
+                                                      const SizedBox(width: 8),
+                                                      GoalStatusTag(goal: goal),
+                                                    ],
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  paceLabel,
+                                                  style: GoogleFonts.dmSans(
+                                                    fontSize: 13,
+                                                    color: context
+                                                        .kColors
+                                                        .textSecondary,
+                                                  ),
+                                                ),
                                               ],
                                             ),
                                           ),
                                           const SizedBox(width: 12),
                                           // Deposit button (Figma Node 11:2015)
-                                          PillButton(
-                                            label: 'Deposit',
-                                            variant:
-                                                PillButtonVariant.secondary,
-                                            height: 46,
-                                            expand: false,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 19,
+                                          if (!isBought)
+                                            PillButton(
+                                              label: 'Deposit',
+                                              variant:
+                                                  PillButtonVariant.secondary,
+                                              height: 46,
+                                              expand: false,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 19,
+                                                  ),
+                                              borderRadius: 22,
+                                              fontSize: 14,
+                                              onPressed: () {
+                                                AppHaptics.lightImpact();
+                                                GoalDepositSheet.show(
+                                                  context,
+                                                  goal,
+                                                );
+                                              },
                                             ),
-                                            borderRadius: 22,
-                                            fontSize: 14,
-                                            onPressed: () {
-                                              AppHaptics.lightImpact();
-                                              GoalDepositSheet.show(
-                                                context,
-                                                goal,
-                                              );
-                                            },
-                                          ),
                                         ],
                                       ),
-                                      if (!goal.isFlexible &&
+                                      if (!isBought &&
+                                          !goal.isFlexible &&
                                           goal.remainingAmount > 0) ...[
                                         const SizedBox(height: 6),
                                         GoalCountSwitch(goal: goal),
@@ -499,7 +513,6 @@ class GoalsScreen extends ConsumerWidget {
                               ),
                             );
                           }),
-
                         ],
                       );
                     },

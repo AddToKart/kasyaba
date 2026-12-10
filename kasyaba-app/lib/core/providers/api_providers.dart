@@ -837,8 +837,13 @@ extension TransactionEntryStatus on TransactionEntry {
   /// Money set aside for a goal. It leaves the account it came from.
   bool get isGoalDeposit => type == 'goal_deposit';
 
-  /// Money moved from one place to another: a transfer or a goal deposit.
-  bool get isMovement => isTransfer || isGoalDeposit;
+  /// Money moved between two parts of the split, from [coveredFrom] to
+  /// [bucketKey]. The title says why.
+  bool get isPartMove => type == 'part_move';
+
+  /// Money moved from one place to another: a transfer, a goal deposit or a
+  /// move between parts.
+  bool get isMovement => isTransfer || isGoalDeposit || isPartMove;
 
   /// Where the money went, for a transfer or a goal deposit. The server
   /// titles them "Transfer to (wallet)" and "Deposit to (goal)".
@@ -954,9 +959,15 @@ class TransactionQueryFilter {
     this.fromDate,
     this.toDate,
     this.search,
+    this.everything = false,
   });
 
+  /// Load every matching entry, not one page. Activity adds them up, so a month
+  /// with more entries than a page would show totals that are too low.
+  final bool everything;
+
   TransactionQueryFilter copyWith({
+    bool? everything,
     int? page,
     int? limit,
     DateTime? fromDate,
@@ -971,6 +982,7 @@ class TransactionQueryFilter {
       fromDate: clearDates ? null : (fromDate ?? this.fromDate),
       toDate: clearDates ? null : (toDate ?? this.toDate),
       search: search == null ? this.search : (search.isEmpty ? null : search),
+      everything: everything ?? this.everything,
     );
   }
 }
@@ -1015,7 +1027,9 @@ Future<PaginatedTransactions> _loadTransactions(
 
   final Map<String, dynamic> params = {
     'page': filter.page,
-    'limit': filter.limit,
+    'limit': filter.everything ? 100 : filter.limit,
+    // Money moved between parts of the split is listed with the rest.
+    if (filter.everything) 'moves': '1',
   };
   if (filter.fromDate != null) {
     params['from'] = filter.fromDate!.toIso8601String().split('T')[0];
@@ -1035,8 +1049,23 @@ Future<PaginatedTransactions> _loadTransactions(
   );
 
   try {
-    final response = await dio.get('/transactions', queryParameters: params);
-    final rawItems = response.data['data'] as List<dynamic>? ?? [];
+    var response = await dio.get('/transactions', queryParameters: params);
+    final rawItems = [...response.data['data'] as List<dynamic>? ?? []];
+    if (filter.everything) {
+      final total = (response.data['meta']?['total'] as num?)?.toInt() ?? 0;
+      for (var page = 2; rawItems.length < total && page <= 100; page++) {
+        response = await dio.get(
+          '/transactions',
+          queryParameters: {...params, 'page': page},
+        );
+        final more = response.data['data'] as List<dynamic>? ?? [];
+        if (more.isEmpty) break;
+        rawItems.addAll(more);
+      }
+    }
+    // With everything loaded there is only the one page.
+    int pageSize(int count) =>
+        filter.everything && count > 0 ? count : filter.limit;
     final items = rawItems.map((raw) => raw as Map<String, dynamic>).map((
       item,
     ) {
@@ -1091,7 +1120,7 @@ Future<PaginatedTransactions> _loadTransactions(
     return PaginatedTransactions(
       items: combinedItems,
       page: filter.page,
-      limit: filter.limit,
+      limit: pageSize(totalCount + filteredPendingEntries.length),
       totalCount: totalCount + filteredPendingEntries.length,
     );
   } catch (_) {
@@ -1116,7 +1145,9 @@ Future<PaginatedTransactions> _loadTransactions(
               ? [...filteredPendingEntries, ...cachedItems]
               : cachedItems,
           page: filter.page,
-          limit: filter.limit,
+          limit: filter.everything && cachedTotal > 0
+              ? cachedTotal + filteredPendingEntries.length
+              : filter.limit,
           totalCount: cachedTotal + filteredPendingEntries.length,
         );
       } catch (_) {}

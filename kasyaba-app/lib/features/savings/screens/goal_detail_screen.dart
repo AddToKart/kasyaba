@@ -10,6 +10,7 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
+import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/percent.dart';
@@ -22,6 +23,7 @@ import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
+import '../../dashboard/widgets/split_cards.dart' show askAmount;
 import '../widgets/goal_deposit_sheet.dart';
 import '../widgets/goal_reserve_controls.dart';
 
@@ -48,6 +50,36 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
     return null;
   }
 
+  /// Records what the goal really cost. Its money is released first, so it is
+  /// taken from Savings once, not twice.
+  Future<void> _handleBought(SavingsGoal goal) async {
+    final price = await askAmount(
+      context,
+      title: 'How much did it cost?',
+      initial: goal.targetAmount,
+    );
+    if (price == null || !mounted) return;
+    try {
+      await ref
+          .read(splitActionsProvider)
+          .buyGoal(goalId: goal.id, amount: price);
+      if (mounted) {
+        KasyabaToast.showSuccess(
+          context,
+          'Enjoy your ${goal.name}!',
+          subtitle: '${CurrencyFormatter.format(price)} taken from Savings.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        KasyabaToast.showError(
+          context,
+          friendlyErrorMessage(e, fallback: 'Could not save the purchase.'),
+        );
+      }
+    }
+  }
+
   Future<void> _handleDelete(SavingsGoal goal) async {
     if (!ref.read(isOnlineProvider)) {
       KasyabaToast.showInfo(
@@ -59,8 +91,9 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
     final confirmed = await showKasyabaConfirmDialog(
       context,
       title: 'Delete ${goal.name}?',
-      message:
-          'This will delete the goal and its deposit tracking history. The money goes back to your Savings.',
+      message: goal.status == GoalStatus.completed
+          ? 'This will delete the goal and its deposit history. Your Savings stays as it is.'
+          : 'This will delete the goal and its deposit tracking history. The money goes back to your Savings.',
       confirmLabel: 'Delete',
       destructive: true,
     );
@@ -244,9 +277,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
                 textBaseline: TextBaseline.alphabetic,
                 children: [
                   Text(
-                    CurrencyFormatter.format(
-                      goal.currentAmount,
-                    ),
+                    CurrencyFormatter.format(goal.currentAmount),
                     style: GoogleFonts.bricolageGrotesque(
                       color: context.kColors.textPrimary,
                       fontSize: 32,
@@ -309,13 +340,17 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                goalPaceText(goal, profile),
+                goal.status == GoalStatus.completed
+                    ? 'Bought'
+                    : goalPaceText(goal, profile),
                 style: GoogleFonts.dmSans(
                   color: context.kColors.textSecondary,
                   fontSize: 14,
                 ),
               ),
-              if (!goal.isFlexible && remaining > 0) ...[
+              if (goal.status != GoalStatus.completed &&
+                  !goal.isFlexible &&
+                  remaining > 0) ...[
                 const SizedBox(height: 8),
                 GoalCountSwitch(goal: goal),
               ],
@@ -323,59 +358,60 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
           ),
         ),
         const SizedBox(height: 22),
-
-        // ── Details Section Header (Node 11:1915) ────────────────
-        Text(
-          'Details',
-          style: GoogleFonts.bricolageGrotesque(
-            color: context.kColors.textPrimary,
-            fontSize: 19,
-            fontWeight: FontWeight.bold,
+        if (goal.status != GoalStatus.completed) ...[
+          // ── Details Section Header (Node 11:1915) ────────────────
+          Text(
+            'Details',
+            style: GoogleFonts.bricolageGrotesque(
+              color: context.kColors.textPrimary,
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
+          const SizedBox(height: 10),
 
-        // ── Details Card (Node 11:1917) ──────────────────────────
-        KasyabaCard(
-          padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 13),
-          child: Column(
-            children: [
-              _DetailRow(
-                label: 'Remaining',
-                help: FormulaExamples.goalRemaining(
-                  goal.targetAmount,
-                  goal.currentAmount,
+          // ── Details Card (Node 11:1917) ──────────────────────────
+          KasyabaCard(
+            padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 13),
+            child: Column(
+              children: [
+                _DetailRow(
+                  label: 'Remaining',
+                  help: FormulaExamples.goalRemaining(
+                    goal.targetAmount,
+                    goal.currentAmount,
+                  ),
+                  value: CurrencyFormatter.format(remaining),
                 ),
-                value: CurrencyFormatter.format(remaining),
-              ),
-              Divider(color: context.kColors.divider, height: 16),
-              _DetailRow(label: 'Target date', value: targetDateStr),
-              Divider(color: context.kColors.divider, height: 16),
-              _DetailRow(
-                label: 'Save each pay',
-                help: goal.isFlexible
-                    ? null
-                    : FormulaExamples.goalPerPayday(
-                        remaining: remaining,
-                        paysLeft: paydaysLeft,
-                        perPayday: perPayday,
-                      ),
-                value: goal.isFlexible
-                    ? 'When you can'
-                    : CurrencyFormatter.format(perPayday),
-              ),
-              if (!goal.isFlexible) ...[
+                Divider(color: context.kColors.divider, height: 16),
+                _DetailRow(label: 'Target date', value: targetDateStr),
                 Divider(color: context.kColors.divider, height: 16),
                 _DetailRow(
-                  label: 'Pays left',
-                  help: FormulaExamples.paysLeft(paydaysLeft, targetDateTime),
-                  value: '$paydaysLeft',
+                  label: 'Save each pay',
+                  help: goal.isFlexible
+                      ? null
+                      : FormulaExamples.goalPerPayday(
+                          remaining: remaining,
+                          paysLeft: paydaysLeft,
+                          perPayday: perPayday,
+                        ),
+                  value: goal.isFlexible
+                      ? 'When you can'
+                      : CurrencyFormatter.format(perPayday),
                 ),
+                if (!goal.isFlexible) ...[
+                  Divider(color: context.kColors.divider, height: 16),
+                  _DetailRow(
+                    label: 'Pays left',
+                    help: FormulaExamples.paysLeft(paydaysLeft, targetDateTime),
+                    value: '$paydaysLeft',
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: 22),
+          const SizedBox(height: 22),
+        ],
 
         // ── Deposits Section Header (Node 11:1939) ───────────────
         Text(
@@ -392,15 +428,38 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
         _buildDeposits(detailAsync),
         const SizedBox(height: 24),
 
-        // ── Action Button 1: Deposit (Node 11:1947) ──────────────
-        PillButton(
-          label: 'Deposit',
-          onPressed: () {
-            AppHaptics.selectionClick();
-            showGoalDepositSheet(context, goal);
-          },
-        ),
-        const SizedBox(height: 12),
+        if (goal.status == GoalStatus.completed) ...[
+          Text(
+            'Bought. What it cost was taken from your Savings.',
+            key: const ValueKey('goal-bought-note'),
+            textAlign: TextAlign.center,
+            style: GoogleFonts.dmSans(
+              fontSize: 14,
+              color: context.kColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ] else ...[
+          // ── Action Button 1: Deposit (Node 11:1947) ──────────────
+          PillButton(
+            label: 'Deposit',
+            onPressed: () {
+              AppHaptics.selectionClick();
+              showGoalDepositSheet(context, goal);
+            },
+          ),
+          const SizedBox(height: 12),
+          if (ref.watch(allocationProvider).valueOrNull?.isConfigured ??
+              false) ...[
+            PillButton(
+              key: const ValueKey('goal-bought'),
+              label: 'I bought it',
+              variant: PillButtonVariant.secondary,
+              onPressed: isOnline ? () => _handleBought(goal) : null,
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
 
         if (!isOnline) ...[
           const NeedsInternetNotice(
@@ -411,16 +470,17 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
         ],
 
         // ── Action Button 2: Edit goal (Node 11:1949) ────────────
-        PillButton(
-          label: 'Edit goal',
-          variant: PillButtonVariant.secondary,
-          onPressed: isOnline
-              ? () {
-                  AppHaptics.selectionClick();
-                  context.push('/goals/new', extra: goal);
-                }
-              : null,
-        ),
+        if (goal.status != GoalStatus.completed)
+          PillButton(
+            label: 'Edit goal',
+            variant: PillButtonVariant.secondary,
+            onPressed: isOnline
+                ? () {
+                    AppHaptics.selectionClick();
+                    context.push('/goals/new', extra: goal);
+                  }
+                : null,
+          ),
         const SizedBox(height: 8),
 
         // ── Action Button 3: Delete goal (Node 11:1951) ──────────
@@ -495,9 +555,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
           final dateRaw = item['contributedAt']?.toString();
           final dt = calendarDay(dateRaw);
           final account = item['account'];
-          final fromName = account is Map
-              ? account['name']?.toString()
-              : null;
+          final fromName = account is Map ? account['name']?.toString() : null;
           final dateFmt = dt != null
               ? DateFormat('MMM d, yyyy').format(dt)
               : 'Unknown date';

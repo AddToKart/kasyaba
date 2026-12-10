@@ -257,7 +257,7 @@ class SplitSummary {
     if (entry.isGoalDeposit) {
       return savings == null ? null : 'from ${savings!.name}';
     }
-    if (entry.isTransfer) return null;
+    if (entry.isTransfer || entry.isPartMove) return null;
     final name = part(entry.coveredFrom ?? entry.bucketKey)?.name;
     if (name == null) return null;
     return entry.isExpense ? 'from $name' : 'to $name';
@@ -494,6 +494,17 @@ class SplitActions {
       },
     );
     _changed();
+  }
+
+  /// "I bought it": the goal's money is released and the price is spent from
+  /// Savings.
+  Future<void> buyGoal({required String goalId, required double amount}) async {
+    await _dio.post(
+      '/allocation/goals/$goalId/bought',
+      data: {'amount': amount.toStringAsFixed(2)},
+    );
+    _changed();
+    _ref.invalidate(goalDetailProvider(goalId));
   }
 
   Future<void> setPayBack(bool enabled) async {

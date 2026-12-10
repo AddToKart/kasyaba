@@ -14,6 +14,7 @@ import {
   ValidationError,
 } from "../../lib/errors";
 import { assertRestoreOwnership } from './restore-ownership';
+import { partKey, restoreSplit } from '../allocation/restore';
 import {
   deletionDateFrom,
   formatDeletionDate,
@@ -464,6 +465,8 @@ export async function exportUserData(userId: string) {
       },
       billTemplates: true,
       billInstances: true,
+      allocationPlans: true,
+      bucketMoves: true,
       financialSnapshots: true,
       financialAlerts: true,
     },
@@ -633,6 +636,7 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
 
       // 4. Expenses
       let restoredExpenses = 0;
+      const expenseIds: string[] = [];
       for (const exp of expenses) {
         if (!exp.id || exp.amount === undefined || !exp.accountId || !exp.categoryId) continue;
         await tx.expenseEntry.upsert({
@@ -645,6 +649,7 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
             spentAt: exp.spentAt ? new Date(exp.spentAt) : new Date(),
             status: exp.status ?? 'posted',
             notes: exp.notes,
+            bucketKey: partKey(exp.bucketKey),
           },
           create: {
             id: exp.id,
@@ -656,16 +661,29 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
             spentAt: exp.spentAt ? new Date(exp.spentAt) : new Date(),
             status: exp.status ?? 'posted',
             notes: exp.notes,
+            bucketKey: partKey(exp.bucketKey),
             createdAt: exp.createdAt ? new Date(exp.createdAt) : new Date(),
           },
         });
+        expenseIds.push(exp.id);
         restoredExpenses++;
       }
 
       // 5. Incomes
       let restoredIncomes = 0;
+      const incomeIds: string[] = [];
       for (const inc of incomes) {
         if (!inc.id || inc.amount === undefined || !inc.accountId) continue;
+        // A month has one pay. If another entry holds it now, this one comes
+        // back without it.
+        let payPeriod = parseDate(inc.payPeriod) ?? undefined;
+        if (payPeriod) {
+          const taken = await tx.incomeEntry.findFirst({
+            where: { userId, payPeriod, NOT: { id: inc.id } },
+            select: { id: true },
+          });
+          if (taken) payPeriod = undefined;
+        }
         await tx.incomeEntry.upsert({
           where: { id: inc.id },
           update: {
@@ -675,6 +693,7 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
             receivedAt: inc.receivedAt ? new Date(inc.receivedAt) : new Date(),
             status: inc.status ?? 'posted',
             notes: inc.notes,
+            bucketKey: partKey(inc.bucketKey),
           },
           create: {
             id: inc.id,
@@ -685,9 +704,12 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
             receivedAt: inc.receivedAt ? new Date(inc.receivedAt) : new Date(),
             status: inc.status ?? 'posted',
             notes: inc.notes,
+            bucketKey: partKey(inc.bucketKey),
+            payPeriod,
             createdAt: inc.createdAt ? new Date(inc.createdAt) : new Date(),
           },
         });
+        incomeIds.push(inc.id);
         restoredIncomes++;
       }
 
@@ -721,6 +743,12 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
       // 7. Goals
       let restoredGoals = 0;
       const restoredGoalIds = new Set<string>();
+      // A goal bought since the backup stays bought: its price is already spent.
+      const bought = new Set(
+        (await tx.savingsGoal.findMany({ where: { userId, status: 'completed' }, select: { id: true } })).map(
+          (goal) => goal.id,
+        ),
+      );
       for (const g of goals) {
         if (!g.id || !g.name || g.targetAmount === undefined) continue;
         await tx.savingsGoal.upsert({
@@ -732,7 +760,7 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
             ...(typeof g.category === 'string'
               ? { category: g.category.slice(0, 100) }
               : {}),
-            status: g.status ?? 'active',
+            status: bought.has(g.id) ? 'completed' : (g.status ?? 'active'),
           },
           create: {
             id: g.id,
@@ -857,6 +885,7 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
             endsOn,
             reminderLeadDays,
             isActive: bill.isActive ?? true,
+            bucketKey: partKey(bill.bucketKey),
           },
           create: {
             id: bill.id,
@@ -871,11 +900,15 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
             endsOn,
             reminderLeadDays,
             isActive: bill.isActive ?? true,
+            bucketKey: partKey(bill.bucketKey),
             createdAt: bill.createdAt ? new Date(bill.createdAt) : new Date(),
           },
         });
         restoredBills++;
       }
+
+      // 11. The monthly split: plans, money moved between parts.
+      const split = await restoreSplit(tx, userId, source, { expenseIds, incomeIds });
 
       return {
         restoredAt: new Date().toISOString(),
@@ -889,6 +922,8 @@ export async function restoreUserData(userId: string, input: RestoreInput) {
           contributions: restoredContributions,
           budgets: restoredBudgets,
           bills: restoredBills,
+          plans: split.plans,
+          moves: split.moves,
         },
       };
     },
