@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kasyaba/app/theme/app_theme.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
+import 'package:kasyaba/core/providers/kasya_history_provider.dart';
 import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
 import 'package:kasyaba/features/kasyaba/screens/kasya_history_screen.dart';
 
@@ -29,7 +30,9 @@ Future<GoRouter> _open(WidgetTester tester, String start) async {
       ),
       GoRoute(
         path: kasyaCheckRoute,
-        builder: (context, state) => const KasyaCheckScreen(),
+        builder: (context, state) => KasyaCheckScreen(
+          again: state.extra as KasyaHistoryEntry?,
+        ),
       ),
       GoRoute(
         path: kasyaHistoryRoute,
@@ -85,11 +88,39 @@ void main() {
     await qaSettle(tester);
     await tester.tap(find.byKey(const ValueKey('kasya-history-link')));
     await qaSettle(tester);
-    expect(find.text('Things you checked with KasyaBa?'), findsOneWidget);
+    expect(find.text('Tap one to check it again.'), findsOneWidget);
     expect(find.byKey(const ValueKey('history-empty')), findsOneWidget);
 
     await tester.tap(find.byTooltip('Back'));
     await qaSettle(tester);
     expect(find.text('How much is it?'), findsOneWidget);
+  });
+
+  testWidgets('a check in History can be tried again', (tester) async {
+    await _open(tester, '/planning');
+    await tester.enterText(find.byKey(const ValueKey('kasya-amount')), '600');
+    await tester.enterText(find.byKey(const ValueKey('kasya-item')), 'Shoes');
+    await tester.pump();
+    await tester.tap(find.text('Savings'));
+    await qaSettle(tester);
+    await tester.tap(find.text('Check it'));
+    await qaSettle(tester);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await qaSettle(tester);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('kasya-history-link')));
+    await tester.tap(find.byKey(const ValueKey('kasya-history-link')));
+    await qaSettle(tester);
+    await tester.tap(find.textContaining('Shoes'));
+    await qaSettle(tester);
+
+    // Back on the form, filled in, with the same part chosen.
+    expect(find.text('How much is it?'), findsOneWidget);
+    expect(find.text('Shoes'), findsOneWidget);
+    expect(find.text('600'), findsOneWidget);
+    expect(find.text('₱25,000.00 in Savings now'), findsOneWidget);
+    await tester.tap(find.text('Check it'));
+    await qaSettle(tester);
+    expect(find.text('Kasya.'), findsOneWidget);
   });
 }

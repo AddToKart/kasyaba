@@ -19,6 +19,12 @@ class KasyaHistoryEntry {
   final DateTime checkedAt;
   final bool isInstallment;
 
+  /// What the check was made with, so it can be tried again. Checks saved by
+  /// earlier builds do not have these.
+  final String? partKey;
+  final int? months;
+  final double? interest;
+
   const KasyaHistoryEntry({
     required this.id,
     required this.item,
@@ -27,6 +33,9 @@ class KasyaHistoryEntry {
     required this.date,
     required this.checkedAt,
     this.isInstallment = false,
+    this.partKey,
+    this.months,
+    this.interest,
   });
 
   Map<String, dynamic> toJson() => {
@@ -37,6 +46,9 @@ class KasyaHistoryEntry {
     'date': date.toIso8601String(),
     'checkedAt': checkedAt.toIso8601String(),
     'installment': isInstallment,
+    'part': ?partKey,
+    'months': ?months,
+    'interest': ?interest,
   };
 
   static KasyaHistoryEntry? fromJson(Object? raw) {
@@ -61,6 +73,11 @@ class KasyaHistoryEntry {
       date: date,
       checkedAt: checkedAt,
       isInstallment: raw['installment'] == true,
+      partKey: raw['part'] is String ? raw['part'] as String : null,
+      months: raw['months'] is int ? raw['months'] as int : null,
+      interest: raw['interest'] is num
+          ? (raw['interest'] as num).toDouble()
+          : null,
     );
   }
 }

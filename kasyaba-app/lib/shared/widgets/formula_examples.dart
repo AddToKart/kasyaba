@@ -31,13 +31,18 @@ abstract final class FormulaExamples {
         CurrencyFormatter.toCentavos(whole),
   );
 
-  static FormulaHelp kasyaVerdict(KasyaCheck check, {String? subject}) {
+  /// [from] is the part the purchase would come out of.
+  static FormulaHelp kasyaVerdict(
+    KasyaCheck check, {
+    String? subject,
+    String from = 'Savings',
+  }) {
     final what = subject ?? 'the cost';
     final available = check.safeCash > 0 ? check.safeCash : 0.0;
     if (available <= 0) {
       return Formulas.kasyaVerdict.withExample([
         '${_m(check.costToday)} $what',
-        'Nothing is in Savings, so nothing can be spent.',
+        'Nothing is in $from, so nothing can be spent.',
         '= Hindi kasya',
       ]);
     }
@@ -50,7 +55,7 @@ abstract final class FormulaExamples {
     };
     return Formulas.kasyaVerdict.withExample([
       '${_m(check.costToday)} $what',
-      '÷ ${_m(available)} in Savings',
+      '÷ ${_m(available)} in $from',
       '× 100 = $exact%',
       if (shown != null && exact != '$shown')
         'Shown as $shown%, so the number matches the answer.',
@@ -58,10 +63,13 @@ abstract final class FormulaExamples {
     ]);
   }
 
-  static FormulaHelp leftAfterBuying(KasyaCheck check) {
+  static FormulaHelp leftAfterBuying(
+    KasyaCheck check, {
+    String from = 'Savings',
+  }) {
     final available = check.safeCash > 0 ? check.safeCash : 0.0;
     return Formulas.leftAfterBuying.withExample([
-      '${_m(available)} in Savings',
+      '${_m(available)} in $from',
       _less(check.costToday, 'paid now'),
       check.shortBy > 0
           ? '= −${_m(check.shortBy)}, so you are short by ${_m(check.shortBy)}'
@@ -162,8 +170,8 @@ abstract final class FormulaExamples {
         '= ${_m(9000)} left',
       ]),
       Formulas.leftToSpend.withExample([
-        '${_m(0)} left in Bills',
-        '+ ${_m(12000)} left in Extras',
+        '${_m(0)} left in Recurring bills',
+        '+ ${_m(12000)} left in Personal spending',
         '= ${_m(12000)}',
       ]),
       Formulas.perDay.withExample([
@@ -177,8 +185,8 @@ abstract final class FormulaExamples {
         '= 15 days',
       ]),
       Formulas.payBack.withExample([
-        '${_m(300)} taken for Extras',
-        '+ ${_m(200)} taken for Bills',
+        '${_m(300)} taken for Personal spending',
+        '+ ${_m(200)} taken for Recurring bills',
         '= ${_m(500)}',
       ]),
       kasyaVerdict(phone, subject: 'phone'),

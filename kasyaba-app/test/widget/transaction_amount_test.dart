@@ -62,9 +62,9 @@ void main() {
     // No keypad of the app's own: the field takes the phone's keyboard.
     expect(find.text('7'), findsNothing);
     await _typeAmount(tester, '1000.50');
-    // It comes out of Wants: ₱1,200.00 − ₱1,000.50, to the centavo.
+    // It comes out of Personal spending: ₱1,200.00 − ₱1,000.50, to the centavo.
     expect(
-      find.text('From Wants: ₱1,200.00 → ₱199.50'),
+      find.text('From Personal spending: ₱1,200.00 → ₱199.50'),
       findsOneWidget,
     );
 

@@ -276,17 +276,6 @@ class Category with _$Category {
       _$CategoryFromJson(json);
 }
 
-/// The server's Amortization category, loading the list first if needed. Null
-/// when it cannot be loaded, or the server does not have it yet.
-Future<Category?> findAmortizationCategory(WidgetRef ref) async {
-  try {
-    final categories = await ref.read(categoriesProvider.future);
-    return categories.where((c) => c.name == 'Amortization').firstOrNull;
-  } catch (_) {
-    return null;
-  }
-}
-
 final List<Category> defaultCategoriesList = [
   Category(id: 'cat_food', name: 'Food & Dining', iconKey: 'restaurant'),
   Category(

@@ -849,7 +849,7 @@ class PasswordStrengthBar extends StatelessWidget {
     final colors = context.kColors;
     final (color, label, filled) = switch (strength) {
       PasswordStrength.weak => (colors.danger, 'Weak', 1),
-      _ => (colors.success, 'Strong', 4),
+      _ => (colors.success, 'Strong', 2),
     };
 
     Widget rule(String text, bool met) => Semantics(
@@ -887,11 +887,11 @@ class PasswordStrengthBar extends StatelessWidget {
           children: [
             Expanded(
               child: Row(
-                children: List.generate(4, (index) {
+                children: List.generate(2, (index) {
                   return Expanded(
                     child: Container(
                       height: 4,
-                      margin: EdgeInsets.only(right: index < 3 ? 4 : 0),
+                      margin: EdgeInsets.only(right: index < 1 ? 4 : 0),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(2),
                         color: index < filled ? color : colors.cardBorder,

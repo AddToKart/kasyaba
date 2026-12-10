@@ -1,3 +1,5 @@
+import 'support/qa_harness.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -130,11 +132,11 @@ void main() {
     expect(find.text('3 days before'), findsOneWidget);
     expect(find.text('1 week before'), findsOneWidget);
 
-    // Five quick picks, then "Others"; no category and no "Pay from".
-    for (final name in ['Rent', 'Electricity', 'Water', 'Internet', 'Phone plan']) {
-      expect(find.text(name), findsOneWidget, reason: name);
+    // The name is typed: no quick picks, no category and no "Pay from".
+    for (final name in ['Rent', 'Electricity', 'Water', 'Internet', 'Others']) {
+      expect(find.text(name), findsNothing, reason: name);
     }
-    expect(find.text('Others'), findsOneWidget);
+    expect(find.byKey(const ValueKey('bill-name')), findsOneWidget);
     expect(find.text('Category'), findsNothing);
     expect(find.text('Select category'), findsNothing);
     expect(find.text('Pay from'), findsNothing);
@@ -143,5 +145,40 @@ void main() {
 
     // Verify Save bill CTA
     expect(find.text('Save bill'), findsOneWidget);
+  });
+
+  testWidgets('coming up is dates for next month only, paid is the month', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    BillItem bill(String name, int monthsAhead, {String status = 'upcoming'}) =>
+        BillItem(
+          id: name,
+          name: name,
+          amount: 500,
+          dueDate: DateTime(now.year, now.month + monthsAhead, 15),
+          status: status,
+          recurrence: 'monthly',
+        );
+    await QaHarness().pumpScreen(
+      tester,
+      const BillsScreen(),
+      overrides: qaDefaultDataOverrides(
+        bills: [
+          bill('Water', 1),
+          bill('Internet', 2),
+          bill('Rent', 0, status: 'paid'),
+        ],
+      ),
+      viewport: const Size(420, 2000),
+    );
+    await qaSettle(tester);
+
+    final next = DateTime(now.year, now.month + 1, 15);
+    expect(find.text(DateFormat('MMM d').format(next)), findsOneWidget);
+    expect(find.text(DateFormat('MMMM').format(now)), findsOneWidget);
+    // Two months ahead is not listed yet.
+    expect(find.text('Internet'), findsNothing);
+    expect(find.textContaining('repeats'), findsNothing);
   });
 }

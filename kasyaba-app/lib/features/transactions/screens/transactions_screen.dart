@@ -1068,18 +1068,19 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  // Wraps, so a long part name drops under the title.
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 3,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Flexible(
-                        child: Text(
-                          t.displayTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: _strong(15.5),
-                        ),
+                      Text(
+                        t.displayTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _strong(15.5),
                       ),
-                      if (tag != null) ...[
-                        const SizedBox(width: 6),
+                      if (tag != null)
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
@@ -1091,9 +1092,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           ),
                           child: Text(tag, style: _strong(10.5, tagColor)),
                         ),
-                      ],
-                      if (partNote != null) ...[
-                        const SizedBox(width: 6),
+                      if (partNote != null)
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
@@ -1117,7 +1116,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             ),
                           ),
                         ),
-                      ],
                     ],
                   ),
                   const SizedBox(height: 3),

@@ -111,7 +111,7 @@ void main() {
     await _pumpActivity(tester, harness);
 
     expect(find.byKey(const ValueKey('move-m1')), findsOneWidget);
-    expect(find.text('Savings → Wants'), findsOneWidget);
+    expect(find.text('Savings → Personal spending'), findsOneWidget);
     expect(find.text('To make up what was short'), findsOneWidget);
     // Neither income nor spending.
     expect(find.textContaining('510'), findsNothing);

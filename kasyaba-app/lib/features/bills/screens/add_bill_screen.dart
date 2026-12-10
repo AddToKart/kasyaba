@@ -10,7 +10,6 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
-import '../../../core/providers/onboarding_provider.dart';
 import '../../../core/utils/bill_schedule.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
@@ -46,18 +45,6 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
   String _remindMe = '1 day before';
   bool _isSubmitting = false;
 
-  /// "Others" is chosen: the bill's name is typed instead of tapped.
-  bool _others = false;
-
-  static const List<String> _commonBills = [
-    'Rent',
-    'Electricity',
-    'Water',
-    'Internet',
-    'Phone plan',
-    'Tuition',
-  ];
-
   static const List<String> _repeatOptions = [
     'Monthly',
     'Weekly',
@@ -76,44 +63,6 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
     '3 days before': 3,
     '1 week before': 7,
   };
-
-  /// Five names to tap. The bills picked during setup come first, until each
-  /// one has been added.
-  List<String> _nameSuggestions() {
-    final added = {
-      for (final bill
-          in ref.watch(billsProvider).valueOrNull ?? const <BillItem>[])
-        bill.name.trim().toLowerCase(),
-    };
-    final picked = [
-      for (final name
-          in ref.watch(onboardingBillsProvider).valueOrNull ?? const <String>[])
-        if (!added.contains(name.toLowerCase())) name,
-    ];
-    return [
-      ...picked,
-      ..._commonBills.where((name) => !picked.contains(name)),
-    ].take(5).toList();
-  }
-
-  void _pickName(String name) {
-    AppHaptics.selectionClick();
-    setState(() {
-      _others = false;
-      _nameController.text = name;
-    });
-  }
-
-  void _chooseOthers() {
-    AppHaptics.selectionClick();
-    setState(() {
-      _others = true;
-      // A tapped name is not carried into the typed one.
-      if (_nameSuggestions().contains(_nameController.text.trim())) {
-        _nameController.clear();
-      }
-    });
-  }
 
   /// How the chosen repeat is sent to the server.
   String get _recurrence => switch (_repeats.toLowerCase()) {
@@ -136,10 +85,9 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
   @override
   void initState() {
     super.initState();
-    final initial = (widget.initialName ?? '').trim();
-    _nameController = TextEditingController(text: initial);
-    // A name that is not one of the common ones is shown in the Others box.
-    _others = initial.isNotEmpty && !_commonBills.contains(initial);
+    _nameController = TextEditingController(
+      text: (widget.initialName ?? '').trim(),
+    );
   }
 
   @override
@@ -241,8 +189,6 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
     final colors = context.kColors;
     final isOnline = ref.watch(isOnlineProvider);
 
-    final suggestions = _nameSuggestions();
-
     return KasyabaPopupForm(
       title: 'New bill',
       onClose: _handleClose,
@@ -262,18 +208,28 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
         ),
         const SizedBox(height: 14),
 
-        PopupQuickPicks(
-          label: 'BILL',
-          options: suggestions,
-          controller: _nameController,
-          othersOpen: _others,
-          onPick: _pickName,
-          onOthers: _chooseOthers,
-          onTyped: (_) => setState(() {}),
-          nameFieldKey: const ValueKey('bill-name'),
-          nameLabel: 'Name',
-          nameHint: 'e.g. Gym, Cable TV',
-          maxLength: kMaxNameLength,
+        PopupRowCard(
+          label: 'Name',
+          child: TextField(
+            key: const ValueKey('bill-name'),
+            controller: _nameController,
+            maxLength: kMaxNameLength,
+            textCapitalization: TextCapitalization.sentences,
+            style: GoogleFonts.dmSans(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: colors.textPrimary,
+            ),
+            decoration: InputDecoration(
+              isDense: true,
+              counterText: '',
+              hintText: 'Type a name',
+              hintStyle: GoogleFonts.dmSans(
+                fontSize: 16,
+                color: colors.textSecondary,
+              ),
+            ),
+          ),
         ),
         const SizedBox(height: 14),
 

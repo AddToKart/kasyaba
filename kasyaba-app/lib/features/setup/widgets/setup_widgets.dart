@@ -224,7 +224,10 @@ Future<void> showMonthlyPayGuide(BuildContext context) {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(sum, style: setupMuted(sheetContext, 13)),
+                          child: Text(
+                            'For example: $sum',
+                            style: setupMuted(sheetContext, 13),
+                          ),
                         ),
                         Text(
                           '= ${CurrencyFormatter.format(answer, decimalDigits: 0)}',

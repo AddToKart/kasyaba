@@ -162,7 +162,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         const SizedBox(height: 8),
         Text(
           'Tell us your monthly pay and bills, then split what is left into '
-          'Bills, Savings and Extras.',
+          'Recurring bills, Savings and Personal spending.',
           style: setupMuted(context, 14),
         ),
         const SizedBox(height: 16),

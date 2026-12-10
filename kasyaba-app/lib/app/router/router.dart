@@ -13,6 +13,7 @@ import '../../features/transactions/screens/add_transaction_screen.dart';
 import '../../features/plan/screens/plan_screen.dart';
 import '../../features/setup/screens/setup_screen.dart';
 import '../../features/setup/screens/my_setup_screen.dart';
+import '../../core/providers/kasya_history_provider.dart';
 import '../../core/providers/onboarding_provider.dart';
 import '../../features/kasyaba/screens/kasya_check_screen.dart';
 import '../../features/kasyaba/screens/kasya_history_screen.dart';
@@ -172,7 +173,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) =>
                 MotionPageTransitions.slideUpTransition(
                   key: state.pageKey,
-                  child: const KasyaCheckScreen(),
+                  child: KasyaCheckScreen(
+                    again: state.extra is KasyaHistoryEntry
+                        ? state.extra as KasyaHistoryEntry
+                        : null,
+                  ),
                 ),
           ),
           // Budgets, Goals and Bills are the three segments of the Plan tab.

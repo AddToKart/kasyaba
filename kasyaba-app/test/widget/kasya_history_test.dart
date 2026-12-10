@@ -149,7 +149,7 @@ void main() {
         _entry('Laptop', 30000, KasyaVerdict.hindiKasya, date: DateTime(2027, 12, 24)),
       ]);
       expect(find.text('History'), findsOneWidget);
-      expect(find.text('Things you checked with KasyaBa?'), findsOneWidget);
+      expect(find.text('Tap one to check it again.'), findsOneWidget);
       expect(find.text('DECEMBER 2026'), findsOneWidget);
       expect(find.text('3 checks'), findsOneWidget);
       for (final v in ['kasya', 'medyoKasya', 'hindiKasya']) {

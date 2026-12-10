@@ -11,6 +11,7 @@ import '../../../core/utils/kasya_verdict.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../data/purchase_presets.dart';
+import 'kasya_check_screen.dart';
 
 const String kasyaHistoryRoute = '/planning/history';
 
@@ -29,12 +30,10 @@ List<DateTime> historyMonths(List<KasyaHistoryEntry> entries) {
 List<KasyaHistoryEntry> historyIn(
   List<KasyaHistoryEntry> entries,
   DateTime month,
-) =>
-    [
-      for (final e in entries)
-        if (e.checkedAt.year == month.year && e.checkedAt.month == month.month)
-          e,
-    ]..sort((a, b) => b.checkedAt.compareTo(a.checkedAt));
+) => [
+  for (final e in entries)
+    if (e.checkedAt.year == month.year && e.checkedAt.month == month.month) e,
+]..sort((a, b) => b.checkedAt.compareTo(a.checkedAt));
 
 /// How many pages [count] checks take.
 int historyPages(int count) =>
@@ -53,10 +52,20 @@ IconData purchaseIcon(String item) {
   if (has(['laptop', 'computer', 'tablet', 'pc'])) {
     return Icons.laptop_mac_rounded;
   }
-  if (has(['cooker', 'fridge', 'refrigerator', 'washing', 'aircon', 'tv', 'fan'])) {
+  if (has([
+    'cooker',
+    'fridge',
+    'refrigerator',
+    'washing',
+    'aircon',
+    'tv',
+    'fan',
+  ])) {
     return Icons.kitchen_rounded;
   }
-  if (has(['motor', 'bike', 'bicycle', 'car'])) return Icons.two_wheeler_rounded;
+  if (has(['motor', 'bike', 'bicycle', 'car'])) {
+    return Icons.two_wheeler_rounded;
+  }
   return Icons.shopping_bag_outlined;
 }
 
@@ -79,9 +88,7 @@ String historyNote(KasyaHistoryEntry entry, DateTime today) {
   final isToday = !day.isAfter(DateTime(today.year, today.month, today.day));
   final date = DateFormat('MMM d').format(day);
   if (entry.verdict == KasyaVerdict.kasya) {
-    return isToday
-        ? 'You can buy it today'
-        : 'You plan to buy it on $date';
+    return isToday ? 'You can buy it today' : 'You plan to buy it on $date';
   }
   return isToday ? 'Check again before you buy' : 'Check again on $date';
 }
@@ -103,9 +110,14 @@ class _KasyaHistoryScreenState extends ConsumerState<KasyaHistoryScreen> {
     final colors = context.kColors;
     final all = ref.watch(kasyaHistoryProvider);
     final months = historyMonths(all);
-    final monthIndex = _monthIndex.clamp(0, months.isEmpty ? 0 : months.length - 1);
+    final monthIndex = _monthIndex.clamp(
+      0,
+      months.isEmpty ? 0 : months.length - 1,
+    );
     final month = months.isEmpty ? DateTime.now() : months[monthIndex];
-    final entries = months.isEmpty ? const <KasyaHistoryEntry>[] : historyIn(all, month);
+    final entries = months.isEmpty
+        ? const <KasyaHistoryEntry>[]
+        : historyIn(all, month);
     final pages = historyPages(entries.length);
     final page = _page.clamp(0, pages - 1);
     final shown = entries
@@ -160,7 +172,7 @@ class _KasyaHistoryScreenState extends ConsumerState<KasyaHistoryScreen> {
                           ),
                         ),
                         Text(
-                          'Things you checked with KasyaBa?',
+                          'Tap one to check it again.',
                           style: GoogleFonts.dmSans(
                             fontSize: 13,
                             color: colors.textSecondary,
@@ -259,13 +271,17 @@ class _KasyaHistoryScreenState extends ConsumerState<KasyaHistoryScreen> {
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(color: colors.cardBorder),
                   ),
-                  child: Column(
-                    children: [
-                      for (final (i, entry) in shown.indexed) ...[
-                        if (i > 0) Container(height: 1, color: colors.divider),
-                        _HistoryRow(entry: entry),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Column(
+                      children: [
+                        for (final (i, entry) in shown.indexed) ...[
+                          if (i > 0)
+                            Container(height: 1, color: colors.divider),
+                          _HistoryRow(entry: entry),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
                 if (pages > 1) ...[
@@ -390,65 +406,70 @@ class _HistoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.kColors;
     final color = verdictColorOf(context, entry.verdict);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: colors.canvas.withValues(alpha: 0.5),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              purchaseIcon(entry.item),
-              size: 20,
-              color: colors.textPrimary,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${entry.item} · ${CurrencyFormatter.format(entry.amount)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.dmSans(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                Text(
-                  historyNote(entry, DateTime.now()),
-                  style: GoogleFonts.dmSans(
-                    fontSize: 13,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: color),
-            ),
-            child: Text(
-              verdictLabelOf(entry.verdict),
-              style: GoogleFonts.dmSans(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: color,
+    // Tapping a check opens it in KasyaBa? again, ready to be re-run.
+    return InkWell(
+      key: ValueKey('history-entry-${entry.id}'),
+      onTap: () => context.pushReplacement(kasyaCheckRoute, extra: entry),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.canvas.withValues(alpha: 0.5),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                purchaseIcon(entry.item),
+                size: 20,
+                color: colors.textPrimary,
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${entry.item} · ${CurrencyFormatter.format(entry.amount)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.dmSans(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    historyNote(entry, DateTime.now()),
+                    style: GoogleFonts.dmSans(
+                      fontSize: 13,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: color),
+              ),
+              child: Text(
+                verdictLabelOf(entry.verdict),
+                style: GoogleFonts.dmSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

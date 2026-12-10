@@ -587,8 +587,8 @@ PlanningOverview qaDefaultPlanningOverview() {
   );
 }
 
-/// The server's answer for a user with a split: ₱100,000 on the 30th, Needs
-/// 65%, Savings 25%, Wants 10%, pay confirmed.
+/// The server's answer for a user with a split: ₱100,000 on the 30th, Recurring
+/// bills 65%, Savings 25%, Personal spending 10%, pay confirmed.
 Map<String, dynamic> qaSplitJson({
   bool paid = true,
   double needsLeft = 0,
@@ -619,9 +619,9 @@ Map<String, dynamic> qaSplitJson({
   String day(DateTime d) => d.toIso8601String().substring(0, 10);
   final payday = DateTime(now.year, now.month + 1, 28);
   final parts = [
-    part('needs', 'Needs', 65, 65000, needsLeft),
+    part('needs', 'Recurring bills', 65, 65000, needsLeft),
     part('savings', 'Savings', 25, 25000, savingsLeft),
-    part('wants', 'Wants', 10, 10000, wantsLeft, 8800),
+    part('wants', 'Personal spending', 10, 10000, wantsLeft, 8800),
   ];
   return <String, dynamic>{
     'configured': true,

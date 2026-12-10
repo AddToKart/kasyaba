@@ -18,7 +18,7 @@ void main() {
 
     expect(find.text('Left to spend'), findsOneWidget);
     expect(find.text('How we calculate'), findsOneWidget);
-    expect(find.text('+ left in Extras'), findsOneWidget);
+    expect(find.text('+ left in Personal spending'), findsOneWidget);
   });
 
   testWidgets('"How we calculate" lists every formula and can be searched', (

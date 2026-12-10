@@ -234,7 +234,11 @@ abstract final class Formulas {
   static const leftToSpend = FormulaHelp(
     title: 'Left to spend',
     meaning: 'What you can spend until payday. Savings is never counted.',
-    formula: ['Left in Bills', '+ left in Extras', '+ left in your other parts'],
+    formula: [
+      'Left in Recurring bills',
+      '+ left in Personal spending',
+      '+ left in your other parts',
+    ],
     note: 'Bills are taken out first.',
   );
 
@@ -296,23 +300,23 @@ abstract final class Formulas {
 
   static const kasyaVerdict = FormulaHelp(
     title: 'Kasya, Medyo kasya, Hindi kasya',
-    meaning: 'Whether your Savings covers a purchase.',
+    meaning: 'Whether the money you pay from covers a purchase.',
     formula: [
-      'Cost \u00f7 your Savings on that day',
+      'Cost \u00f7 your Personal spending or Savings on that day',
       'Up to 50% \u2192 Kasya',
       'Up to 100% \u2192 Medyo kasya',
       'More than 100% \u2192 Hindi kasya',
     ],
     note:
-        'For a later date, the Savings share of each payday before it is '
+        'For a later date, that part\u2019s share of each payday before it is '
         'added, less monthly payments still running. A monthly installment '
-        'is also compared with what goes to Savings each month.',
+        'is also compared with what goes to it each month.',
   );
 
   static const leftAfterBuying = FormulaHelp(
     title: 'Left after buying',
-    meaning: 'What is left in Savings once you pay the first amount.',
-    formula: ['Your Savings on that day \u2212 what you pay'],
+    meaning: 'What is left once you pay the first amount.',
+    formula: ['What you pay from, on that day \u2212 what you pay'],
     note: 'If this is below zero, it shows as "Short by".',
   );
 

@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/api/api_client.dart';
-import '../../../core/api/category_resolver.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/allocation_provider.dart';
@@ -25,42 +24,37 @@ import '../../transactions/widgets/category_picker_sheet.dart'
     show CategoryChoicePill;
 import '../widgets/setup_widgets.dart';
 
-const List<String> _salaryBills = [
-  'Rent',
-  'Electricity',
-  'Water',
-  'Internet',
-  'Phone plan',
-  'Loan payment',
-  'Subscriptions',
-  'Insurance',
-];
-
-const List<String> _studentBills = [
-  'Tuition',
-  'Dorm or boarding',
-  'Load and data',
-  'Internet',
-  'Subscriptions',
-  'Org fees',
-];
-
 enum _Page { who, income, bills, split, done, review }
 
+/// One row of the bills page, typed into directly.
 class _Bill {
-  _Bill({
-    this.templateId,
-    required this.name,
-    required this.amount,
-    required this.day,
-  });
+  _Bill({this.templateId, String name = '', String amount = '', this.day = 1})
+    : nameText = TextEditingController(text: name),
+      amountText = TextEditingController(text: amount);
 
   /// Set for a bill already saved.
   final String? templateId;
-  String name;
-  double amount;
+  final TextEditingController nameText;
+  final TextEditingController amountText;
   int day;
+
+  String get name => nameText.text.trim();
+
+  double get amount =>
+      double.tryParse(amountText.text.replaceAll(',', '').trim()) ?? 0;
+
+  /// A row nothing was typed in. A saved bill emptied out is not one: it has
+  /// to be filled in again or removed.
+  bool get isBlank => templateId == null && name.isEmpty && amount == 0;
+
+  void dispose() {
+    nameText.dispose();
+    amountText.dispose();
+  }
 }
+
+/// A saved bill as it was when setup opened.
+typedef _Saved = ({String? templateId, String name, double amount, int day});
 
 class _Part {
   _Part({
@@ -105,19 +99,21 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   int _index = 0;
   IncomeType? _incomeType;
   final _income = TextEditingController();
-  int _payday = 30;
+
+  /// Pay arrives on the 30th, or the last day of a shorter month.
+  static const int _payday = 30;
   final List<_Bill> _bills = [];
+
+  /// The row just added, so the keyboard opens on it.
+  _Bill? _focusBill;
   final List<_Part> _parts = [
-    _Part(key: 'needs', name: 'Bills', kind: kNeeds),
+    _Part(key: 'needs', name: kNeedsName, kind: kNeeds),
     _Part(key: 'savings', name: 'Savings', kind: kSavings),
-    _Part(key: 'wants', name: 'Extras', kind: kWants),
+    _Part(key: 'wants', name: kWantsName, kind: kWants),
   ];
 
-  /// What the first test builds called these parts.
-  static const _oldNames = {'Needs': 'Bills', 'Wants': 'Extras'};
-
   /// Bills already due this month that were not paid yet.
-  final Set<int> _stillUnpaid = {};
+  final Set<_Bill> _stillUnpaid = {};
   bool _gotPaid = false;
   bool _startNow = false;
   bool _loading = false;
@@ -125,7 +121,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   // What was saved before, when editing.
   SplitSummary? _before;
-  List<_Bill> _savedBills = const [];
+  List<_Saved> _savedBills = const [];
 
   /// Weekly, every-2-weeks and one-time bills, as a monthly figure. They are
   /// changed in Plan, but Bills still has to cover them.
@@ -153,7 +149,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   Future<void> _bringBills() async {
     try {
       final templates = await _templates();
-      if (mounted) setState(() => _readBills(templates));
+      if (mounted) {
+        setState(() {
+          _readBills(templates);
+          _savedBills = _snapshot();
+        });
+      }
     } catch (_) {
       // They can still be added by hand.
     }
@@ -162,7 +163,15 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   static double _aMonth(double amount, int timesAYear) =>
       (CurrencyFormatter.toCentavos(amount) * timesAYear + 11) ~/ 12 / 100;
 
+  List<_Saved> _snapshot() => [
+    for (final b in _bills)
+      (templateId: b.templateId, name: b.name, amount: b.amount, day: b.day),
+  ];
+
   void _readBills(List<Map<String, dynamic>> templates) {
+    for (final bill in _bills) {
+      bill.dispose();
+    }
     _bills.clear();
     _otherBills = 0;
     for (final t in templates) {
@@ -174,7 +183,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             _Bill(
               templateId: t['id'].toString(),
               name: t['name'].toString(),
-              amount: amount,
+              amount: _plain(amount),
               day: (t['dayOfMonth'] as num?)?.toInt() ?? starts?.day ?? 1,
             ),
           );
@@ -190,6 +199,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   @override
   void dispose() {
     _income.dispose();
+    for (final bill in _bills) {
+      bill.dispose();
+    }
     for (final part in _parts) {
       part.percent.dispose();
     }
@@ -206,7 +218,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         _before = summary;
         if (plan != null) {
           _income.text = _plain(plan.monthlyIncome);
-          _payday = plan.payday;
           for (final part in _parts) {
             part.percent.dispose();
           }
@@ -216,7 +227,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               for (final p in plan.parts)
                 _Part(
                   key: p.key,
-                  name: _oldNames[p.name] ?? p.name,
+                  name: p.name,
                   kind: p.kind,
                   percent: percentText(p.percent),
                   categoryIds: p.categoryIds,
@@ -225,15 +236,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             ]);
         }
         _readBills(templates);
-        _savedBills = [
-          for (final b in _bills)
-            _Bill(
-              templateId: b.templateId,
-              name: b.name,
-              amount: b.amount,
-              day: b.day,
-            ),
-        ];
+        _savedBills = _snapshot();
         _startNow = false;
         _loading = false;
       });
@@ -264,8 +267,28 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   double get _pay =>
       double.tryParse(_income.text.replaceAll(',', '').trim()) ?? 0;
 
+  /// The rows that are bills: blank ones are left out.
+  List<_Bill> get _listed => [
+    for (final b in _bills)
+      if (!b.isBlank) b,
+  ];
+
   double get _billsTotal =>
       _bills.fold(_otherBills, (sum, b) => sum + b.amount);
+
+  /// What is still wrong with the bill rows, in words.
+  String? get _billsProblem {
+    final seen = <String>{};
+    for (final bill in _listed) {
+      if (bill.name.isEmpty || bill.amount <= 0) {
+        return 'Give each bill a name and an amount.';
+      }
+      if (!seen.add(bill.name.toLowerCase())) {
+        return 'Two bills have the same name.';
+      }
+    }
+    return null;
+  }
 
   double get _needsMinimum => percentNeeded(_pay, _billsTotal);
 
@@ -281,7 +304,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   bool get _canContinue => switch (_page) {
     _Page.who => _incomeType != null,
     _Page.income => _pay > 0,
-    _Page.bills => _billsTotal <= _pay,
+    _Page.bills => _billsTotal <= _pay && _billsProblem == null,
     _Page.split => _splitReady,
     _ => true,
   };
@@ -289,6 +312,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   void _goTo(int index) {
     FocusScope.of(context).unfocus();
     setState(() {
+      // Coming back to the bills must not reopen the keyboard.
+      _focusBill = null;
       _index = index;
       if (_page == _Page.split) _fillNeeds();
     });
@@ -307,9 +332,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   /// This bill's due date in the pay period under way.
   DateTime _dueThisPeriod(_Bill bill) => nextDayOfMonth(_lastPayday, bill.day);
 
-  List<int> get _alreadyDue => [
-    for (var i = 0; i < _bills.length; i++)
-      if (_dueThisPeriod(_bills[i]).isBefore(_today)) i,
+  List<_Bill> get _alreadyDue => [
+    for (final bill in _listed)
+      if (_dueThisPeriod(bill).isBefore(_today)) bill,
   ];
 
   /// Each part's share of the pay, to the centavo.
@@ -361,11 +386,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       parts: _splitParts,
     );
 
+    // Bills an older account already had are updated, not added again.
+    await _updateSavedBills();
     // Names already saved are skipped, so trying again adds nothing twice.
     final saved = {
       for (final t in await _templates()) t['name'].toString().toLowerCase(),
     };
-    for (final bill in _bills) {
+    for (final bill in _listed) {
+      if (bill.templateId != null) continue;
       if (saved.contains(bill.name.toLowerCase())) continue;
       await mutator.addBill(
         name: bill.name,
@@ -374,8 +402,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       );
     }
     final paid = [
-      for (final i in _alreadyDue)
-        if (!_stillUnpaid.contains(i)) _bills[i],
+      for (final bill in _alreadyDue)
+        if (!_stillUnpaid.contains(bill)) bill,
     ];
     if (paid.isNotEmpty) {
       ref.invalidate(billsProvider);
@@ -403,7 +431,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       await onboarding.saveAnswers(
         userId: userId,
         incomeType: _incomeType?.name,
-        bills: [for (final bill in _bills) bill.name],
+        bills: [for (final bill in _listed) bill.name],
       );
     }
     ref.invalidate(onboardingBillsProvider);
@@ -418,32 +446,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
   });
 
-  Future<void> _saveChanges() => _run(() async {
-    final mutator = ref.read(transactionMutatorProvider);
+  /// Removes the saved bills that were taken off the list and sends the ones
+  /// that changed.
+  Future<void> _updateSavedBills() async {
     final dio = ref.read(dioProvider);
-    await ref
-        .read(splitActionsProvider)
-        .savePlan(
-          monthlyIncome: _pay,
-          payday: _payday,
-          parts: _splitParts,
-          startNow: _startNow,
-        );
-    final kept = {for (final b in _bills) b.templateId};
+    final kept = {for (final b in _listed) b.templateId};
     for (final old in _savedBills) {
       if (!kept.contains(old.templateId)) {
         await dio.post('/bill-templates/${old.templateId}/archive');
       }
     }
-    for (final bill in _bills) {
-      if (bill.templateId == null) {
-        await mutator.addBill(
-          name: bill.name,
-          amount: bill.amount,
-          startsOn: nextDayOfMonth(_today, bill.day),
-        );
-        continue;
-      }
+    for (final bill in _listed) {
+      if (bill.templateId == null) continue;
       final old = _savedBills.firstWhere(
         (b) => b.templateId == bill.templateId,
       );
@@ -459,6 +473,27 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           'defaultAmount': bill.amount.toStringAsFixed(2),
           'dayOfMonth': bill.day,
         },
+      );
+    }
+  }
+
+  Future<void> _saveChanges() => _run(() async {
+    final mutator = ref.read(transactionMutatorProvider);
+    await ref
+        .read(splitActionsProvider)
+        .savePlan(
+          monthlyIncome: _pay,
+          payday: _payday,
+          parts: _splitParts,
+          startNow: _startNow,
+        );
+    await _updateSavedBills();
+    for (final bill in _listed) {
+      if (bill.templateId != null) continue;
+      await mutator.addBill(
+        name: bill.name,
+        amount: bill.amount,
+        startsOn: nextDayOfMonth(_today, bill.day),
       );
     }
     ref.invalidate(billsProvider);
@@ -556,7 +591,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         label = 'Continue';
         action = _canContinue ? () => _goTo(_index + 1) : null;
     }
-    final blocked = _page == _Page.split && !_canContinue;
+    final blocked = switch (_page) {
+      _Page.split when !_canContinue => 'Make the total 100% to continue.',
+      _Page.bills => _billsProblem,
+      _ => null,
+    };
     return [
       PillButton(
         label: label,
@@ -570,14 +609,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         ),
       const SizedBox(height: 8),
       Text(
-        blocked
-            ? 'Make the total 100% to continue.'
-            : 'Calculated on your device. Your numbers stay yours.',
+        blocked ?? 'Calculated on your device. Your numbers stay yours.',
         textAlign: TextAlign.center,
         style: setupMuted(
           context,
           12,
-        ).copyWith(color: blocked ? colors.danger : null),
+        ).copyWith(color: blocked != null ? colors.danger : null),
       ),
     ];
   }
@@ -705,39 +742,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 18),
-      Text(
-        'Which day of the month do you get it?',
-        style: setupStrong(context, 15),
-      ),
-      const SizedBox(height: 8),
-      _dayField(
-        const ValueKey('setup-payday'),
-        _payday,
-        (day) => setState(() => _payday = day),
-      ),
       if (widget.editing) ...[
         const SizedBox(height: 14),
         Text('No change? Just tap Continue.', style: setupMuted(context, 13)),
       ],
     ];
-  }
-
-  Widget _dayField(Key key, int value, ValueChanged<int> onChanged) {
-    return DropdownButtonFormField<int>(
-      key: key,
-      initialValue: value,
-      isExpanded: true,
-      menuMaxHeight: 320,
-      style: setupStrong(context, 16),
-      items: [
-        for (var day = 1; day <= 31; day++)
-          DropdownMenuItem(value: day, child: Text('Every ${ordinalDay(day)}')),
-      ],
-      onChanged: (day) {
-        if (day != null) onChanged(day);
-      },
-    );
   }
 
   // ── Bills ────────────────────────────────────────────────────────
@@ -765,33 +774,23 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     return [
       ..._title(
         'What are your monthly bills?',
-        widget.editing
-            ? 'Add, change, or remove a bill. The share for bills updates by '
-                  'itself.'
-            : 'List your bills first. You can edit them any time.',
+        'List your bills first. Edit them anytime.',
       ),
       SetupCard(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
         child: Column(
           children: [
-            for (var i = 0; i < _bills.length; i++)
-              ListTile(
-                key: ValueKey('setup-bill-$i'),
-                leading: Icon(_billIcon(_bills[i].name), color: colors.icon),
-                title: Text(_bills[i].name, style: setupStrong(context, 15)),
-                subtitle: Text(
-                  'Every ${ordinalDay(_bills[i].day)}',
-                  style: setupMuted(context, 12),
-                ),
-                trailing: Text(
-                  CurrencyFormatter.format(_bills[i].amount),
-                  style: setupStrong(context, 15),
-                ),
-                onTap: () => _editBill(i),
-              ),
+            for (var i = 0; i < _bills.length; i++) ...[
+              _billRow(i),
+              Divider(height: 1, color: colors.divider),
+            ],
             TextButton.icon(
               key: const ValueKey('setup-add-bill'),
-              onPressed: () => _editBill(null),
+              onPressed: () => setState(() {
+                final bill = _Bill();
+                _bills.add(bill);
+                _focusBill = bill;
+              }),
               icon: const Icon(Icons.add_rounded),
               label: const Text('Add a bill'),
             ),
@@ -806,9 +805,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text('Total bills', style: setupMuted(context, 14)),
-                ),
+                Expanded(child: Text('Total', style: setupMuted(context, 14))),
                 const SizedBox(width: 8),
                 // A large total shrinks to fit instead of running off.
                 Flexible(
@@ -819,7 +816,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     child: Text(
                       CurrencyFormatter.format(total),
                       key: const ValueKey('setup-bills-total'),
-                      style: setupDisplay(context, 22),
+                      style: setupDisplay(context, 24),
                     ),
                   ),
                 ),
@@ -852,37 +849,210 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     ];
   }
 
-  Future<void> _editBill(int? index) async {
-    final existing = index == null ? null : _bills[index];
-    final result = await showModalBottomSheet<Object>(
+  /// Icon, name over due day, and the amount, all changed in place.
+  Widget _billRow(int index) {
+    final colors = context.kColors;
+    final bill = _bills[index];
+    UnderlineInputBorder line(Color color) =>
+        UnderlineInputBorder(borderSide: BorderSide(color: color));
+    return Padding(
+      key: ObjectKey(bill),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: colors.cardBorder),
+            ),
+            child: Icon(_billIcon(bill.name), size: 20, color: colors.icon),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  key: ValueKey('setup-bill-name-$index'),
+                  controller: bill.nameText,
+                  autofocus: bill == _focusBill,
+                  maxLength: 200,
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) => setState(() {}),
+                  style: setupStrong(context, 15),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    filled: false,
+                    counterText: '',
+                    hintText: 'Type a name',
+                    hintStyle: setupMuted(context, 15),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 3),
+                    border: InputBorder.none,
+                    // The line shows where to type until there is a name.
+                    enabledBorder: bill.name.isEmpty
+                        ? line(colors.cardBorder)
+                        : InputBorder.none,
+                    focusedBorder: line(colors.textPrimary),
+                  ),
+                ),
+                Semantics(
+                  button: true,
+                  label: 'Change due date, every ${ordinalDay(bill.day)}',
+                  excludeSemantics: true,
+                  child: InkWell(
+                    key: ValueKey('setup-bill-day-$index'),
+                    onTap: () => _editDueDay(bill),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Every ${ordinalDay(bill.day)}',
+                              style: setupMuted(context, 12),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.edit_calendar_outlined,
+                            size: 14,
+                            color: colors.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            width: 128,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: colors.cardBorder),
+            ),
+            child: Row(
+              children: [
+                Text('₱', style: setupMuted(context, 14)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    key: ValueKey('setup-bill-amount-$index'),
+                    controller: bill.amountText,
+                    textAlign: TextAlign.right,
+                    keyboardType: kAmountKeyboard,
+                    inputFormatters: [currencyAmountInputFormatter],
+                    onChanged: (_) => setState(() {}),
+                    style: setupStrong(context, 15),
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      filled: false,
+                      hintText: '0',
+                      hintStyle: setupMuted(context, 15),
+                      contentPadding: EdgeInsets.zero,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Picks the day a bill falls due. It can also be removed from here.
+  Future<void> _editDueDay(_Bill bill) async {
+    FocusScope.of(context).unfocus();
+    // A day number, or 0 to remove the bill.
+    final result = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _BillSheet(
-        bill: existing,
-        suggestions: [
-          for (final name
-              in _incomeType == IncomeType.allowance
-                  ? _studentBills
-                  : _salaryBills)
-            if (!_bills.any((b) => b != existing && b.name == name)) name,
-        ],
-        taken: {
-          for (final b in _bills)
-            if (b != existing) b.name.toLowerCase(),
-        },
-      ),
+      builder: (sheetContext) {
+        final colors = sheetContext.kColors;
+        return AppSheet(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                bill.name.isEmpty
+                    ? 'When is it due?'
+                    : 'When is ${bill.name} due?',
+                style: setupDisplay(sheetContext, 22),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Every month on this day.',
+                style: setupMuted(sheetContext, 13),
+              ),
+              const SizedBox(height: 14),
+              GridView.count(
+                crossAxisCount: 7,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 6,
+                crossAxisSpacing: 6,
+                children: [
+                  for (var day = 1; day <= 31; day++)
+                    InkResponse(
+                      key: ValueKey('due-day-$day'),
+                      onTap: () => Navigator.of(sheetContext).pop(day),
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: day == bill.day ? colors.primaryButton : null,
+                        ),
+                        child: Text(
+                          '$day',
+                          style: setupStrong(sheetContext, 14).copyWith(
+                            color: day == bill.day
+                                ? colors.onPrimaryButton
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                key: const ValueKey('setup-bill-remove'),
+                onPressed: () => Navigator.of(sheetContext).pop(0),
+                child: Text(
+                  'Remove this bill',
+                  style: setupStrong(
+                    sheetContext,
+                    14,
+                  ).copyWith(color: colors.danger),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
     if (result == null || !mounted) return;
     setState(() {
-      if (result is _Bill) {
-        if (index == null) {
-          _bills.add(result);
-        } else {
-          _bills[index] = result;
-        }
-      } else if (index != null) {
-        _bills.removeAt(index);
+      if (result == 0) {
+        _bills.remove(bill);
+        // Disposed after the row has let go of its fields.
+        WidgetsBinding.instance.addPostFrameCallback((_) => bill.dispose());
+      } else {
+        bill.day = result;
       }
       _stillUnpaid.clear();
     });
@@ -921,7 +1091,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       'your other parts';
 
   List<Widget> _splitPage() {
-    final categories = ref.watch(categoriesProvider).valueOrNull ?? const [];
     final others = [
       for (var i = 0; i < _parts.length; i++)
         if (_parts[i].kind != kNeeds) i,
@@ -956,30 +1125,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           ).copyWith(color: context.kColors.danger),
         ),
       ],
-      const SizedBox(height: 8),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          key: const ValueKey('setup-add-part'),
-          onPressed: _parts.length >= 8 ? null : _addPart,
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Add a part'),
-        ),
-      ),
-      if (categories.isNotEmpty)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const ValueKey('setup-tag-categories'),
-            onPressed: _tagCategories,
-            icon: const Icon(Icons.sell_outlined),
-            label: const Text('Choose where each category comes from'),
-          ),
-        ),
-      const SizedBox(height: 8),
-      _savingsPlace(_savings),
-      const SizedBox(height: 8),
-      Text('Tap a part to rename it.', style: setupMuted(context, 12)),
     ];
   }
 
@@ -998,51 +1143,48 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => part.percent.dispose());
   });
 
-  /// A part's name and what it is for. Tapping renames it.
-  Widget _partName(_Part part, {bool locked = false}) => InkWell(
-    onTap: () => _renamePart(part),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                part.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: setupStrong(context, 15),
-              ),
+  /// A part's name and what it is for.
+  Widget _partName(_Part part, {bool locked = false}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Flexible(
+            child: Text(
+              part.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: setupStrong(context, 15),
             ),
-            // Beside the name, so every row's boxes stay in one line.
-            if (part.isRemovable)
-              Tooltip(
-                message: 'Remove ${part.name}',
-                child: InkResponse(
-                  onTap: () => _removePart(part),
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 16,
-                      color: context.kColors.textMuted,
-                    ),
+          ),
+          // Beside the name, so every row's boxes stay in one line.
+          if (part.isRemovable)
+            Tooltip(
+              message: 'Remove ${part.name}',
+              child: InkResponse(
+                onTap: () => _removePart(part),
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: context.kColors.textMuted,
                   ),
                 ),
               ),
-            if (locked) ...[
-              const SizedBox(width: 6),
-              Icon(
-                Icons.lock_outline_rounded,
-                size: 14,
-                color: context.kColors.textSecondary,
-              ),
-            ],
+            ),
+          if (locked) ...[
+            const SizedBox(width: 6),
+            Icon(
+              Icons.lock_outline_rounded,
+              size: 14,
+              color: context.kColors.textSecondary,
+            ),
           ],
-        ),
-        Text(partPurpose(part.kind), style: setupMuted(context, 12)),
-      ],
-    ),
+        ],
+      ),
+      Text(partPurpose(part.kind), style: setupMuted(context, 12)),
+    ],
   );
 
   Widget _amountText(int index) => SizedBox(
@@ -1196,261 +1338,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     );
   }
 
-  static const _places = ['Bank', 'E-wallet', 'Cash'];
-
-  /// Optional: where the savings are kept. It is a label, not an account.
-  Widget _savingsPlace(_Part part) {
-    final other = part.note.isNotEmpty && !_places.contains(part.note);
-    return Padding(
-      padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Where do you keep your savings?',
-            style: setupMuted(context, 12),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final place in _places)
-                CategoryChoicePill(
-                  key: ValueKey('savings-place-$place'),
-                  label: place,
-                  isSelected: part.note == place,
-                  onTap: () => setState(
-                    () => part.note = part.note == place ? '' : place,
-                  ),
-                ),
-              CategoryChoicePill(
-                key: const ValueKey('savings-place-other'),
-                label: other ? part.note : 'Other',
-                isSelected: other,
-                onTap: () async {
-                  final name = await _askName(
-                    'Where do you keep it?',
-                    other ? part.note : '',
-                  );
-                  if (name != null && mounted) {
-                    setState(() => part.note = name);
-                  }
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Categories people commonly want, with the part each starts in.
-  static const _categoryIdeas = {
-    'Internet': kNeeds,
-    'Water': kNeeds,
-    'Phone': kWants,
-    'Travel': kWants,
-    'Motor': kWants,
-  };
-
-  /// Makes a category of the user's own and puts it in [part].
-  Future<void> _addCategory(String name, _Part part) async {
-    try {
-      final id = await resolveCategoryId(
-        dio: ref.read(dioProvider),
-        categoryId: '',
-        categoryName: name,
-      );
-      if (!mounted) return;
-      setState(() {
-        for (final p in _parts) {
-          p.categoryIds.remove(id);
-        }
-        part.categoryIds.add(id);
-      });
-      ref.invalidate(categoriesProvider);
-    } catch (e) {
-      if (mounted) {
-        KasyabaToast.showError(
-          context,
-          friendlyErrorMessage(e, fallback: 'Could not add the category.'),
-        );
-      }
-    }
-  }
-
-  _Part _partOfCategory(Category category) {
-    final key = partForCategory(
-      tags: {for (final p in _parts) p.key: p.categoryIds.toList()},
-      kinds: {for (final p in _parts) p.key: p.kind},
-      categoryId: category.id,
-      categoryName: category.name,
-    );
-    return _parts.firstWhere((p) => p.key == key);
-  }
-
-  Future<String?> _askName(String title, String initial) {
-    final controller = TextEditingController(text: initial);
-    return showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          key: const ValueKey('setup-part-name'),
-          controller: controller,
-          autofocus: true,
-          maxLength: 40,
-          textCapitalization: TextCapitalization.sentences,
-          onSubmitted: (v) => Navigator.of(dialogContext).pop(v.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _addPart() async {
-    final name = await _askName('Name the new part', '');
-    if (name == null || name.isEmpty || !mounted) return;
-    setState(() {
-      _parts.add(
-        _Part(
-          key: 'p${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
-          name: name,
-          kind: kCustom,
-        ),
-      );
-    });
-  }
-
-  Future<void> _renamePart(_Part part) async {
-    final name = await _askName('Rename ${part.name}', part.name);
-    if (name == null || name.isEmpty || !mounted) return;
-    setState(() => part.name = name);
-  }
-
-  Future<void> _tagCategories() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      // Watched, so a category added here shows up at once.
-      builder: (sheetContext) => Consumer(
-        builder: (sheetContext, sheetRef, _) => StatefulBuilder(
-          builder: (sheetContext, setSheet) {
-            final categories =
-                sheetRef.watch(categoriesProvider).valueOrNull ?? const [];
-            final names = {for (final c in categories) c.name.toLowerCase()};
-            return AppSheet(
-              padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Where each category comes from',
-                    style: setupDisplay(sheetContext, 22),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'An expense is taken from the part its category is tagged to.',
-                    style: setupMuted(sheetContext, 13),
-                  ),
-                  for (final category in categories)
-                    if (isCategoryUuid(category.id)) ...[
-                      const SizedBox(height: 14),
-                      Text(category.name, style: setupStrong(sheetContext, 15)),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final part in _parts)
-                            CategoryChoicePill(
-                              key: ValueKey('tag-${category.name}-${part.key}'),
-                              label: part.name,
-                              isSelected: _partOfCategory(category) == part,
-                              onTap: () {
-                                AppHaptics.selectionClick();
-                                setSheet(() {
-                                  for (final p in _parts) {
-                                    p.categoryIds.remove(category.id);
-                                  }
-                                  part.categoryIds.add(category.id);
-                                });
-                                setState(() {});
-                              },
-                            ),
-                        ],
-                      ),
-                    ],
-                  const SizedBox(height: 18),
-                  Text('Add a category', style: setupStrong(sheetContext, 15)),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final idea in _categoryIdeas.entries)
-                        if (!names.contains(idea.key.toLowerCase()))
-                          CategoryChoicePill(
-                            key: ValueKey('add-category-${idea.key}'),
-                            label: '+ ${idea.key}',
-                            isSelected: false,
-                            onTap: () async {
-                              await _addCategory(
-                                idea.key,
-                                _parts.firstWhere(
-                                  (p) => p.kind == idea.value,
-                                  orElse: () => _needs,
-                                ),
-                              );
-                              if (sheetContext.mounted) setSheet(() {});
-                            },
-                          ),
-                      CategoryChoicePill(
-                        key: const ValueKey('add-category-other'),
-                        label: '+ Something else',
-                        isSelected: false,
-                        onTap: () async {
-                          final name = await _askName('Name the category', '');
-                          if (name == null || name.isEmpty || !mounted) return;
-                          await _addCategory(
-                            name,
-                            _parts.firstWhere(
-                              (p) => p.kind == kWants,
-                              orElse: () => _needs,
-                            ),
-                          );
-                          if (sheetContext.mounted) setSheet(() {});
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  PillButton(
-                    label: 'Done',
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
   // ── All done ─────────────────────────────────────────────────────
 
   List<Widget> _donePage() {
@@ -1488,18 +1375,19 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 'Due earlier this month. Which did you already pay?',
                 style: setupStrong(context, 14),
               ),
-              for (final i in due)
+              for (final bill in due)
                 CheckboxListTile(
-                  key: ValueKey('setup-paid-${_bills[i].name}'),
+                  key: ValueKey('setup-paid-${bill.name}'),
                   contentPadding: EdgeInsets.zero,
-                  value: !_stillUnpaid.contains(i),
+                  value: !_stillUnpaid.contains(bill),
                   title: Text(
-                    '${_bills[i].name} · '
-                    '${CurrencyFormatter.format(_bills[i].amount)}',
+                    '${bill.name} · ${CurrencyFormatter.format(bill.amount)}',
                     style: setupMuted(context, 14),
                   ),
                   onChanged: (paid) => setState(() {
-                    paid == true ? _stillUnpaid.remove(i) : _stillUnpaid.add(i);
+                    paid == true
+                        ? _stillUnpaid.remove(bill)
+                        : _stillUnpaid.add(bill);
                   }),
                 ),
             ],
@@ -1564,10 +1452,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final colors = context.kColors;
     final old = _before?.pending ?? _before?.plan;
     final added = [
-      for (final b in _bills)
+      for (final b in _listed)
         if (b.templateId == null) b.name,
     ];
-    final kept = {for (final b in _bills) b.templateId};
+    final kept = {for (final b in _listed) b.templateId};
     final removed = [
       for (final b in _savedBills)
         if (!kept.contains(b.templateId)) b.name,
@@ -1780,6 +1668,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     var index = 0;
     await showDialog<void>(
       context: context,
+      barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) {
           final step = kTourSteps[index];
@@ -1799,10 +1688,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               ],
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Skip'),
-              ),
+              if (index > 0)
+                TextButton(
+                  onPressed: () => setDialogState(() => index -= 1),
+                  child: const Text('Back'),
+                ),
               FilledButton(
                 onPressed: isLast
                     ? () => Navigator.of(dialogContext).pop()
@@ -1812,141 +1702,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-/// Add or change one bill. Pops the bill, or `false` to remove it.
-class _BillSheet extends StatefulWidget {
-  const _BillSheet({this.bill, required this.suggestions, required this.taken});
-
-  final _Bill? bill;
-  final List<String> suggestions;
-  final Set<String> taken;
-
-  @override
-  State<_BillSheet> createState() => _BillSheetState();
-}
-
-class _BillSheetState extends State<_BillSheet> {
-  late final _name = TextEditingController(text: widget.bill?.name ?? '');
-  late final _amount = TextEditingController(
-    text: widget.bill == null
-        ? ''
-        : NumberFormat('#,##0.##', 'en_US').format(widget.bill!.amount),
-  );
-  late int? _day = widget.bill?.day;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _amount.dispose();
-    super.dispose();
-  }
-
-  double get _value =>
-      double.tryParse(_amount.text.replaceAll(',', '').trim()) ?? 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.kColors;
-    final name = _name.text.trim();
-    final duplicate = widget.taken.contains(name.toLowerCase());
-    final ready = name.isNotEmpty && !duplicate && _value > 0 && _day != null;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: AppSheet(
-        padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.bill == null ? 'Add a bill' : 'Change this bill',
-              style: setupDisplay(context, 22),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final suggestion in widget.suggestions)
-                  CategoryChoicePill(
-                    label: suggestion,
-                    isSelected: name == suggestion,
-                    onTap: () => setState(() => _name.text = suggestion),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              key: const ValueKey('setup-bill-name'),
-              controller: _name,
-              maxLength: 200,
-              textCapitalization: TextCapitalization.sentences,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: 'Bill name',
-                counterText: '',
-                errorText: duplicate ? 'You already added this bill.' : null,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('setup-bill-amount'),
-              controller: _amount,
-              keyboardType: kAmountKeyboard,
-              inputFormatters: [currencyAmountInputFormatter],
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'Amount each month',
-                prefixText: '₱ ',
-              ),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<int>(
-              key: const ValueKey('setup-bill-day'),
-              initialValue: _day,
-              isExpanded: true,
-              menuMaxHeight: 320,
-              decoration: const InputDecoration(labelText: 'Due day'),
-              items: [
-                for (var day = 1; day <= 31; day++)
-                  DropdownMenuItem(
-                    value: day,
-                    child: Text('Every ${ordinalDay(day)}'),
-                  ),
-              ],
-              onChanged: (day) => setState(() => _day = day),
-            ),
-            const SizedBox(height: 16),
-            PillButton(
-              label: widget.bill == null ? 'Add bill' : 'Save bill',
-              onPressed: ready
-                  ? () => Navigator.of(context).pop(
-                      _Bill(
-                        templateId: widget.bill?.templateId,
-                        name: name,
-                        amount: _value,
-                        day: _day!,
-                      ),
-                    )
-                  : null,
-            ),
-            if (widget.bill != null)
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: Text(
-                  'Remove this bill',
-                  style: setupStrong(
-                    context,
-                    14,
-                  ).copyWith(color: colors.danger),
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

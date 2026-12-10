@@ -5,7 +5,6 @@ import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/app_sheet.dart';
-import '../../transactions/widgets/category_picker_sheet.dart';
 import '../data/purchase_presets.dart';
 
 /// Categories of common purchases. Tapping one lists its items with suggested
@@ -40,21 +39,60 @@ class QuickPicks extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        // Wrapped rather than scrolled, so every category can be seen.
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final category in kPurchasePresets)
-              CategoryChoicePill(
-                label: category.name,
-                icon: category.icon,
-                isSelected: false,
-                onTap: () => _open(context, category),
-              ),
-          ],
-        ),
+        // Always two rows, with every category in view.
+        for (final (i, row) in [
+          kPurchasePresets.take(3),
+          kPurchasePresets.skip(3),
+        ].indexed) ...[
+          if (i > 0) const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final category in row) ...[
+                  _chip(context, category),
+                  const SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
+    );
+  }
+
+  Widget _chip(BuildContext context, PresetCategory category) {
+    final colors = context.kColors;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _open(context, category),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.cardBorder),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(category.icon, size: 14, color: colors.textPrimary),
+              const SizedBox(width: 6),
+              Text(
+                category.name,
+                style: GoogleFonts.dmSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -57,7 +57,10 @@ class SplitPart {
 
   factory SplitPart.fromJson(Map<String, dynamic> json) => SplitPart(
     key: json['key'].toString(),
-    name: json['name']?.toString() ?? '',
+    name: partDisplayName(
+      json['name']?.toString() ?? '',
+      json['kind']?.toString() ?? kCustom,
+    ),
     kind: json['kind']?.toString() ?? kCustom,
     percent: _num(json['percent']),
     categoryIds: [

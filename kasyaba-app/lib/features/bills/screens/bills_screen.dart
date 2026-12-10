@@ -193,7 +193,8 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     var isSubmitting = false;
     final isOnline = ref.read(isOnlineProvider);
     final canMarkPaid =
-        isOnline || !OfflineCapabilities.isQueueable(OfflineAction.markBillPaid);
+        isOnline ||
+        !OfflineCapabilities.isQueueable(OfflineAction.markBillPaid);
     final canMarkUnpaid =
         isOnline ||
         !OfflineCapabilities.isQueueable(OfflineAction.markBillUnpaid);
@@ -310,136 +311,136 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                       Opacity(
                         opacity: canMarkPaid ? 1 : 0.5,
                         child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: !canMarkPaid || isSubmitting
-                            ? null
-                            : () async {
-                                setSheetState(() => isSubmitting = true);
-                                try {
-                                  AppHaptics.mediumImpact();
-                                  await ref
-                                      .read(transactionMutatorProvider)
-                                      .markBillPaid(billId: bill.id);
-                                  if (!mounted) return;
-                                  if (sheetContext.mounted) {
-                                    Navigator.of(sheetContext).pop();
-                                  }
-                                  KasyabaToast.showSuccess(
-                                    context,
-                                    '${bill.name} marked as paid!',
-                                    subtitle:
-                                        'Deducted ${CurrencyFormatter.format(bill.amount)}',
-                                  );
-                                } catch (e) {
-                                  if (mounted) {
-                                    setSheetState(() => isSubmitting = false);
-                                    KasyabaToast.showError(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: !canMarkPaid || isSubmitting
+                              ? null
+                              : () async {
+                                  setSheetState(() => isSubmitting = true);
+                                  try {
+                                    AppHaptics.mediumImpact();
+                                    await ref
+                                        .read(transactionMutatorProvider)
+                                        .markBillPaid(billId: bill.id);
+                                    if (!mounted) return;
+                                    if (sheetContext.mounted) {
+                                      Navigator.of(sheetContext).pop();
+                                    }
+                                    KasyabaToast.showSuccess(
                                       context,
-                                      friendlyErrorMessage(
-                                        e,
-                                        fallback:
-                                            'Failed to mark bill as paid.',
-                                      ),
+                                      '${bill.name} marked as paid!',
+                                      subtitle:
+                                          'Deducted ${CurrencyFormatter.format(bill.amount)}',
                                     );
+                                  } catch (e) {
+                                    if (mounted) {
+                                      setSheetState(() => isSubmitting = false);
+                                      KasyabaToast.showError(
+                                        context,
+                                        friendlyErrorMessage(
+                                          e,
+                                          fallback:
+                                              'Failed to mark bill as paid.',
+                                        ),
+                                      );
+                                    }
                                   }
-                                }
-                              },
-                        child: Container(
-                          height: 52,
-                          decoration: BoxDecoration(
-                            color: colors.primaryButton,
-                            borderRadius: BorderRadius.circular(26),
+                                },
+                          child: Container(
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: colors.primaryButton,
+                              borderRadius: BorderRadius.circular(26),
+                            ),
+                            alignment: Alignment.center,
+                            child: isSubmitting
+                                ? SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: colors.onPrimaryButton,
+                                    ),
+                                  )
+                                : Text(
+                                    'Mark as Paid',
+                                    style: GoogleFonts.dmSans(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color: colors.onPrimaryButton,
+                                    ),
+                                  ),
                           ),
-                          alignment: Alignment.center,
-                          child: isSubmitting
-                              ? SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: colors.onPrimaryButton,
-                                  ),
-                                )
-                              : Text(
-                                  'Mark as Paid',
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: colors.onPrimaryButton,
-                                  ),
-                                ),
                         ),
-                      ),
                       ),
                     ] else ...[
                       Opacity(
                         opacity: canMarkUnpaid ? 1 : 0.5,
                         child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: !canMarkUnpaid || isSubmitting
-                            ? null
-                            : () async {
-                                setSheetState(() => isSubmitting = true);
-                                try {
-                                  AppHaptics.mediumImpact();
-                                  await ref
-                                      .read(transactionMutatorProvider)
-                                      .markBillUnpaid(bill.id);
-                                  if (!mounted) return;
-                                  if (sheetContext.mounted) {
-                                    Navigator.of(sheetContext).pop();
-                                  }
-                                  KasyabaToast.showInfo(
-                                    context,
-                                    '${bill.name} marked as unpaid',
-                                  );
-                                } catch (e) {
-                                  if (mounted) {
-                                    setSheetState(() => isSubmitting = false);
-                                    KasyabaToast.showError(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: !canMarkUnpaid || isSubmitting
+                              ? null
+                              : () async {
+                                  setSheetState(() => isSubmitting = true);
+                                  try {
+                                    AppHaptics.mediumImpact();
+                                    await ref
+                                        .read(transactionMutatorProvider)
+                                        .markBillUnpaid(bill.id);
+                                    if (!mounted) return;
+                                    if (sheetContext.mounted) {
+                                      Navigator.of(sheetContext).pop();
+                                    }
+                                    KasyabaToast.showInfo(
                                       context,
-                                      friendlyErrorMessage(
-                                        e,
-                                        fallback: 'Failed to update bill.',
-                                      ),
+                                      '${bill.name} marked as unpaid',
                                     );
+                                  } catch (e) {
+                                    if (mounted) {
+                                      setSheetState(() => isSubmitting = false);
+                                      KasyabaToast.showError(
+                                        context,
+                                        friendlyErrorMessage(
+                                          e,
+                                          fallback: 'Failed to update bill.',
+                                        ),
+                                      );
+                                    }
                                   }
-                                }
-                              },
-                        child: Container(
-                          height: 52,
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: colors.cardBorderStrong,
-                              width: 1,
+                                },
+                          child: Container(
+                            height: 52,
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: colors.cardBorderStrong,
+                                width: 1,
+                              ),
+                              borderRadius: BorderRadius.circular(26),
                             ),
-                            borderRadius: BorderRadius.circular(26),
+                            alignment: Alignment.center,
+                            child: isSubmitting
+                                ? SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: colors.textPrimary,
+                                    ),
+                                  )
+                                : Text(
+                                    'Mark as Unpaid',
+                                    style: GoogleFonts.dmSans(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color: colors.textPrimary,
+                                    ),
+                                  ),
                           ),
-                          alignment: Alignment.center,
-                          child: isSubmitting
-                              ? SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: colors.textPrimary,
-                                  ),
-                                )
-                              : Text(
-                                  'Mark as Unpaid',
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: colors.textPrimary,
-                                  ),
-                                ),
                         ),
-                       ),
                       ),
-                     ],
                     ],
-                  ),
+                  ],
                 ),
+              ),
             );
           },
         );
@@ -581,7 +582,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                     for (final bill in items)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: _buildBillCard(bill, today),
+                        child: _buildBillCard(bill, today, section: title),
                       ),
                     const SizedBox(height: 6),
                   ],
@@ -622,6 +623,8 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     }
 
     final weekEnd = DateTime(today.year, today.month, today.day + 6);
+    // Coming up looks one month ahead, no further.
+    final nextMonth = DateTime(today.year, today.month + 1);
     final shown = bills.where(matches);
     List<BillItem> pick(bool Function(BillItem) test) =>
         shown.where(test).toList();
@@ -648,7 +651,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
           (b) =>
               isOpen(b) &&
               _dateOnly(b.dueDate).isAfter(weekEnd) &&
-              !DateUtils.isSameMonth(b.dueDate, today),
+              DateUtils.isSameMonth(b.dueDate, nextMonth),
         ),
       ),
       (
@@ -675,7 +678,11 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     ),
   );
 
-  Widget _buildBillCard(BillItem bill, DateTime today) {
+  Widget _buildBillCard(
+    BillItem bill,
+    DateTime today, {
+    required String section,
+  }) {
     final colors = context.kColors;
     final status = resolveBillDisplayStatus(bill, today);
     final days = daysBetween(today, bill.dueDate);
@@ -684,10 +691,18 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     final repeating = repeats == null || repeats == 'One-time'
         ? due
         : '$due · repeats ${repeats.toLowerCase()}';
+    // Coming up needs only its date, and a paid bill only its month.
+    final brief = switch (section) {
+      'COMING UP' => DateFormat('MMM d').format(bill.dueDate),
+      'PAID' => DateFormat('MMMM').format(bill.dueDate),
+      _ => null,
+    };
     // Loans and installments say when they finish.
-    final subtitle = bill.endsOn == null || repeats == 'One-time'
-        ? repeating
-        : '$repeating · last payment ${DateFormat('MMM yyyy').format(bill.endsOn!)}';
+    final subtitle =
+        brief ??
+        (bill.endsOn == null || repeats == 'One-time'
+            ? repeating
+            : '$repeating · last payment ${DateFormat('MMM yyyy').format(bill.endsOn!)}');
     final (pill, pillColor) = switch (status) {
       BillDisplayStatus.paid => ('Paid', colors.success),
       BillDisplayStatus.overdue => (
@@ -759,25 +774,27 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                     color: colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: pillColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    pill,
-                    style: GoogleFonts.dmSans(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: pillColor,
+                if (brief == null) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: pillColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      pill,
+                      style: GoogleFonts.dmSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                        color: pillColor,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ],
