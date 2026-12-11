@@ -4,9 +4,11 @@ import { PrismaClient } from '@prisma/client';
  * Pool routing for Supabase (per Supabase's recommended layout):
  *
  * - Runtime traffic (the long-running API/worker clients) uses
- *   DATABASE_URL: the transaction-mode pooler (6543, `pgbouncer=true`).
- *   It is built for application traffic and tolerates the connection churn
- *   of a long-running server process.
+ *   DATABASE_URL. On the server this is the session pooler (5432), without
+ *   `pgbouncer=true`: in transaction mode each query took four round trips
+ *   to the database instead of one (333 ms against 83 ms, 2026-12-12). The
+ *   session pooler has 15 clients in all, so keep `connection_limit` small
+ *   enough that the API and worker together stay well under it.
  *
  * - DIRECT_URL (the session pooler / direct endpoint, 5432) stays reserved
  *   for migrations and managed jobs. It previously took precedence here,

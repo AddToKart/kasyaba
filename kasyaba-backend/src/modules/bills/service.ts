@@ -60,42 +60,6 @@ function addUtcMonthsClamped(date: Date, months: number): Date {
   );
 }
 
-async function upsertBillInstance(
-  userId: string,
-  template: BillTemplate,
-  dueDate: Date,
-  created: number[],
-) {
-  const existing = await prisma.billInstance.findUnique({
-    where: {
-      templateId_dueDate: {
-        templateId: template.id,
-        dueDate,
-      },
-    },
-    select: { id: true },
-  });
-
-  await prisma.billInstance.upsert({
-    where: {
-      templateId_dueDate: {
-        templateId: template.id,
-        dueDate,
-      },
-    },
-    create: {
-      userId,
-      templateId: template.id,
-      name: template.name,
-      amount: template.defaultAmount,
-      dueDate,
-    },
-    update: {},
-  });
-
-  if (!existing) created.push(1);
-}
-
 export async function listBillTemplates(userId: string) {
   return prisma.billTemplate.findMany({
     where: { userId, isActive: true },
@@ -373,16 +337,18 @@ export async function cancelBill(userId: string, billId: string) {
   return prisma.billInstance.findUnique({ where: { id: billId } });
 }
 
+/**
+ * Makes the bills coming up to [monthsAhead] months. Home and the Bills page
+ * call this on every load, so it reads what is already there once and writes
+ * only what is missing, never one bill at a time.
+ */
 export async function generateBillInstances(userId: string, monthsAhead = 2) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { timezone: true },
-  });
+  const [user, templates] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } }),
+    prisma.billTemplate.findMany({ where: { userId, isActive: true } }),
+  ]);
+  if (templates.length === 0) return 0;
   const timeZone = user?.timezone ?? 'UTC';
-
-  const templates = await prisma.billTemplate.findMany({
-    where: { userId, isActive: true },
-  });
 
   const now = new Date();
 
@@ -391,7 +357,7 @@ export async function generateBillInstances(userId: string, monthsAhead = 2) {
   // instant, so a bill due today is not skipped after 00:00 UTC.
   const todayAnchorUtc = zonedDateAnchorUtc(now, timeZone);
   const endDate = addUtcMonthsClamped(todayAnchorUtc, monthsAhead);
-  const created: number[] = [];
+  const due: { template: BillTemplate; dueDate: Date }[] = [];
 
   for (const template of templates) {
     const startsOn = new Date(template.startsOn);
@@ -415,7 +381,7 @@ export async function generateBillInstances(userId: string, monthsAhead = 2) {
           occurrence.getTime() === startsOn.getTime() &&
           todayAnchorUtc.getTime() - occurrence.getTime() <= 31 * DAY_MS;
         if (occurrence >= startsOn && (occurrence >= todayAnchorUtc || justStarted)) {
-          await upsertBillInstance(userId, template, occurrence, created);
+          due.push({ template, dueDate: occurrence });
         }
 
         monthIndex += 1;
@@ -437,7 +403,7 @@ export async function generateBillInstances(userId: string, monthsAhead = 2) {
         if (template.endsOn && cursor > template.endsOn) break;
 
         if (cursor >= todayAnchorUtc) {
-          await upsertBillInstance(userId, template, cursor, created);
+          due.push({ template, dueDate: cursor });
         }
         cursor = new Date(cursor.getTime() + period);
       }
@@ -463,7 +429,7 @@ export async function generateBillInstances(userId: string, monthsAhead = 2) {
         if (template.endsOn && cursor > template.endsOn) break;
 
         if (cursor >= todayAnchorUtc) {
-          await upsertBillInstance(userId, template, cursor, created);
+          due.push({ template, dueDate: cursor });
         }
         cursor = new Date(cursor.getTime() + 7 * DAY_MS);
       }
@@ -471,12 +437,35 @@ export async function generateBillInstances(userId: string, monthsAhead = 2) {
       // One-time bills are real obligations even when back-filled: keep the
       // exact startsOn occurrence and stop.
       if (!template.endsOn || startsOn <= template.endsOn) {
-        await upsertBillInstance(userId, template, startsOn, created);
+        due.push({ template, dueDate: startsOn });
       }
     }
   }
 
-  return created.length;
+  if (due.length === 0) return 0;
+  const existing = await prisma.billInstance.findMany({
+    where: {
+      templateId: { in: templates.map((t) => t.id) },
+      dueDate: { in: due.map((d) => d.dueDate) },
+    },
+    select: { templateId: true, dueDate: true },
+  });
+  const have = new Set(existing.map((e) => `${e.templateId}|${e.dueDate.getTime()}`));
+  const missing = due.filter((d) => !have.has(`${d.template.id}|${d.dueDate.getTime()}`));
+  if (missing.length === 0) return 0;
+
+  // Two requests can get here at once; the unique key keeps one of each.
+  const { count } = await prisma.billInstance.createMany({
+    data: missing.map(({ template, dueDate }) => ({
+      userId,
+      templateId: template.id,
+      name: template.name,
+      amount: template.defaultAmount,
+      dueDate,
+    })),
+    skipDuplicates: true,
+  });
+  return count;
 }
 
 export async function updateOverdueBills(userId: string) {

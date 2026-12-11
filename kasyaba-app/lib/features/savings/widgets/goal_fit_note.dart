@@ -11,7 +11,6 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../core/utils/goal_fit.dart';
 import '../../../core/utils/savings_check.dart';
-import '../../../core/utils/split_math.dart';
 import '../../../shared/widgets/formula_examples.dart';
 
 /// Warns when [goal], with the other goals, cannot be paid for in time.
@@ -53,10 +52,7 @@ class GoalFitNote extends ConsumerWidget {
             bill.dueDate.month == nextMonth.month)
           bill,
     ];
-    // A change of split waiting for payday is what the coming pays will follow.
-    final share = (split.pending ?? split.plan)!.parts
-        .where((p) => p.kind == kSavings)
-        .fold<double>(0, (sum, p) => sum + p.amount);
+    final share = split.comingShare(savings.key);
     // This month's pay, if not confirmed yet, is still to come.
     final now = savings.left + (split.isPaid ? 0 : savings.amount) - takenNow;
 

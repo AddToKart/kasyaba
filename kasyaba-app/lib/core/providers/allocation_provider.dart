@@ -255,6 +255,16 @@ class SplitSummary {
 
   SplitPart? get savings => partOfKind(kSavings);
 
+  /// What each coming pay puts into the part [key]: by the change waiting for
+  /// payday when there is one.
+  double comingShare(String key) {
+    final waiting = pending;
+    if (waiting == null) return part(key)?.amount ?? 0;
+    return waiting.parts
+        .where((p) => p.key == key)
+        .fold<double>(0, (sum, p) => sum + p.amount);
+  }
+
   /// The Personal spending part.
   SplitPart? get spending => partOfKind(kWants);
 

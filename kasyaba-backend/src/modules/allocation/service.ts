@@ -49,11 +49,9 @@ async function loadPlans(db: Db, userId: string) {
 
 /** The split's state today, or null before setup. */
 export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
-  const { rows, plans } = await loadPlans(db, userId);
-  if (plans.length === 0) return null;
-  const setUpAt = rows.reduce((a, b) => (a.createdAt < b.createdAt ? a : b)).createdAt;
-
-  const [incomes, expenses, moves, deposits, bills] = await Promise.all([
+  // All asked for at once: each query is a trip to the database.
+  const [{ rows, plans }, incomes, expenses, moves, allDeposits, bills, paidBills] = await Promise.all([
+    loadPlans(db, userId),
     db.incomeEntry.findMany({
       where: {
         userId,
@@ -70,23 +68,22 @@ export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
     // aside earlier in that period. A bought goal holds nothing any more: what
     // it cost is an expense from Savings instead.
     db.savingsContribution.findMany({
-      where: { userId, createdAt: { gte: setUpAt }, goal: { status: { not: 'completed' } } },
-      select: { amount: true },
+      where: { userId, goal: { status: { not: 'completed' } } },
+      select: { amount: true, createdAt: true },
     }),
     db.billInstance.findMany({
       where: { userId, status: { in: ['upcoming', 'overdue'] } },
       select: { amount: true, dueDate: true, template: { select: { bucketKey: true } } },
     }),
+    db.billInstance.findMany({
+      where: { userId, expenseEntryId: { not: null } },
+      select: { expenseEntryId: true },
+    }),
   ]);
-
-  const billExpenses = new Set(
-    (
-      await db.billInstance.findMany({
-        where: { userId, expenseEntryId: { not: null } },
-        select: { expenseEntryId: true },
-      })
-    ).map((b) => b.expenseEntryId),
-  );
+  if (plans.length === 0) return null;
+  const setUpAt = rows.reduce((a, b) => (a.createdAt < b.createdAt ? a : b)).createdAt;
+  const deposits = allDeposits.filter((d) => d.createdAt >= setUpAt);
+  const billExpenses = new Set(paidBills.map((b) => b.expenseEntryId));
 
   const ledger = computeLedger({
     today,

@@ -10,8 +10,7 @@ vi.mock('../../config/database', () => ({
       update: vi.fn(),
     },
     billInstance: {
-      findUnique: vi.fn(),
-      upsert: vi.fn(),
+      createMany: vi.fn(),
       deleteMany: vi.fn(),
       count: vi.fn(),
       findMany: vi.fn(),
@@ -55,10 +54,10 @@ function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function upsertedDueDates(): Date[] {
-  return vi.mocked(prisma.billInstance.upsert).mock.calls.map(
-    (call) => (call[0] as any).create.dueDate as Date,
-  );
+function createdDueDates(): Date[] {
+  return vi
+    .mocked(prisma.billInstance.createMany)
+    .mock.calls.flatMap((call) => (call[0] as any).data.map((row: any) => row.dueDate as Date));
 }
 
 function setNow(iso: string) {
@@ -70,12 +69,41 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'UTC' } as never);
   vi.mocked(prisma.billTemplate.findMany).mockResolvedValue([] as never);
-  vi.mocked(prisma.billInstance.findUnique).mockResolvedValue(null);
-  vi.mocked(prisma.billInstance.upsert).mockResolvedValue({} as never);
+  vi.mocked(prisma.billInstance.findMany).mockResolvedValue([] as never);
+  vi.mocked(prisma.billInstance.createMany).mockImplementation(
+    ((args: any) => Promise.resolve({ count: args.data.length })) as never,
+  );
 });
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('generating bills already made', () => {
+  const rent = () => makeTemplate({ dayOfMonth: 6 });
+  const row = (day: string) => ({ templateId, dueDate: new Date(`${day}T00:00:00.000Z`) });
+
+  it('reads once and writes nothing when every bill exists', async () => {
+    setNow('2026-05-06T08:00:00.000Z');
+    vi.mocked(prisma.billTemplate.findMany).mockResolvedValue([rent()] as never);
+    vi.mocked(prisma.billInstance.findMany).mockResolvedValue(
+      [row('2026-05-06'), row('2026-06-06'), row('2026-07-06')] as never,
+    );
+
+    await expect(generateBillInstances(userId)).resolves.toBe(0);
+    expect(prisma.billInstance.findMany).toHaveBeenCalledOnce();
+    expect(prisma.billInstance.createMany).not.toHaveBeenCalled();
+  });
+
+  it('writes only the missing ones, together', async () => {
+    setNow('2026-05-06T08:00:00.000Z');
+    vi.mocked(prisma.billTemplate.findMany).mockResolvedValue([rent()] as never);
+    vi.mocked(prisma.billInstance.findMany).mockResolvedValue([row('2026-05-06')] as never);
+
+    await expect(generateBillInstances(userId)).resolves.toBe(2);
+    expect(prisma.billInstance.createMany).toHaveBeenCalledOnce();
+    expect(createdDueDates().map(isoDate)).toEqual(['2026-06-06', '2026-07-06']);
+  });
 });
 
 describe('generateBillInstances', () => {
@@ -87,7 +115,7 @@ describe('generateBillInstances', () => {
 
     const created = await generateBillInstances(userId);
 
-    expect(upsertedDueDates().map(isoDate)).toEqual([
+    expect(createdDueDates().map(isoDate)).toEqual([
       '2026-11-06',
       '2026-12-06',
       '2027-01-06',
@@ -109,7 +137,7 @@ describe('generateBillInstances', () => {
 
     await generateBillInstances(userId);
 
-    expect(upsertedDueDates().map(isoDate)).toEqual([
+    expect(createdDueDates().map(isoDate)).toEqual([
       '2026-11-06',
       '2026-12-06',
       '2027-01-06',
@@ -127,7 +155,7 @@ describe('generateBillInstances', () => {
 
     await generateBillInstances(userId);
 
-    expect(upsertedDueDates().map(isoDate)).toEqual([
+    expect(createdDueDates().map(isoDate)).toEqual([
       '2026-01-31',
       '2026-02-28',
       '2026-03-31',
@@ -149,7 +177,7 @@ describe('generateBillInstances', () => {
 
     await generateBillInstances(userId);
 
-    const dueDates = upsertedDueDates();
+    const dueDates = createdDueDates();
     expect(dueDates.length).toBeGreaterThan(0);
     expect(dueDates.every((date) => date.getUTCDay() === 1)).toBe(true);
     expect(dueDates[0]!.toISOString()).toBe('2026-11-09T00:00:00.000Z');
@@ -167,7 +195,7 @@ describe('generateBillInstances', () => {
 
     const created = await generateBillInstances(userId);
 
-    expect(upsertedDueDates().map(isoDate)).toEqual(['2026-09-15']);
+    expect(createdDueDates().map(isoDate)).toEqual(['2026-09-15']);
     expect(created).toBe(1);
   });
 
@@ -182,7 +210,7 @@ describe('generateBillInstances', () => {
 
     await generateBillInstances(userId);
 
-    expect(upsertedDueDates().map(isoDate)).toEqual([
+    expect(createdDueDates().map(isoDate)).toEqual([
       '2026-11-06',
       '2026-12-06',
     ]);
@@ -271,7 +299,7 @@ describe('updateBillTemplate', () => {
         dueDate: { gte: new Date('2026-11-06T00:00:00.000Z') },
       },
     });
-    expect(upsertedDueDates().map(isoDate)).toEqual([
+    expect(createdDueDates().map(isoDate)).toEqual([
       '2026-11-06',
       '2026-12-06',
       '2027-01-06',
@@ -304,7 +332,7 @@ describe('every-2-weeks bills', () => {
       makeTemplate({ recurrence: 'biweekly', startsOn: new Date(startsOn) }),
     ] as never);
     await generateBillInstances(userId);
-    return upsertedDueDates().map(isoDate);
+    return createdDueDates().map(isoDate);
   }
 
   it('stays on the same fortnight counted from an old start date', async () => {

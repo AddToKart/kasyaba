@@ -72,25 +72,22 @@ export async function archiveAccount(userId: string, accountId: string) {
 }
 
 export async function getAccountBalance(userId: string, accountId: string) {
-  const account = await getAccount(userId, accountId);
   const now = ledgerNow();
 
-  const incomeSum = await prisma.incomeEntry.aggregate({
-    where: { accountId, userId, status: 'posted', receivedAt: { lte: now } },
-    _sum: { amount: true },
-  });
-
-  const expenseSum = await prisma.expenseEntry.aggregate({
-    where: { accountId, userId, status: 'posted', spentAt: { lte: now } },
-    _sum: { amount: true },
-  });
-
-  const savingsSum = await prisma.savingsContribution.aggregate({
-    where: { accountId, userId, contributedAt: { lte: now } },
-    _sum: { amount: true },
-  });
-
-  const [outgoingTransfers, incomingTransfers] = await Promise.all([
+  const [account, incomeSum, expenseSum, savingsSum, outgoingTransfers, incomingTransfers] = await Promise.all([
+    getAccount(userId, accountId),
+    prisma.incomeEntry.aggregate({
+      where: { accountId, userId, status: 'posted', receivedAt: { lte: now } },
+      _sum: { amount: true },
+    }),
+    prisma.expenseEntry.aggregate({
+      where: { accountId, userId, status: 'posted', spentAt: { lte: now } },
+      _sum: { amount: true },
+    }),
+    prisma.savingsContribution.aggregate({
+      where: { accountId, userId, contributedAt: { lte: now } },
+      _sum: { amount: true },
+    }),
     prisma.accountTransfer.aggregate({
       where: { fromAccountId: accountId, userId, status: 'posted', transferredAt: { lte: now } },
       _sum: { amount: true },

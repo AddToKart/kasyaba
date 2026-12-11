@@ -103,7 +103,7 @@ class _Figures {
   );
 
   /// What a new monthly payment has to fit into.
-  double get freeEachMonth => part.amount - installments;
+  double get freeEachMonth => split.comingShare(part.key) - installments;
 }
 
 class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
@@ -1160,7 +1160,7 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
         KasyaStep(
           'Left each month',
           [
-            '${CurrencyFormatter.format(part.amount)} to $name',
+            '${CurrencyFormatter.format(figures.split.comingShare(part.key))} to $name',
             if (figures.installments > 0)
               '− ${CurrencyFormatter.format(figures.installments)} other payments',
             '− ${CurrencyFormatter.format(plan.monthlyInstallment)}',
