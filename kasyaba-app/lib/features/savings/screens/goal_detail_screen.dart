@@ -25,6 +25,7 @@ import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../../dashboard/widgets/split_cards.dart' show askAmount;
 import '../widgets/goal_deposit_sheet.dart';
+import '../widgets/goal_fit_note.dart';
 import '../widgets/goal_reserve_controls.dart';
 
 /// ─────────────────────────────────────────────────────────────
@@ -432,6 +433,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
             ),
             const SizedBox(height: 10),
             _TipsCard(goal: goal),
+            GoalFitNote(goal: goal),
             const SizedBox(height: 22),
           ],
         ],

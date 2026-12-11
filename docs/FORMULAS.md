@@ -77,6 +77,17 @@ Example: ₱6,000 goal, ₱1,500 saved, 3 pays left (Dec 30, Jan 30, Feb 28).
 When you buy it, tap **Goal Achieved** and enter the price. What was set aside
 goes back to Savings and the price is taken from Savings, so it counts once.
 
+### Do your goals fit?
+
+    Needed by a date = What every goal due by then still needs
+    Savings on that date = Savings now + each pay to Savings × pays until then
+
+Payment plans and planned purchases from Savings come off first. Paused and
+"Save when I can" goals are not counted.
+
+Example: ₱2,700 goes to Savings each pay. ₱5,000 due in 2 pays: ₱5,400 is
+enough. ₱10,000 more due in 6 pays: ₱15,000 needed, ₱16,200 there.
+
 ## 7. Installment
 
     Monthly payment = Price ÷ Months

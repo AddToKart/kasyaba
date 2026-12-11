@@ -17,6 +17,7 @@ import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_card.dart';
 import '../../../shared/widgets/motion_components.dart';
 import '../../../shared/widgets/offline_status.dart';
+import '../../../shared/widgets/part_note.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../widgets/goal_deposit_sheet.dart';
@@ -169,6 +170,7 @@ class GoalsScreen extends ConsumerWidget {
                     const SizedBox(height: 4),
                   ],
                   const SizedBox(height: 14),
+                  const PartNote.goals(),
 
                   goalsAsync.when(
                     loading: () => const Column(

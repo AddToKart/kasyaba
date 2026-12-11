@@ -149,7 +149,7 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
                 key: const ValueKey('goal-pause'),
                 title: const Text('Pause until I turn it back on'),
                 subtitle: const Text(
-                  'Nothing is set aside for it from your money after bills.',
+                  'It will not ask you to save for it.',
                 ),
                 onTap: () => Navigator.of(sheetContext).pop(GoalStatus.paused),
               ),
@@ -239,8 +239,8 @@ class _GoalCountSwitchState extends ConsumerState<GoalCountSwitch> {
               ),
               Text(
                 _isCounted
-                    ? 'On: set aside every pay'
-                    : 'Off: not set aside right now',
+                    ? 'On: shows how much to save'
+                    : 'Off: paused, nothing to save',
                 style: GoogleFonts.dmSans(
                   fontSize: 12.5,
                   color: colors.textSecondary,

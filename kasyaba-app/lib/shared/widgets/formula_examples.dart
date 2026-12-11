@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/deterministic_math.dart';
 import '../../core/utils/kasya_verdict.dart';
+import '../../core/utils/savings_check.dart';
 import 'formula_help.dart';
 
 /// The formulas worked out with the user's own numbers.
@@ -82,6 +83,37 @@ abstract final class FormulaExamples {
     if (amounts.length > 1) amounts.map(_m).join(' + '),
     '= ${_m(total)}',
   ]);
+
+  static FormulaHelp goalFit({
+    required List<double> needed,
+    required SavingsOutlook outlook,
+  }) {
+    final total = needed.fold<int>(
+      0,
+      (sum, n) => sum + CurrencyFormatter.toCentavos(n),
+    );
+    return Formulas.goalFit.withExample([
+      if (needed.length > 1) 'Needed: ${needed.map(_m).join(' + ')}',
+      'Needed: ${_m(total / 100)}',
+      'Savings then: ${_m(outlook.now)} + ${_m(outlook.monthly)} '
+          '\u00d7 ${outlook.paydays}'
+          '${outlook.freed > 0 ? ' + ${_m(outlook.freed)} freed' : ''}'
+          '${outlook.planned > 0 ? ' \u2212 ${_m(outlook.planned)} planned' : ''}',
+      '= ${_m(outlook.available)}',
+    ]);
+  }
+
+  static FormulaHelp goalOrder(List<double> eachPay, double monthly) {
+    final total = eachPay.fold<int>(
+      0,
+      (sum, n) => sum + CurrencyFormatter.toCentavos(n),
+    );
+    return Formulas.goalOrder.withExample([
+      eachPay.map(_m).join(' + '),
+      '= ${_m(total / 100)} a pay',
+      'Savings gets ${_m(monthly)} a pay',
+    ]);
+  }
 
   /// [spent] is what already came out of Personal spending this month.
   static FormulaHelp leftToSpend(double left, double spent) =>

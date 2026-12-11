@@ -11,6 +11,7 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../widgets/goal_fit_note.dart';
 import '../widgets/goal_reserve_controls.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/formula_examples.dart';
@@ -146,8 +147,24 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
   String get _previewDetail {
     final date = _targetDate;
     if (date == null) return 'Pick the date you want to buy it.';
-    return 'You want it by ${DateFormat('MMM d, yyyy').format(date)}. It comes '
-        'out of your Savings. You can pause it any time.';
+    return 'You want it by ${DateFormat('MMM d, yyyy').format(date)}. Deposits '
+        'come out of your Savings; nothing is taken on its own.';
+  }
+
+  /// The goal as typed, to see whether it and the others can all be paid for.
+  SavingsGoal get _preview {
+    final existing = widget.existingGoal;
+    final name = _nameController.text.trim();
+    return SavingsGoal(
+      id: existing?.id ?? 'preview',
+      name: name.isEmpty ? 'this goal' : name,
+      targetAmount: _targetAmount,
+      currentAmount: existing?.currentAmount ?? _alreadySaved,
+      targetDate: _hasDeadline ? _targetDate?.toIso8601String() : null,
+      status: existing == null || existing.isFlexible
+          ? GoalStatus.active
+          : existing.status,
+    );
   }
 
   Future<void> _pickDate() async {
@@ -490,6 +507,11 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
                 ),
             ],
           ),
+        ),
+
+        GoalFitNote(
+          goal: _preview,
+          takenNow: _fromSavings == null ? 0 : _alreadySaved,
         ),
 
         if (_errorMessage != null) ...[

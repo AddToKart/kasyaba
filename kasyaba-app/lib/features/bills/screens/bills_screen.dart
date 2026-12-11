@@ -18,6 +18,7 @@ import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
+import '../../../shared/widgets/part_note.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../../../core/utils/category_icon_helper.dart';
 import '../../../shared/widgets/motion_components.dart';
@@ -559,6 +560,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                   ),
                   const SizedBox(height: 10),
                 ],
+                const PartNote.bills(),
                 if (billsAsync.hasError && allBills.isEmpty && !isOnline)
                   const NeedsInternetNotice(
                     message:

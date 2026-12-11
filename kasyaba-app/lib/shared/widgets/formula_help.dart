@@ -183,6 +183,22 @@ abstract final class Formulas {
     formula: ['Still needed \u00f7 pays left'],
   );
 
+  static const goalFit = FormulaHelp(
+    title: 'Do your goals fit?',
+    meaning: 'Whether Savings can pay for them in time.',
+    formula: [
+      'Needed: what the goals due by a date still need',
+      'Savings then: Savings now + each pay \u00d7 pays until then',
+    ],
+    note: 'Payment plans and planned purchases from Savings come off first.',
+  );
+
+  static const goalOrder = FormulaHelp(
+    title: 'Save in this order',
+    meaning: 'All goals at once is more than a pay gives Savings.',
+    formula: ['Save each pay of every goal, added up'],
+  );
+
   static const goalRemaining = FormulaHelp(
     title: 'Still needed',
     meaning: 'What you still have to save.',
@@ -292,6 +308,7 @@ abstract final class Formulas {
     goalRemaining,
     goalPerPayday,
     paysLeft,
+    goalFit,
     kasyaVerdict,
     leftAfterBuying,
     installmentMonthly,
