@@ -856,8 +856,14 @@ extension TransactionEntryStatus on TransactionEntry {
       isUnnamed && categoryName.trim().isNotEmpty ? categoryName : title;
 
   /// The category for the line below, left out when the name already says it.
-  String? get categoryUnderTitle =>
-      categoryName == displayTitle ? null : categoryName;
+  String? get categoryUnderTitle => isGoalDone
+      ? 'Goal deposit'
+      : categoryName == displayTitle
+      ? null
+      : categoryName;
+
+  /// A deposit into a goal that has since been bought: its money was released.
+  bool get isGoalDone => isGoalDeposit && categoryName == 'Goal done';
 
   /// Planned, and its date has arrived: waiting for the user to confirm it.
   bool get isAwaitingConfirmation {

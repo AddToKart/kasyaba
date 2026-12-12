@@ -185,7 +185,8 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
       d."contributedAt" AS "date",
       'goal_deposit'::text AS "type",
       'posted'::text AS "status",
-      'Goal deposit'::text AS "categoryName",
+      -- A bought goal holds nothing any more: its deposits are history.
+      CASE WHEN g."status" = 'completed' THEN 'Goal done' ELSE 'Goal deposit' END AS "categoryName",
       d."notes",
       FALSE AS "isBill",
       NULL::text AS "bucketKey",

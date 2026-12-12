@@ -1025,10 +1025,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ? 'Planned'
         : t.isBill
         ? 'Bill'
+        : t.isGoalDone
+        ? 'Goal done'
         : null;
     final tagColor = t.isSyncFailed
         ? colors.danger
-        : tag == 'Bill'
+        : tag == 'Bill' || tag == 'Goal done'
         ? colors.textSecondary
         : colors.warning;
     final destination = t.destinationName;

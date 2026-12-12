@@ -1025,4 +1025,20 @@ void main() {
     );
     expect(split.noteFor(entry()), isNull);
   });
+
+  test('a deposit into a bought goal is marked Goal done', () {
+    TransactionEntry deposit(String categoryName) => TransactionEntry(
+      id: 'd1',
+      title: 'Deposit to New phone',
+      amount: 3000,
+      isExpense: false,
+      type: 'goal_deposit',
+      date: DateTime(2026, 12, 13),
+      categoryName: categoryName,
+    );
+
+    expect(deposit('Goal done').isGoalDone, isTrue);
+    expect(deposit('Goal done').categoryUnderTitle, 'Goal deposit');
+    expect(deposit('Goal deposit').isGoalDone, isFalse);
+  });
 }
