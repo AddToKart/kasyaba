@@ -85,6 +85,7 @@ class GoalsScreen extends ConsumerWidget {
     final goalsAsync = ref.watch(goalsProvider);
     final isOnline = ref.watch(isOnlineProvider);
     final startedGoals = ref.watch(startedGoalsProvider);
+    final profile = ref.watch(userProfileProvider).valueOrNull;
     final splitConfigured =
         ref.watch(allocationProvider).valueOrNull?.isConfigured ?? false;
 
@@ -292,21 +293,40 @@ class GoalsScreen extends ConsumerWidget {
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
                                               children: [
-                                                Text(
-                                                  goal.name,
-                                                  style: GoogleFonts.dmSans(
-                                                    fontSize: 18,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: context
-                                                        .kColors
-                                                        .textPrimary,
-                                                  ),
+                                                Row(
+                                                  children: [
+                                                    Flexible(
+                                                      child: Text(
+                                                        goal.name,
+                                                        style:
+                                                            GoogleFonts.dmSans(
+                                                              fontSize: 18,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                              color: context
+                                                                  .kColors
+                                                                  .textPrimary,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                    if (!started &&
+                                                        !isBought) ...[
+                                                      const SizedBox(width: 8),
+                                                      _NewGoalTag(
+                                                        key: ValueKey(
+                                                          'new-goal-tag-${goal.id}',
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ],
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
                                                   started
                                                       ? '${CurrencyFormatter.format(goal.currentAmount)} saved of ${CurrencyFormatter.format(goal.targetAmount)}'
-                                                      : 'Goal ${CurrencyFormatter.format(goal.targetAmount)}',
+                                                      : 'Goal ${CurrencyFormatter.format(goal.targetAmount)}'
+                                                            '${goal.isFlexible ? '' : ' by ${_formatTargetDate(goal.targetDate)}'}',
                                                   style: GoogleFonts.dmSans(
                                                     fontSize: 14,
                                                     color: context
@@ -358,117 +378,154 @@ class GoalsScreen extends ConsumerWidget {
                                         ),
                                         const SizedBox(height: 12),
                                       ],
-                                      // Row 2: Status & Need / Deposit button
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.center,
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    Flexible(
-                                                      child: Text(
-                                                        dateText,
-                                                        style:
-                                                            GoogleFonts.dmSans(
-                                                              fontSize: 14,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w700,
-                                                              color: context
-                                                                  .kColors
-                                                                  .textSecondary,
-                                                            ),
+                                      // A new goal: what to save, then one button.
+                                      if (!started && !isBought) ...[
+                                        _NewGoalFooter(
+                                          goal: goal,
+                                          profile: profile,
+                                          onStart: () {
+                                            AppHaptics.lightImpact();
+                                            ref
+                                                .read(
+                                                  startedGoalsProvider.notifier,
+                                                )
+                                                .start(goal.id);
+                                          },
+                                        ),
+                                      ] else
+                                        // Row 2: Status & Need / Deposit button
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.center,
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Flexible(
+                                                        child: Text(
+                                                          dateText,
+                                                          style: GoogleFonts.dmSans(
+                                                            fontSize: 14,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: context
+                                                                .kColors
+                                                                .textSecondary,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      if (isLeftOut) ...[
+                                                        const SizedBox(
+                                                          width: 8,
+                                                        ),
+                                                        GoalStatusTag(
+                                                          goal: goal,
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                  if (reached != null)
+                                                    Text(
+                                                      reached,
+                                                      style: GoogleFonts.dmSans(
+                                                        fontSize: 13,
+                                                        color: context
+                                                            .kColors
+                                                            .textSecondary,
                                                       ),
                                                     ),
-                                                    if (isLeftOut) ...[
-                                                      const SizedBox(width: 8),
-                                                      GoalStatusTag(goal: goal),
-                                                    ],
-                                                  ],
-                                                ),
-                                                if (reached != null)
-                                                  Text(
-                                                    reached,
-                                                    style: GoogleFonts.dmSans(
-                                                      fontSize: 13,
-                                                      color: context
-                                                          .kColors
-                                                          .textSecondary,
-                                                    ),
-                                                  ),
-                                              ],
+                                                ],
+                                              ),
                                             ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          // Deposit button (Figma Node 11:2015)
-                                          if (!isBought)
-                                            PillButton(
-                                              key: ValueKey(
-                                                !started
-                                                    ? 'start-saving-${goal.id}'
+                                            const SizedBox(width: 12),
+                                            // Deposit button (Figma Node 11:2015)
+                                            if (!isBought)
+                                              PillButton(
+                                                key: ValueKey(
+                                                  !started
+                                                      ? 'start-saving-${goal.id}'
+                                                      : fullySaved &&
+                                                            splitConfigured
+                                                      ? 'goal-achieved-${goal.id}'
+                                                      : 'deposit-${goal.id}',
+                                                ),
+                                                label: !started
+                                                    ? 'Start saving'
                                                     : fullySaved &&
                                                           splitConfigured
-                                                    ? 'goal-achieved-${goal.id}'
-                                                    : 'deposit-${goal.id}',
-                                              ),
-                                              label: !started
-                                                  ? 'Start saving'
-                                                  : fullySaved &&
-                                                        splitConfigured
-                                                  ? 'Goal achieved'
-                                                  : 'Deposit',
-                                              variant: !started
-                                                  ? PillButtonVariant.primary
-                                                  : PillButtonVariant.secondary,
-                                              height: 46,
-                                              expand: false,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 19,
-                                                  ),
-                                              borderRadius: 22,
-                                              fontSize: 14,
-                                              onPressed: () {
-                                                AppHaptics.lightImpact();
-                                                if (!started) {
-                                                  ref
-                                                      .read(
-                                                        startedGoalsProvider
-                                                            .notifier,
-                                                      )
-                                                      .start(goal.id);
-                                                } else if (fullySaved &&
-                                                    splitConfigured) {
-                                                  if (isOnline) {
-                                                    markGoalAchieved(
+                                                    ? 'Goal achieved'
+                                                    : 'Deposit',
+                                                variant: !started
+                                                    ? PillButtonVariant.primary
+                                                    : PillButtonVariant
+                                                          .secondary,
+                                                height: 46,
+                                                expand: false,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 19,
+                                                    ),
+                                                borderRadius: 22,
+                                                fontSize: 14,
+                                                onPressed: () {
+                                                  AppHaptics.lightImpact();
+                                                  if (!started) {
+                                                    ref
+                                                        .read(
+                                                          startedGoalsProvider
+                                                              .notifier,
+                                                        )
+                                                        .start(goal.id);
+                                                  } else if (fullySaved &&
+                                                      splitConfigured) {
+                                                    if (isOnline) {
+                                                      markGoalAchieved(
+                                                        context,
+                                                        ref,
+                                                        goal,
+                                                      );
+                                                    }
+                                                  } else {
+                                                    GoalDepositSheet.show(
                                                       context,
-                                                      ref,
                                                       goal,
                                                     );
                                                   }
-                                                } else {
-                                                  GoalDepositSheet.show(
-                                                    context,
-                                                    goal,
-                                                  );
-                                                }
-                                              },
-                                            ),
-                                        ],
-                                      ),
+                                                },
+                                              ),
+                                          ],
+                                        ),
                                       if (started &&
                                           !isBought &&
                                           !goal.isFlexible &&
                                           goal.remainingAmount > 0) ...[
                                         const SizedBox(height: 6),
                                         GoalCountSwitch(goal: goal),
+                                      ],
+                                      if (started &&
+                                          fullySaved &&
+                                          splitConfigured) ...[
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          'You have saved enough. Bought it? '
+                                          'Tap Goal achieved so it is recorded '
+                                          'as an expense from your Savings.',
+                                          key: ValueKey(
+                                            'goal-reached-note-${goal.id}',
+                                          ),
+                                          style: GoogleFonts.dmSans(
+                                            fontSize: 13,
+                                            height: 1.4,
+                                            color:
+                                                context.kColors.textSecondary,
+                                          ),
+                                        ),
                                       ],
                                     ],
                                   ),
@@ -486,6 +543,105 @@ class GoalsScreen extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The small "New" tag on a goal that has not been started.
+class _NewGoalTag extends StatelessWidget {
+  const _NewGoalTag({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: colors.success.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        'New',
+        style: GoogleFonts.dmSans(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: colors.success,
+        ),
+      ),
+    );
+  }
+}
+
+/// Under a new goal: how much to save, and the Start saving button.
+class _NewGoalFooter extends StatelessWidget {
+  final SavingsGoal goal;
+  final UserProfile? profile;
+  final VoidCallback onStart;
+
+  const _NewGoalFooter({
+    required this.goal,
+    required this.profile,
+    required this.onStart,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    final base = GoogleFonts.dmSans(
+      fontSize: 14,
+      height: 1.4,
+      color: colors.textSecondary,
+    );
+    final pays = goalPaydaysLeft(goal, profile);
+    final perPay = goalPerPayday(goal, profile);
+    final monthly =
+        profile?.paydayFrequency == null ||
+        profile?.paydayFrequency == 'monthly';
+
+    final Widget message;
+    if (goal.isFlexible) {
+      message = Text('Save when you can.', style: base);
+    } else if (pays == 0) {
+      message = Text(
+        'No pay is left before your date. '
+        '${CurrencyFormatter.format(goal.remainingAmount)} is still needed.',
+        style: base,
+      );
+    } else {
+      message = Text.rich(
+        TextSpan(
+          style: base,
+          children: [
+            const TextSpan(text: 'Save about '),
+            TextSpan(
+              text:
+                  '${CurrencyFormatter.format(perPay)} '
+                  '${monthly ? 'a month' : 'each pay'}',
+              style: base.copyWith(
+                fontWeight: FontWeight.w700,
+                color: colors.textPrimary,
+              ),
+            ),
+            const TextSpan(text: ' to reach it on time.'),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        message,
+        const SizedBox(height: 12),
+        PillButton(
+          key: ValueKey('start-saving-${goal.id}'),
+          label: 'Start saving',
+          height: 46,
+          borderRadius: 22,
+          fontSize: 14,
+          onPressed: onStart,
+        ),
+      ],
     );
   }
 }

@@ -538,9 +538,10 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                     label: 'Add a bill',
                     icon: Icons.add_rounded,
                     variant: PillButtonVariant.secondary,
+                    // Bills are set in My setup, which also reworks the split.
                     onPressed: () {
                       AppHaptics.lightImpact();
-                      context.push('/bills/add');
+                      context.push('/settings/setup/edit?step=bills');
                     },
                   ),
                   const SizedBox(height: 2),

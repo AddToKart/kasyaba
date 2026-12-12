@@ -84,9 +84,17 @@ class _Part {
 /// Quick setup after sign-up, and "Edit my setup" from Profile. Nothing is
 /// saved until the last page.
 class SetupScreen extends ConsumerStatefulWidget {
-  const SetupScreen({super.key, this.editing = false});
+  const SetupScreen({
+    super.key,
+    this.editing = false,
+    this.startOnBills = false,
+  });
 
   final bool editing;
+
+  /// Opens My setup on the bills page, such as from Plan's "Add a bill".
+  /// Going back from there leaves My setup.
+  final bool startOnBills;
 
   @override
   ConsumerState<SetupScreen> createState() => _SetupScreenState();
@@ -97,7 +105,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       ? const [_Page.income, _Page.bills, _Page.split, _Page.review]
       : const [_Page.who, _Page.income, _Page.bills, _Page.split, _Page.done];
 
-  int _index = 0;
+  /// The first page shown; going back from it leaves the screen.
+  late final int _entryIndex = widget.editing && widget.startOnBills ? 1 : 0;
+  late int _index = _entryIndex;
   IncomeType? _incomeType;
 
   /// "I am not working or studying": shows the page that says the app is not
@@ -308,8 +318,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   /// may stay at 0% then; setup can still be finished.
   bool get _nothingToSplit => _pay > 0 && _needs.value >= 100;
 
-  bool get _splitReady =>
-      _total == 100 && (_savings.value > 0 || _nothingToSplit);
+  bool get _splitReady => _total == 100;
 
   _Page get _page => _pages[_index];
 
@@ -547,7 +556,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final steps = widget.editing ? 3 : 4;
 
     return PopScope(
-      canPop: _index == 0,
+      canPop: _index == _entryIndex,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _goTo(_index - 1);
       },
@@ -566,7 +575,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     pages: _page == _Page.review ? 0 : steps,
                     onBack: _saving
                         ? null
-                        : _index > 0
+                        : _index > _entryIndex
                         ? () => _goTo(_index - 1)
                         : widget.editing
                         ? () => context.pop()
@@ -1413,11 +1422,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           !_nothingToSplit) ...[
         const SizedBox(height: 8),
         Text(
-          'Savings is required. Set a percent for it.',
-          style: setupMuted(
-            context,
-            13,
-          ).copyWith(color: context.kColors.danger),
+          'Savings is 0%. You can still put money in it, or in a goal, from '
+          'Personal spending any time.',
+          key: const ValueKey('setup-savings-zero'),
+          style: setupMuted(context, 13),
         ),
       ],
     ];

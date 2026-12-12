@@ -47,12 +47,14 @@ void main() {
     expect(find.text('Vacation Trip'), findsOneWidget);
     // A goal card says what is saved of what, with no amount per pay.
     expect(find.textContaining('saved of ₱'), findsOneWidget);
-    expect(find.textContaining('each pay'), findsNothing);
     expect(find.textContaining('pays left'), findsNothing);
     expect(find.text('20%'), findsNothing);
     // A goal with nothing saved only offers to start; one that holds money can
     // take a deposit.
-    expect(find.text('Goal ₱20,000.00'), findsOneWidget);
+    expect(find.textContaining('Goal ₱20,000.00 by '), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-goal-tag-g1')), findsOneWidget);
+    expect(find.textContaining('Save about ₱'), findsOneWidget);
+    expect(find.textContaining('to reach it on time.'), findsOneWidget);
     expect(find.text('Start saving'), findsOneWidget);
     expect(find.text('Deposit'), findsOneWidget);
     // KasyaBa? is reached from Home and Forecast, as in Figma.
@@ -100,6 +102,12 @@ void main() {
 
     expect(find.text('Goal achieved'), findsWidgets);
     expect(find.text('Deposit'), findsNothing);
+    // The card says what Goal achieved does.
+    expect(
+      find.byKey(const ValueKey('goal-reached-note-g3')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('recorded as an expense'), findsOneWidget);
   });
 
   testWidgets('GoalDetailScreen renders hero card and details', (tester) async {

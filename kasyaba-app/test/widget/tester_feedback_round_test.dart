@@ -8,6 +8,7 @@
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -118,6 +119,31 @@ void main() {
       expect(find.text('You can update this anytime.'), findsOneWidget);
     });
 
+    testWidgets('Add a bill in My setup opens on the bills page', (
+      tester,
+    ) async {
+      final harness = QaHarness();
+      await harness.pumpScreen(
+        tester,
+        const SetupScreen(editing: true, startOnBills: true),
+        overrides: qaDefaultDataOverrides(
+          split: SplitSummary.fromJson(qaSplitJson()),
+        ),
+        viewport: _tall,
+      );
+      harness.adapter.responder = (request) {
+        if (request.path == '/auth/me') return _ok(harness.adapter.authProfile);
+        if (request.path == '/bill-templates' && !request.isPost) {
+          return _ok(<dynamic>[]);
+        }
+        return _ok(<String, dynamic>{});
+      };
+      await qaSettle(tester);
+
+      expect(find.text('What are your monthly bills?'), findsOneWidget);
+      expect(find.byKey(const ValueKey('setup-add-bill')), findsOneWidget);
+    });
+
     testWidgets('a bill can be removed with its x', (tester) async {
       await _openSetup(tester);
       await _toIncomeStep(tester);
@@ -141,6 +167,49 @@ void main() {
         find.byKey(const ValueKey('setup-bill-name-0')),
       );
       expect(remaining.controller?.text, 'Wifi');
+    });
+
+    testWidgets('Savings can stay at 0% and setup still finishes', (
+      tester,
+    ) async {
+      final harness = await _openSetup(tester);
+      await _toIncomeStep(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-monthly-pay')),
+        '10000',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await qaSettle(tester);
+
+      await _addBill(tester, row: 0, name: 'Rent', amount: '5000');
+      await tester.tap(find.text('Continue'));
+      await qaSettle(tester);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-percent-savings')),
+        '0',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-percent-wants')),
+        '50',
+      );
+      await tester.pump();
+      expect(find.byKey(const ValueKey('setup-savings-zero')), findsOneWidget);
+
+      await tester.tap(find.text('Finish setup'));
+      await qaSettle(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('setup-got-paid')));
+      await tester.tap(find.byKey(const ValueKey('setup-got-paid')));
+      await tester.pump();
+      await tester.tap(find.text('Open my dashboard'));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+
+      final plan = harness.adapter.calls('PUT', '/allocation').single.jsonBody!;
+      final savings = (plan['buckets'] as List).firstWhere(
+        (part) => part['kind'] == 'savings',
+      );
+      expect(savings['percent'], 0);
     });
 
     testWidgets('bills that use all the pay can still finish setup', (
@@ -286,6 +355,13 @@ void main() {
       await tester.ensureVisible(find.byKey(const ValueKey('payday-days-row')));
       await tester.tap(find.byKey(const ValueKey('payday-days-row')));
       await qaSettle(tester);
+
+      // Every day shows its number, two digits included.
+      for (var day = 1; day <= 31; day++) {
+        expect(find.text('$day'), findsOneWidget, reason: 'day $day');
+      }
+      final paragraph = tester.renderObject<RenderParagraph>(find.text('30'));
+      expect(paragraph.didExceedMaxLines, isFalse);
 
       await tester.tap(find.byKey(const ValueKey('payday-day-15')));
       await tester.tap(find.byKey(const ValueKey('payday-day-30')));

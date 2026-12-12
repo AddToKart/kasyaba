@@ -490,6 +490,20 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
             ),
             const SizedBox(height: 12),
           ],
+          if (splitConfigured && remaining <= 0) ...[
+            Text(
+              'You have saved enough. Bought it? Tap Goal Achieved and enter '
+              'what it cost. It is recorded as an expense from your Savings.',
+              key: const ValueKey('goal-reached-note'),
+              textAlign: TextAlign.center,
+              style: GoogleFonts.dmSans(
+                fontSize: 14,
+                height: 1.4,
+                color: context.kColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (splitConfigured) ...[
             PillButton(
               key: const ValueKey('goal-bought'),

@@ -10,8 +10,6 @@ import '../../../core/providers/api_providers.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/figma_toggle_switch.dart';
 import '../../../shared/widgets/pill_button.dart';
-import '../../transactions/widgets/category_picker_sheet.dart'
-    show CategoryChoicePill;
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/motion_components.dart';
 
@@ -481,16 +479,13 @@ class _PaydayDaysSheetState extends State<_PaydayDaysSheet> {
             runSpacing: 8,
             children: [
               for (var day = 1; day <= 31; day++)
-                SizedBox(
-                  width: 46,
-                  child: CategoryChoicePill(
-                    key: ValueKey('payday-day-$day'),
-                    label: '$day',
-                    isSelected: _days.contains(day),
-                    onTap: () => setState(() {
-                      if (!_days.remove(day)) _days.add(day);
-                    }),
-                  ),
+                _DayButton(
+                  key: ValueKey('payday-day-$day'),
+                  day: day,
+                  selected: _days.contains(day),
+                  onTap: () => setState(() {
+                    if (!_days.remove(day)) _days.add(day);
+                  }),
                 ),
             ],
           ),
@@ -508,6 +503,55 @@ class _PaydayDaysSheetState extends State<_PaydayDaysSheet> {
             child: const Text('Use my pay schedule'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One day of the month: a round button wide enough for two digits.
+class _DayButton extends StatelessWidget {
+  final int day;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _DayButton({
+    super.key,
+    required this.day,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Day $day',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          width: 46,
+          height: 46,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: selected ? colors.primaryButton : Colors.transparent,
+            border: Border.all(
+              color: selected ? colors.primaryButton : colors.cardBorderStrong,
+            ),
+          ),
+          child: Text(
+            '$day',
+            style: GoogleFonts.dmSans(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: selected ? colors.onPrimaryButton : colors.textPrimary,
+            ),
+          ),
+        ),
       ),
     );
   }
