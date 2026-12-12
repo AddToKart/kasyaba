@@ -37,6 +37,9 @@ export const createContributionSchema = z.object({
     .or(dateOnlySchema)
     .default(() => new Date().toISOString()),
   notes: z.string().max(500).optional(),
+  // The part the money comes from, when not Savings. It is moved into Savings
+  // together with the deposit, as one step.
+  fromKey: z.string().min(1).max(40).optional(),
   // Client-generated idempotency key so offline queue replays cannot
   // double-count a contribution.
   clientMutationId: z.string().min(1).max(128).optional(),

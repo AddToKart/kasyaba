@@ -283,7 +283,9 @@ class SplitSummary {
   /// "from Wants" or "to Savings", for a line in Activity.
   String? noteFor(TransactionEntry entry) {
     if (entry.isGoalDeposit) {
-      return savings == null ? null : 'from ${savings!.name}';
+      // Paid from Savings unless it says another part.
+      final from = part(entry.coveredFrom) ?? savings;
+      return from == null ? null : 'from ${from.name}';
     }
     if (entry.isTransfer || entry.isPartMove) return null;
     final name = part(entry.coveredFrom ?? entry.bucketKey)?.name;

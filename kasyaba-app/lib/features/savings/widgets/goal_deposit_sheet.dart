@@ -106,18 +106,18 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
       _errorMessage = null;
     });
 
-    var moved = false;
     try {
       AppHaptics.mediumImpact();
-      if (moveFirst) {
-        await ref
-            .read(splitActionsProvider)
-            .move(fromKey: spending.key, toKey: savings.key, amount: amount);
-        moved = true;
-      }
+      // From Personal spending, the server moves the money into Savings and
+      // into the goal in one step.
       await ref
           .read(budgetRepositoryProvider)
-          .addGoalContribution(goalId: widget.goal.id, amount: amount);
+          .addGoalContribution(
+            goalId: widget.goal.id,
+            amount: amount,
+            fromKey: moveFirst ? spending.key : null,
+          );
+      ref.invalidate(allocationProvider);
       if (mounted) {
         // Toast first: this sheet's context unmounts right after the pop.
         final queued = !ref.read(isOnlineProvider);
@@ -136,13 +136,10 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
       if (mounted) {
         setState(() {
           _isSubmitting = false;
-          _errorMessage = moved
-              ? 'The money is now in Savings, but the deposit did not save. '
-                    'Choose Savings and deposit again.'
-              : friendlyErrorMessage(
-                  e,
-                  fallback: 'Could not save your deposit. Please try again.',
-                );
+          _errorMessage = friendlyErrorMessage(
+            e,
+            fallback: 'Could not save your deposit. Please try again.',
+          );
         });
       }
     }

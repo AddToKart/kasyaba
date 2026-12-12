@@ -12,7 +12,7 @@ import { ledgerDay } from '../../lib/ledger-time';
 import { savePlanSchema } from './validation';
 
 const PAY_SOURCES = ['Monthly pay', 'Salary', 'Allowance'];
-const MOVE_REASONS = ['cover', 'move', 'leftover', 'payback'];
+const MOVE_REASONS = ['cover', 'move', 'leftover', 'payback', 'goal'];
 
 const date = (value: unknown): Date | null => {
   if (typeof value !== 'string' && !(value instanceof Date)) return null;

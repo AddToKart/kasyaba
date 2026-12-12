@@ -100,7 +100,8 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
 
   // Money moved between parts of the split. One line per move: a record cut in
   // two when part of it was given back reads as the one move it was.
-  const moveConditions: Prisma.Sql[] = [Prisma.sql`m."userId" = ${userId}`];
+  // The move that comes with a goal deposit is shown as part of that deposit.
+  const moveConditions: Prisma.Sql[] = [Prisma.sql`m."userId" = ${userId}`, Prisma.sql`m."contributionId" IS NULL`];
   if (query.from) moveConditions.push(Prisma.sql`m."movedAt" >= ${parseDateOnlyStart(query.from)}`);
   if (query.to) moveConditions.push(Prisma.sql`m."movedAt" <= ${parseDateOnlyEnd(query.to)}`);
   if (!query.moves || query.accountId || query.categoryId || query.search) moveConditions.push(Prisma.sql`FALSE`);
@@ -190,7 +191,8 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
       d."notes",
       FALSE AS "isBill",
       NULL::text AS "bucketKey",
-      NULL::text AS "coveredFrom",
+      -- The part it was paid from, when that was not Savings.
+      (SELECT bm."fromKey" FROM "bucket_moves" bm WHERE bm."contributionId" = d."id" LIMIT 1) AS "coveredFrom",
       d."createdAt"
     FROM "savings_contributions" d
     JOIN "savings_goals" g ON g."id" = d."goalId"

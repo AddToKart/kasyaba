@@ -960,6 +960,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       'cover' => 'To make up what was short',
       'payback' => 'Paid back on payday',
       'leftover' => 'Left over from last month',
+      'goal' => 'Put in a goal',
       _ => 'Moved by you',
     };
 
@@ -1102,7 +1103,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           ),
                           decoration: BoxDecoration(
                             color:
-                                (t.coveredFrom != null
+                                (t.coveredFrom != null && !t.isGoalDeposit
                                         ? colors.danger
                                         : colors.textSecondary)
                                     .withValues(alpha: 0.14),
@@ -1112,7 +1113,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             partNote,
                             style: _strong(
                               10.5,
-                              t.coveredFrom != null
+                              t.coveredFrom != null && !t.isGoalDeposit
                                   ? colors.danger
                                   : colors.textSecondary,
                             ),

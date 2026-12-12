@@ -87,7 +87,7 @@ void main() {
     expect(harness.adapter.requests.where((r) => r.method == 'POST'), isEmpty);
   });
 
-  testWidgets('from Personal spending the money moves into Savings first', (
+  testWidgets('from Personal spending it is one request naming the part', (
     tester,
   ) async {
     final harness = await open(tester);
@@ -96,15 +96,31 @@ void main() {
     await tester.tap(find.text('Save deposit'));
     await tester.pumpAndSettle();
 
-    final posts = [
-      for (final r in harness.adapter.requests)
-        if (r.method == 'POST') r.path,
-    ];
-    expect(posts.first, '/allocation/moves');
-    expect(posts, contains('/goals/goal-qa-1/contributions'));
+    final posts = harness.adapter.requests.where((r) => r.method == 'POST');
+    // The server moves it into Savings and into the goal as one step.
+    expect(posts.map((r) => r.path), ['/goals/goal-qa-1/contributions']);
     expect(
-      posts.indexOf('/allocation/moves'),
-      lessThan(posts.indexOf('/goals/goal-qa-1/contributions')),
+      harness.adapter
+          .calls('POST', '/goals/goal-qa-1/contributions')
+          .single
+          .jsonBody!['fromKey'],
+      'wants',
     );
+  });
+
+  testWidgets('from Savings no part is named', (tester) async {
+    final harness = await open(tester);
+
+    await tester.tap(find.byKey(const ValueKey('deposit-from-savings')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '500');
+    await tester.tap(find.text('Save deposit'));
+    await tester.pumpAndSettle();
+
+    final body = harness.adapter
+        .calls('POST', '/goals/goal-qa-1/contributions')
+        .single
+        .jsonBody!;
+    expect(body.containsKey('fromKey'), isFalse);
   });
 }

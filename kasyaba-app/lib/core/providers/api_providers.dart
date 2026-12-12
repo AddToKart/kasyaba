@@ -2035,12 +2035,16 @@ class TransactionMutator {
     required double amount,
     String? accountId,
     String? notes,
+    // Paid from this part instead of Savings. The server moves it into
+    // Savings and into the goal as one step.
+    String? fromKey,
   }) async {
     final cacheService = _ref.read(cacheServiceProvider);
     final userId = _currentUserId();
     final data = {
       'goalId': goalId,
       'amount': amount.toStringAsFixed(2),
+      'fromKey': ?fromKey,
       if (accountId != null && accountId.isNotEmpty) 'accountId': accountId,
       // Dated by calendar day, like every other entry.
       'contributedAt': _dateOnlyPayload(DateTime.now()),

@@ -1041,4 +1041,21 @@ void main() {
     expect(deposit('Goal done').categoryUnderTitle, 'Goal deposit');
     expect(deposit('Goal deposit').isGoalDone, isFalse);
   });
+
+  test('a goal deposit says which part paid for it', () {
+    final split = SplitSummary.fromJson(qaSplitJson());
+    TransactionEntry deposit({String? from}) => TransactionEntry(
+      id: 'd2',
+      title: 'Deposit to New phone',
+      amount: 5000,
+      isExpense: false,
+      type: 'goal_deposit',
+      date: DateTime(2026, 12, 13),
+      categoryName: 'Goal deposit',
+      coveredFrom: from,
+    );
+
+    expect(split.noteFor(deposit()), 'from Savings');
+    expect(split.noteFor(deposit(from: 'wants')), 'from Personal spending');
+  });
 }

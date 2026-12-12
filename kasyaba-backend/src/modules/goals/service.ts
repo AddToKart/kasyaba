@@ -5,6 +5,7 @@ import { percentRoundedDown, toDecimalOrZero } from '../../lib/decimal';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
 import { ledgerDay } from '../../lib/ledger-time';
 import { lastPayday, nextPayday, paydaysLeftInMonth, type PaySettings } from '../../lib/paydays';
+import { loadLedger } from '../allocation/service';
 import { countsInReserve, paydaysLeftForGoal, savePerPayday } from '../../lib/goal-savings';
 import type { CreateGoalInput, UpdateGoalInput, CreateContributionInput } from './validation';
 
@@ -199,19 +200,52 @@ export async function addContribution(userId: string, goalId: string, input: Cre
     if (!account) throw new NotFoundError('Account not found');
   }
 
+  const contributedAt = ledgerDay(input.contributedAt ? new Date(input.contributedAt) : new Date());
+  const data = {
+    goalId,
+    userId,
+    accountId: input.accountId || null,
+    amount: input.amount,
+    // Older app versions send the exact moment; only the day is kept.
+    contributedAt,
+    notes: input.notes,
+    clientMutationId: input.clientMutationId ?? null,
+  };
+
   try {
-    return await prisma.savingsContribution.create({
-      data: {
-        goalId,
-        userId,
-        accountId: input.accountId || null,
-        amount: input.amount,
-        // Older app versions send the exact moment; only the day is kept.
-        contributedAt: ledgerDay(input.contributedAt ? new Date(input.contributedAt) : new Date()),
-        notes: input.notes,
-        clientMutationId: input.clientMutationId ?? null,
+    if (!input.fromKey) return await prisma.savingsContribution.create({ data });
+
+    // Paid from another part: that money goes into Savings and into the goal
+    // in one step, so a failure leaves neither half behind.
+    return await prisma.$transaction(
+      async (tx) => {
+        const state = await loadLedger(tx, userId);
+        if (!state) throw new ValidationError('Finish your setup first.');
+        const parts = state.ledger.buckets;
+        const from = parts.find((b) => b.key === input.fromKey);
+        const savings = parts.find((b) => b.kind === 'savings');
+        if (!from || !savings) throw new ValidationError('That part is not in your split.');
+        if (from.kind === 'needs') throw new ValidationError('Money for bills cannot go into a goal.');
+        if (from.kind === 'savings') return tx.savingsContribution.create({ data });
+        if (from.left.lt(input.amount)) throw new ValidationError(`${from.name} does not have enough.`);
+        return tx.savingsContribution.create({
+          data: {
+            ...data,
+            moves: {
+              create: {
+                userId,
+                fromKey: from.key,
+                toKey: savings.key,
+                amount: input.amount,
+                movedAt: contributedAt,
+                reason: 'goal',
+              },
+            },
+          },
+        });
       },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   } catch (err) {
     // Two concurrent retries of the same queued contribution can race between
     // the lookup and the insert; the unique index guarantees one winner.
