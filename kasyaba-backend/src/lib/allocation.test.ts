@@ -79,6 +79,33 @@ describe('splitPay', () => {
   });
 });
 
+describe('splitPay on many pays and percents', () => {
+  it('always adds up to the pay to the centavo, and never gives a part more than its share', () => {
+    let seed = 987654;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (let i = 0; i < 3000; i++) {
+      const cents = Math.floor(rnd() * (i % 3 === 0 ? 1000 : 99_999_999)) + 1;
+      const a = Math.floor(rnd() * 10001);
+      const b = Math.floor(rnd() * (10001 - a));
+      const set: Bucket[] = [
+        { ...buckets[0], percent: a / 100 },
+        { ...buckets[1], percent: b / 100 },
+        { ...buckets[2], percent: (10000 - a - b) / 100 },
+      ];
+      const pay = money(cents).div(100);
+      const parts = splitPay(pay, set);
+      const total = [...parts.values()].reduce((x, y) => x.plus(y));
+      expect(total.toFixed(2)).toBe(pay.toFixed(2));
+      // Only Savings may hold more than its own share (the spare centavos).
+      for (const bucket of [set[0], set[2]]) {
+        const exact = pay.mul(bucket.percent).div(100);
+        expect(parts.get(bucket.key)!.lte(exact)).toBe(true);
+        expect(exact.minus(parts.get(bucket.key)!).lt('0.01')).toBe(true);
+      }
+    }
+  });
+});
+
 describe('computeLedger, the designed example', () => {
   const bills = [17000, 40000, 5000, 2000, 1000];
 

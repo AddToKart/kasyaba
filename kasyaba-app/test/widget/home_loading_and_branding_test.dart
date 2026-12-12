@@ -19,6 +19,7 @@ void main() {
     );
     await tester.enterText(find.byKey(const ValueKey('kasya-amount')), '5');
     await tester.pump();
+    await qaNamePurchase(tester);
     await tester.scrollUntilVisible(
       find.text('Check it'),
       200,

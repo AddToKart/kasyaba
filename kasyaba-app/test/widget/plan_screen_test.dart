@@ -24,19 +24,24 @@ void main() {
     }
   }
 
-  testWidgets('Plan add button offers a goal and a bill', (tester) async {
+  testWidgets('Plan has no + above; each tab adds its own', (tester) async {
     await QaHarness().pumpScreen(
       tester,
       const PlanScreen(tab: PlanTab.goals),
       overrides: qaDefaultDataOverrides(),
     );
+    expect(find.bySemanticsLabel('Add to plan'), findsNothing);
+    expect(find.byIcon(Icons.add_rounded), findsOneWidget);
+    expect(find.byKey(const ValueKey('add-goal')), findsOneWidget);
+    expect(find.text('Add a goal'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Add to plan'));
-    await qaSettle(tester);
-
-    expect(find.text('What do you want to add?'), findsOneWidget);
-    expect(find.text('Budget'), findsNothing);
-    expect(find.text('Savings goal'), findsOneWidget);
-    expect(find.text('Bill'), findsOneWidget);
+    await QaHarness().pumpScreen(
+      tester,
+      const PlanScreen(tab: PlanTab.bills),
+      overrides: qaDefaultDataOverrides(),
+    );
+    expect(find.bySemanticsLabel('Add to plan'), findsNothing);
+    expect(find.byKey(const ValueKey('add-bill')), findsOneWidget);
+    expect(find.text('Add a bill'), findsOneWidget);
   });
 }

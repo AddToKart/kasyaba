@@ -697,11 +697,12 @@ class SpendingHabitsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.kColors;
     final spent = summary.spentThisPeriod;
+    // The same palette as the split on Home.
     final shades = [
       colors.textPrimary,
-      colors.accentTeal,
-      colors.accentViolet,
-      colors.warning,
+      colors.partSavings,
+      colors.partExtras,
+      colors.textSecondary,
     ];
     final top = summary.byCategory.take(3).toList();
     final rest = summary.byCategory
@@ -791,9 +792,9 @@ class SpendingHabitsCard extends StatelessWidget {
                   Text(
                     'That is ${_days(summary.periodEnd.difference(runsOut).inDays)} '
                     'before payday. You spend about '
-                    '${_short(summary.pace.floorToDouble())} a day, and only '
+                    '${_short(summary.pace)} a day, and only '
                     '${_short(summary.spendable)} is left. Try to keep it near '
-                    '${_short((summary.spendable / summary.daysLeft).floorToDouble())} '
+                    '${_short((CurrencyFormatter.toCentavos(summary.spendable) ~/ summary.daysLeft) / 100)} '
                     'a day.',
                     style: setupMuted(context, 13),
                   ),
@@ -875,19 +876,15 @@ class MoneyThisMonthCard extends ConsumerWidget {
             ) ??
         false;
 
-    Widget amount(
-      String text,
-      double width,
-      TextStyle style, {
-      Key? key,
-    }) => SizedBox(
-      width: width,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerRight,
-        child: Text(text, key: key, style: style),
-      ),
-    );
+    Widget amount(String text, double width, TextStyle style, {Key? key}) =>
+        SizedBox(
+          width: width,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(text, key: key, style: style),
+          ),
+        );
     TextStyle heading(Color color) => setupMuted(
       context,
       11,
@@ -953,9 +950,10 @@ class MoneyThisMonthCard extends ConsumerWidget {
                 amount(
                   shown(part.balance),
                   _leftWidth,
-                  setupStrong(context, 15).copyWith(
-                    color: part.balance < 0 ? colors.danger : null,
-                  ),
+                  setupStrong(
+                    context,
+                    15,
+                  ).copyWith(color: part.balance < 0 ? colors.danger : null),
                   key: ValueKey('money-left-${part.key}'),
                 ),
                 amount(

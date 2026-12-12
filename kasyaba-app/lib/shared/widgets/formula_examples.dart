@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/deterministic_math.dart';
 import '../../core/utils/kasya_verdict.dart';
+import '../../core/utils/percent.dart';
 import '../../core/utils/savings_check.dart';
 import 'formula_help.dart';
 
@@ -169,6 +170,12 @@ abstract final class FormulaExamples {
         '= $percent%',
       ]);
 
+  static FormulaHelp categoryShare(String name, double spent, double total) =>
+      Formulas.categoryShare.withExample([
+        '${_m(spent)} \u00f7 ${_m(total)} \u00d7 100',
+        '= ${percentDone(spent, total)}% on $name',
+      ]);
+
   static FormulaHelp afterSpending(
     double available,
     double amount,
@@ -288,6 +295,7 @@ abstract final class FormulaExamples {
         (name: 'Personal spending', left: 1700, total: 2000),
       ], 9200),
       afterSpending(1200, 200, 1000),
+      categoryShare('Food', 3000, 6000),
       goalProgress(5000, 20000, 25),
       goalRemaining(30000, 500),
       goalPerPayday(remaining: 29500, paysLeft: 6, perPayday: 4916.67),

@@ -15,6 +15,8 @@ import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
+import '../../transactions/widgets/category_picker_sheet.dart'
+    show CategoryChoicePill;
 import '../../../shared/widgets/popup_form.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../../../core/utils/validated_input.dart';
@@ -49,6 +51,11 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
   bool _isSubmitting = false;
   String? _errorMessage;
 
+  /// True when the money comes from Savings. Otherwise it comes from Personal
+  /// spending and is moved into Savings first. Null until the person picks, so
+  /// it starts on Personal spending when the split has that part.
+  bool? _fromSavings;
+
   @override
   void dispose() {
     _amountController.dispose();
@@ -67,15 +74,29 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
       return;
     }
 
-    // Goals are paid from Savings, never from the money for bills.
-    final savings = ref.read(allocationProvider).valueOrNull?.savings;
-    if (savings != null &&
+    // Goals are paid from Savings, never from the money for bills. Personal
+    // spending is moved into Savings first.
+    final allocation = ref.read(allocationProvider).valueOrNull;
+    final savings = allocation?.savings;
+    final spending = allocation?.spending;
+    final fromSavings = _fromSavings ?? spending == null;
+    final source = fromSavings ? savings : spending;
+    if (source != null &&
         CurrencyFormatter.toCentavos(amount) >
-            CurrencyFormatter.toCentavos(savings.left)) {
+            CurrencyFormatter.toCentavos(source.left)) {
       setState(
         () => _errorMessage =
-            '${savings.name} only has '
-            '${CurrencyFormatter.format(savings.left < 0 ? 0 : savings.left)}.',
+            '${source.name} only has '
+            '${CurrencyFormatter.format(source.left < 0 ? 0 : source.left)}.',
+      );
+      return;
+    }
+    final moveFirst = !fromSavings && spending != null && savings != null;
+    if (moveFirst && !ref.read(isOnlineProvider)) {
+      setState(
+        () => _errorMessage =
+            'Moving from ${spending.name} needs an internet connection. '
+            'Choose ${savings.name} to save this offline.',
       );
       return;
     }
@@ -85,14 +106,18 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
       _errorMessage = null;
     });
 
+    var moved = false;
     try {
       AppHaptics.mediumImpact();
+      if (moveFirst) {
+        await ref
+            .read(splitActionsProvider)
+            .move(fromKey: spending.key, toKey: savings.key, amount: amount);
+        moved = true;
+      }
       await ref
           .read(budgetRepositoryProvider)
-          .addGoalContribution(
-            goalId: widget.goal.id,
-            amount: amount,
-          );
+          .addGoalContribution(goalId: widget.goal.id, amount: amount);
       if (mounted) {
         // Toast first: this sheet's context unmounts right after the pop.
         final queued = !ref.read(isOnlineProvider);
@@ -111,10 +136,13 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
       if (mounted) {
         setState(() {
           _isSubmitting = false;
-          _errorMessage = friendlyErrorMessage(
-            e,
-            fallback: 'Could not save your deposit. Please try again.',
-          );
+          _errorMessage = moved
+              ? 'The money is now in Savings, but the deposit did not save. '
+                    'Choose Savings and deposit again.'
+              : friendlyErrorMessage(
+                  e,
+                  fallback: 'Could not save your deposit. Please try again.',
+                );
         });
       }
     }
@@ -122,7 +150,11 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
 
   @override
   Widget build(BuildContext context) {
-    final savings = ref.watch(allocationProvider).valueOrNull?.savings;
+    final allocation = ref.watch(allocationProvider).valueOrNull;
+    final savings = allocation?.savings;
+    final spending = allocation?.spending;
+    final fromSavings = _fromSavings ?? spending == null;
+    final source = fromSavings ? savings : spending;
     final isOnline = ref.watch(isOnlineProvider);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
@@ -214,7 +246,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
             ),
             const SizedBox(height: 14),
 
-            // ── From: always the Savings part ────────────────────
+            // ── From: Personal spending (moved into Savings) or Savings ──
             PopupRowCard(
               key: const ValueKey('deposit-from'),
               label: 'From',
@@ -222,7 +254,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
                 children: [
                   Expanded(
                     child: Text(
-                      savings?.name ?? 'Savings',
+                      source?.name ?? 'Savings',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
@@ -232,9 +264,9 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
                       ),
                     ),
                   ),
-                  if (savings != null)
+                  if (source != null)
                     Text(
-                      CurrencyFormatter.format(savings.left),
+                      CurrencyFormatter.format(source.left),
                       style: GoogleFonts.dmSans(
                         color: context.kColors.textSecondary,
                         fontSize: 14,
@@ -243,6 +275,26 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
                 ],
               ),
             ),
+            if (spending != null && savings != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  CategoryChoicePill(
+                    key: const ValueKey('deposit-from-spending'),
+                    label: spending.name,
+                    isSelected: !fromSavings,
+                    onTap: () => setState(() => _fromSavings = false),
+                  ),
+                  const SizedBox(width: 8),
+                  CategoryChoicePill(
+                    key: const ValueKey('deposit-from-savings'),
+                    label: savings.name,
+                    isSelected: fromSavings,
+                    onTap: () => setState(() => _fromSavings = true),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 10),
 
             // ── To: the goal the money goes into ─────────────────
@@ -279,7 +331,9 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text(
-                'This money is set aside for the goal. It comes from your Savings, never from the money for bills.',
+                fromSavings
+                    ? 'This money is set aside for the goal. It comes from your Savings, never from the money for bills.'
+                    : 'This money moves from ${spending?.name ?? 'Personal spending'} into ${savings?.name ?? 'Savings'} and is set aside for the goal. It never comes from the money for bills.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dmSans(
                   color: context.kColors.textSecondary,

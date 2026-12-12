@@ -6,10 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
-import '../../../core/connectivity/connectivity_service.dart';
-import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
-import '../../../shared/widgets/motion_components.dart';
 import '../../../shared/widgets/week_strip.dart';
 import '../../bills/screens/bills_screen.dart';
 import '../../savings/screens/goals_screen.dart';
@@ -68,30 +65,6 @@ class PlanScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    Semantics(
-                      button: true,
-                      label: 'Add to plan',
-                      child: SpringTouch(
-                        scaleDown: 0.88,
-                        onTap: () {
-                          AppHaptics.lightImpact();
-                          _showAddPicker(context, ref);
-                        },
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: colors.primaryButton,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.add_rounded,
-                            color: colors.onPrimaryButton,
-                            size: 24,
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -127,68 +100,6 @@ class PlanScreen extends ConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-
-  void _showAddPicker(BuildContext context, WidgetRef ref) {
-    final isOnline = ref.read(isOnlineProvider);
-
-    showKasyabaSheet<void>(
-      context: context,
-      builder: (sheetContext) {
-        final colors = sheetContext.kColors;
-
-        void choose(VoidCallback action) {
-          Navigator.of(sheetContext).pop();
-          action();
-        }
-
-        return AppSheet(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'What do you want to add?',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    icon: Icon(Icons.close_rounded, color: colors.textPrimary),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _AddOption(
-                icon: Icons.track_changes_rounded,
-                title: 'Savings goal',
-                subtitle: isOnline
-                    ? 'Save toward a target and a date'
-                    : 'Needs an internet connection',
-                onTap: isOnline
-                    ? () => choose(() => context.push('/goals/new'))
-                    : null,
-              ),
-              const SizedBox(height: 14),
-              _AddOption(
-                icon: Icons.receipt_long_outlined,
-                title: 'Bill',
-                subtitle: 'A payment that is due on a date or repeats',
-                onTap: () => choose(() => context.push('/bills/add')),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 }
@@ -247,78 +158,6 @@ class _PlanSegments extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _AddOption extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback? onTap;
-
-  const _AddOption({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.kColors;
-
-    return Opacity(
-      opacity: onTap == null ? 0.5 : 1,
-      child: SpringTouch(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: colors.canvas,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: colors.cardBorder),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: colors.cardBorderStrong),
-                ),
-                child: Icon(icon, color: colors.textPrimary, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 13,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: colors.textSecondary),
-            ],
-          ),
-        ),
       ),
     );
   }

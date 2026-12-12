@@ -119,7 +119,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   /// Bills already due this month that were not paid yet.
   final Set<_Bill> _stillUnpaid = {};
-  bool _gotPaid = false;
+
+  /// Null until the person answers; the last step needs an answer.
+  bool? _gotPaid;
   bool _startNow = true;
   bool _payTyped = false;
   bool _loading = false;
@@ -302,7 +304,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   _Part get _needs => _parts.firstWhere((p) => p.kind == kNeeds);
   _Part get _savings => _parts.firstWhere((p) => p.kind == kSavings);
 
-  bool get _splitReady => _total == 100 && _savings.value > 0;
+  /// The bills take the whole pay, so there is nothing left to split. Savings
+  /// may stay at 0% then; setup can still be finished.
+  bool get _nothingToSplit => _pay > 0 && _needs.value >= 100;
+
+  bool get _splitReady =>
+      _total == 100 && (_savings.value > 0 || _nothingToSplit);
 
   _Page get _page => _pages[_index];
 
@@ -428,7 +435,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         }
       }
     }
-    if (_gotPaid) await actions.confirmPay(amount: _pay);
+    if (_gotPaid == true) await actions.confirmPay(amount: _pay);
 
     final userId = ref.read(authProvider).userId;
     final onboarding = ref.read(onboardingProvider.notifier);
@@ -554,7 +561,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SetupHeader(
-                    label: widget.editing ? 'EDIT MY SETUP' : 'QUICK SETUP',
+                    label: _headerLabel(steps),
                     page: _index >= steps ? steps - 1 : _index,
                     pages: _page == _Page.review ? 0 : steps,
                     onBack: _saving
@@ -597,7 +604,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     switch (_page) {
       case _Page.done:
         label = 'Open my dashboard';
-        action = _finish;
+        // Whether the pay is in decides how the money starts, so it is asked.
+        action = _gotPaid == null ? null : _finish;
       case _Page.review:
         label = 'Save changes';
         action = _saveChanges;
@@ -611,6 +619,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final blocked = switch (_page) {
       _Page.split when !_canContinue => 'Make the total 100% to continue.',
       _Page.bills => _billsProblem,
+      _Page.done when _gotPaid == null =>
+        'Choose "Yes, I got paid" or "Not yet" to open your dashboard.',
       _ => null,
     };
     return [
@@ -636,11 +646,24 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     ];
   }
 
+  /// The top-right label: "QUESTION 2 OF 4" while answering.
+  String _headerLabel(int steps) {
+    if (widget.editing) return 'EDIT MY SETUP';
+    return switch (_page) {
+      _Page.done => 'ALL DONE',
+      _Page.review => 'QUICK SETUP',
+      _ => 'QUESTION ${_index + 1} OF $steps',
+    };
+  }
+
+  /// Only the edit flow repeats the step above the title; setup shows it in the
+  /// header.
   String? get _step => switch (_page) {
+    _ when !widget.editing => null,
     _Page.who => 'QUESTION 1 OF 4',
     _Page.done => 'ALL DONE',
     _Page.review => null,
-    _ => 'STEP ${_index + 1} OF ${widget.editing ? 3 : 4}',
+    _ => 'STEP ${_index + 1} OF 3',
   };
 
   TextStyle _overline() => setupMuted(
@@ -867,9 +890,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final colors = context.kColors;
     return [
       ..._title(
-        'How much do you get in a month?',
-        'Put your total $_payWord for one month. If you get paid daily or '
-            'weekly, add it up first.',
+        'What is your estimated monthly income?',
+        'Enter your estimated total income for one month.',
       ),
       TextField(
         key: const ValueKey('setup-monthly-pay'),
@@ -877,16 +899,26 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         inputFormatters: [groupedAmountInputFormatter],
         keyboardType: kAmountKeyboard,
         onChanged: (_) => setState(() => _payTyped = true),
-        style: setupDisplay(context, 30),
+        style: setupDisplay(context, 34),
         decoration: InputDecoration(
-          labelText: 'Monthly pay',
-          prefixText: '₱ ',
-          prefixStyle: setupDisplay(context, 30),
+          prefixText: '\u20b1 ',
+          prefixStyle: setupDisplay(context, 34),
           hintText: '0',
-          floatingLabelBehavior: FloatingLabelBehavior.always,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 20,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(40),
+            borderSide: BorderSide(color: colors.textPrimary, width: 1.5),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(40),
+            borderSide: BorderSide(color: colors.textPrimary, width: 2),
+          ),
         ),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 14),
       InkWell(
         key: const ValueKey('setup-pay-guide'),
         borderRadius: BorderRadius.circular(24),
@@ -897,15 +929,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               Icon(Icons.info_outline_rounded, color: colors.textPrimary),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Not paid monthly?', style: setupStrong(context, 15)),
-                    Text(
-                      'Check here how to compute your monthly pay.',
-                      style: setupMuted(context, 13),
-                    ),
-                  ],
+                child: Text(
+                  'Paid daily, weekly, or twice a month? Add it all up for '
+                  'the month.',
+                  style: setupStrong(context, 14),
                 ),
               ),
               Icon(Icons.chevron_right_rounded, color: colors.textMuted),
@@ -913,10 +940,15 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           ),
         ),
       ),
-      if (widget.editing) ...[
-        const SizedBox(height: 14),
-        Text('No change? Just tap Continue.', style: setupMuted(context, 13)),
-      ],
+      const SizedBox(height: 18),
+      Center(
+        child: Text(
+          widget.editing
+              ? 'No change? Just tap Continue.'
+              : 'You can update this anytime.',
+          style: setupMuted(context, 14),
+        ),
+      ),
     ];
   }
 
@@ -1132,7 +1164,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           ),
           const SizedBox(width: 10),
           Container(
-            width: 128,
+            width: 112,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
@@ -1164,6 +1196,24 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
+          Semantics(
+            button: true,
+            label: 'Remove this bill',
+            excludeSemantics: true,
+            child: InkResponse(
+              key: ValueKey('setup-bill-delete-$index'),
+              radius: 20,
+              onTap: () => _removeBill(bill),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 20,
+                  color: colors.textSecondary,
+                ),
+              ),
             ),
           ),
         ],
@@ -1246,14 +1296,23 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       },
     );
     if (result == null || !mounted) return;
+    if (result == 0) {
+      _removeBill(bill);
+      return;
+    }
     setState(() {
-      if (result == 0) {
-        _bills.remove(bill);
-        // Disposed after the row has let go of its fields.
-        WidgetsBinding.instance.addPostFrameCallback((_) => bill.dispose());
-      } else {
-        bill.day = result;
-      }
+      bill.day = result;
+      _stillUnpaid.clear();
+    });
+  }
+
+  /// Takes a bill off the list.
+  void _removeBill(_Bill bill) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _bills.remove(bill);
+      // Disposed after the row has let go of its fields.
+      WidgetsBinding.instance.addPostFrameCallback((_) => bill.dispose());
       _stillUnpaid.clear();
     });
   }
@@ -1327,7 +1386,31 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         ),
       ),
       _splitStatus(),
-      if (_savings.value <= 0 && _savings.percent.text.isNotEmpty) ...[
+      if (_nothingToSplit) ...[
+        const SizedBox(height: 10),
+        SetupCard(
+          key: const ValueKey('setup-nothing-to-split'),
+          borderColor: context.kColors.warning,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline_rounded, color: context.kColors.warning),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Your bills use all of your pay, so nothing is left to '
+                  'split. You can finish setup now. Lower a bill or raise '
+                  'your pay later to start saving.',
+                  style: setupMuted(context, 13),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      if (_savings.value <= 0 &&
+          _savings.percent.text.isNotEmpty &&
+          !_nothingToSplit) ...[
         const SizedBox(height: 8),
         Text(
           'Savings is required. Set a percent for it.',
@@ -1725,13 +1808,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 CategoryChoicePill(
                   key: const ValueKey('setup-got-paid'),
                   label: 'Yes, I got paid',
-                  isSelected: _gotPaid,
+                  isSelected: _gotPaid == true,
                   onTap: () => setState(() => _gotPaid = true),
                 ),
                 CategoryChoicePill(
                   key: const ValueKey('setup-not-paid'),
                   label: 'Not yet',
-                  isSelected: !_gotPaid,
+                  isSelected: _gotPaid == false,
                   onTap: () => setState(() => _gotPaid = false),
                 ),
               ],

@@ -8,6 +8,7 @@ import '../../features/auth/screens/forgot_password_screen.dart';
 import '../../features/auth/screens/otp_verification_screen.dart';
 import '../../features/auth/screens/new_password_screen.dart';
 import '../../features/dashboard/screens/dashboard_screen.dart';
+import '../../features/dashboard/screens/spending_detail_screen.dart';
 import '../../features/transactions/screens/transactions_screen.dart';
 import '../../features/transactions/screens/add_transaction_screen.dart';
 import '../../features/plan/screens/plan_screen.dart';
@@ -158,6 +159,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                 MotionPageTransitions.fadeTransition(
                   key: state.pageKey,
                   child: const KasyaCheckScreen(),
+                ),
+          ),
+          GoRoute(
+            path: spendingDetailRoute,
+            pageBuilder: (context, state) =>
+                MotionPageTransitions.slideUpTransition(
+                  key: state.pageKey,
+                  child: const SpendingDetailScreen(),
                 ),
           ),
           GoRoute(

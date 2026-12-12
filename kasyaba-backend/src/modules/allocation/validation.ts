@@ -40,7 +40,10 @@ export const savePlanSchema = z
       }
     }
     if (value.buckets.filter((b) => b.kind === 'wants').length > 1) fail('Only one Extras part.');
-    if (value.buckets.some((b) => b.kind === 'savings' && b.percent <= 0)) {
+    // Savings may be 0% only when the bills take the whole pay: nothing is left
+    // to put anywhere, but the account can still be set up.
+    const billsTakeAll = value.buckets.some((b) => b.kind === 'needs' && Math.round(b.percent * 100) === 10_000);
+    if (!billsTakeAll && value.buckets.some((b) => b.kind === 'savings' && b.percent <= 0)) {
       fail('Set a percent for Savings.');
     }
     if (new Set(value.buckets.map((b) => b.key)).size !== value.buckets.length) {

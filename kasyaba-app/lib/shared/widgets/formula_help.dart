@@ -273,6 +273,12 @@ abstract final class Formulas {
     formula: ['Saved \u00f7 goal price \u00d7 100'],
   );
 
+  static const categoryShare = FormulaHelp(
+    title: 'Share of spending',
+    meaning: 'How much of what you spent went to one thing.',
+    formula: ['Spent on it \u00f7 everything spent \u00d7 100'],
+  );
+
   static const afterSpending = FormulaHelp(
     title: 'After this expense',
     meaning: 'What the part will have left.',
@@ -296,6 +302,7 @@ abstract final class Formulas {
     partShort,
     billsTotal,
     afterSpending,
+    categoryShare,
     leftToSpend,
     perDay,
     spendingPace,

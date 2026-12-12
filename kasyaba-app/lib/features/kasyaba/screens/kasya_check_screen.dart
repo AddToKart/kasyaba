@@ -8,7 +8,6 @@ import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
-import '../../../core/notifications/notification_service.dart';
 import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/providers/kasya_history_provider.dart';
@@ -22,11 +21,9 @@ import '../../../core/utils/split_math.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
-import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/motion_components.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
-import '../../savings/screens/create_goal_screen.dart';
 import '../data/purchase_presets.dart';
 import '../widgets/kasya_sheets.dart';
 import '../widgets/quick_picks.dart';
@@ -599,9 +596,23 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
           ),
         ],
         const SizedBox(height: 22),
+        // The name is what History shows, so a check needs one.
+        if (name.isEmpty && _price > 0) ...[
+          Text(
+            'Add a name so you can find it in History.',
+            key: const ValueKey('kasya-name-needed'),
+            textAlign: TextAlign.center,
+            style: _muted(13),
+          ),
+          const SizedBox(height: 10),
+        ],
         PillButton(
           label: 'Check it',
-          onPressed: figures != null && _price > 0 && missingBills == 0
+          onPressed:
+              figures != null &&
+                  _price > 0 &&
+                  missingBills == 0 &&
+                  name.isNotEmpty
               ? _startCheck
               : null,
           height: 56,
@@ -1026,36 +1037,14 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
           ),
         ),
         const SizedBox(height: 8),
-        if (verdict == KasyaVerdict.kasya) ...[
-          PillButton(label: 'Done', height: 52, onPressed: _done),
-          const SizedBox(height: 10),
-          PillButton(
-            label: 'Check another',
-            variant: PillButtonVariant.secondary,
-            height: 52,
-            onPressed: _checkAnother,
-          ),
-        ] else ...[
-          PillButton(
-            label: 'Save for it as a goal',
-            height: 52,
-            onPressed: () => context.push(
-              '/goals/new',
-              extra: GoalDraft(
-                name: _itemController.text.trim(),
-                amount: price,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          PillButton(
-            label:
-                'Remind me on ${DateFormat('MMM d').format(figures.split.periodEnd)}',
-            variant: PillButtonVariant.secondary,
-            height: 52,
-            onPressed: () => _remindOnPayday(figures.split.periodEnd),
-          ),
-        ],
+        PillButton(label: 'Done', height: 52, onPressed: _done),
+        const SizedBox(height: 10),
+        PillButton(
+          label: 'Check another',
+          variant: PillButtonVariant.secondary,
+          height: 52,
+          onPressed: _checkAnother,
+        ),
       ],
     );
   }
@@ -1171,28 +1160,6 @@ class _KasyaCheckScreenState extends ConsumerState<KasyaCheckScreen>
           color: eachMonth < 0 ? colors.danger : null,
         ),
     ];
-  }
-
-  Future<void> _remindOnPayday(DateTime day) async {
-    final when = DateTime(day.year, day.month, day.day, 9);
-    final label = DateFormat('MMM d').format(day);
-    final scheduled = await NotificationService.instance.scheduleOneOff(
-      id: NotificationService.notificationIdFor(
-        'kasya_check_${_itemName.toLowerCase()}',
-      ),
-      title: 'KasyaBa? check again',
-      body: '$_itemName · ${CurrencyFormatter.format(_price)}',
-      when: when,
-    );
-    if (!mounted) return;
-    if (scheduled) {
-      KasyabaToast.showSuccess(context, 'Reminder set for $label, 9:00 AM');
-    } else {
-      KasyabaToast.showError(
-        context,
-        'Could not set a reminder. Check that notifications are allowed.',
-      );
-    }
   }
 
   // ── Shared pieces ──────────────────────────────────────────────────

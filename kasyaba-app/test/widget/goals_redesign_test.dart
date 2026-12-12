@@ -7,6 +7,8 @@ import 'package:kasyaba/features/savings/screens/goal_detail_screen.dart';
 import 'package:kasyaba/features/savings/screens/goals_screen.dart';
 import 'package:kasyaba/features/savings/widgets/goal_deposit_sheet.dart';
 
+import 'support/qa_harness.dart';
+
 void main() {
   final sampleGoals = [
     const SavingsGoal(
@@ -44,13 +46,60 @@ void main() {
     expect(find.text('New Gadget'), findsOneWidget);
     expect(find.text('Vacation Trip'), findsOneWidget);
     // A goal card says what is saved of what, with no amount per pay.
-    expect(find.textContaining('saved of ₱'), findsNWidgets(2));
+    expect(find.textContaining('saved of ₱'), findsOneWidget);
     expect(find.textContaining('each pay'), findsNothing);
     expect(find.textContaining('pays left'), findsNothing);
     expect(find.text('20%'), findsNothing);
-    expect(find.text('Deposit'), findsNWidgets(2));
+    // A goal with nothing saved only offers to start; one that holds money can
+    // take a deposit.
+    expect(find.text('Goal ₱20,000.00'), findsOneWidget);
+    expect(find.text('Start saving'), findsOneWidget);
+    expect(find.text('Deposit'), findsOneWidget);
     // KasyaBa? is reached from Home and Forecast, as in Figma.
     expect(find.text('Can I afford it?'), findsNothing);
+  });
+
+  testWidgets('Start saving brings up the bar and Deposit', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          goalsProvider.overrideWith((ref) => Future.value([sampleGoals[0]])),
+        ],
+        child: const MaterialApp(home: GoalsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Start saving'), findsOneWidget);
+    expect(find.text('Deposit'), findsNothing);
+    expect(find.textContaining('saved of ₱'), findsNothing);
+
+    await tester.tap(find.text('Start saving'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Start saving'), findsNothing);
+    expect(find.text('Deposit'), findsOneWidget);
+    expect(find.textContaining('saved of ₱'), findsOneWidget);
+  });
+
+  testWidgets('a goal that is fully saved offers Goal achieved, not Deposit', (
+    tester,
+  ) async {
+    const full = SavingsGoal(
+      id: 'g3',
+      name: 'Headphones',
+      targetAmount: 5000.0,
+      currentAmount: 5000.0,
+      targetDate: '2027-01-28',
+    );
+    await QaHarness().pumpScreen(
+      tester,
+      const GoalsScreen(),
+      overrides: qaDefaultDataOverrides(goals: [full]),
+    );
+
+    expect(find.text('Goal achieved'), findsWidgets);
+    expect(find.text('Deposit'), findsNothing);
   });
 
   testWidgets('GoalDetailScreen renders hero card and details', (tester) async {

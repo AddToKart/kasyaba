@@ -15,6 +15,7 @@ class NotificationPreferences {
     int remindDaysBefore = 1,
     this.budgetAlerts = true,
     this.paydayReminder = true,
+    this.paydayReminderDays = const <int>[],
     this.goalMilestones = true,
     this.balanceAlerts = true,
     this.weeklySummary = false,
@@ -27,6 +28,10 @@ class NotificationPreferences {
   final int remindDaysBefore;
   final bool budgetAlerts;
   final bool paydayReminder;
+
+  /// The days of the month the person wants to be asked "Did you get paid?",
+  /// such as 15 and 30. Empty follows their pay schedule.
+  final List<int> paydayReminderDays;
   final bool goalMilestones;
 
   /// Warnings about a low balance, unusual spending and the month's outlook.
@@ -45,6 +50,7 @@ class NotificationPreferences {
     int? remindDaysBefore,
     bool? budgetAlerts,
     bool? paydayReminder,
+    List<int>? paydayReminderDays,
     bool? goalMilestones,
     bool? balanceAlerts,
     bool? weeklySummary,
@@ -57,6 +63,7 @@ class NotificationPreferences {
       remindDaysBefore: remindDaysBefore ?? this.remindDaysBefore,
       budgetAlerts: budgetAlerts ?? this.budgetAlerts,
       paydayReminder: paydayReminder ?? this.paydayReminder,
+      paydayReminderDays: paydayReminderDays ?? this.paydayReminderDays,
       goalMilestones: goalMilestones ?? this.goalMilestones,
       balanceAlerts: balanceAlerts ?? this.balanceAlerts,
       weeklySummary: weeklySummary ?? this.weeklySummary,
@@ -96,6 +103,7 @@ class NotificationPreferencesNotifier
   static const remindDaysBeforeKey = 'notif_remind_days_before';
   static const budgetAlertsKey = 'notif_budget_alerts';
   static const paydayReminderKey = 'notif_payday_reminder';
+  static const paydayReminderDaysKey = 'notif_payday_reminder_days';
   static const goalMilestonesKey = 'notif_goal_milestones';
   static const weeklySummaryKey = 'notif_weekly_summary';
   static const reminderTimeKey = 'notif_reminder_time';
@@ -119,6 +127,7 @@ class NotificationPreferencesNotifier
         _storage.readRaw(dailySpendingKey),
         _storage.readRaw(savingsPromptKey),
         _storage.readRaw(balanceAlertsKey),
+        _storage.readRaw(paydayReminderDaysKey),
       ]);
 
       final current = state;
@@ -144,6 +153,9 @@ class NotificationPreferencesNotifier
         paydayReminder: _locallyModified.contains(paydayReminderKey)
             ? current.paydayReminder
             : _parseBool(values[3], current.paydayReminder),
+        paydayReminderDays: _locallyModified.contains(paydayReminderDaysKey)
+            ? current.paydayReminderDays
+            : _parseDays(values[10], current.paydayReminderDays),
         goalMilestones: _locallyModified.contains(goalMilestonesKey)
             ? current.goalMilestones
             : _parseBool(values[4], current.goalMilestones),
@@ -182,6 +194,16 @@ class NotificationPreferencesNotifier
     _locallyModified.add(paydayReminderKey);
     state = state.copyWith(paydayReminder: value);
     _persist(paydayReminderKey, value ? 'true' : 'false');
+  }
+
+  /// Days of the month for the pay reminder; empty goes back to the pay
+  /// schedule.
+  void setPaydayReminderDays(Iterable<int> days) {
+    final clean = (days.where((d) => d >= 1 && d <= 31).toSet().toList()
+      ..sort());
+    _locallyModified.add(paydayReminderDaysKey);
+    state = state.copyWith(paydayReminderDays: clean);
+    _persist(paydayReminderDaysKey, clean.join(','));
   }
 
   void setGoalMilestones(bool value) {
@@ -242,6 +264,18 @@ class NotificationPreferencesNotifier
       default:
         return fallback;
     }
+  }
+
+  static List<int> _parseDays(String? raw, List<int> fallback) {
+    if (raw == null) return fallback;
+    return (raw
+        .split(',')
+        .map((part) => int.tryParse(part.trim()))
+        .whereType<int>()
+        .where((day) => day >= 1 && day <= 31)
+        .toSet()
+        .toList()
+      ..sort());
   }
 
   static int _parseDaysBefore(String? raw, int fallback) {

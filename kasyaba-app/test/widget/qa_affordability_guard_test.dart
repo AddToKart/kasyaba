@@ -19,6 +19,7 @@ const _phone = Size(800, 1600);
 Future<void> _type(WidgetTester tester, String amount) async {
   await tester.enterText(find.byKey(const ValueKey('kasya-amount')), amount);
   await tester.pump();
+  await qaNamePurchase(tester);
 }
 
 Future<void> _payFromSavings(WidgetTester tester) async {
@@ -174,8 +175,10 @@ void main() {
     expect(find.text('Your Savings'), findsOneWidget);
     expect(find.text('₱5,000.00'), findsOneWidget);
     expect(find.textContaining('Plan to buy it'), findsNothing);
-    expect(find.text('Save for it as a goal'), findsOneWidget);
-    expect(find.textContaining('Remind me on'), findsOneWidget);
+    // Whatever the answer, the only way on is Done (or checking another).
+    expect(find.text('Save for it as a goal'), findsNothing);
+    expect(find.textContaining('Remind me on'), findsNothing);
+    expect(find.text('Done'), findsOneWidget);
     expect(harness.adapter.calls('POST', '/forecasting/purchase-check'), isEmpty);
 
     await tester.tap(find.text('How did we get this?'));

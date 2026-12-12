@@ -354,73 +354,6 @@ class SplitSummary {
       payBackAmount: _num(json['payBackAmount']),
     );
   }
-
-  /// The part chosen to make up a waiting expense's shortfall gives it now, as
-  /// it will once the expense is sent.
-  static List<SplitPart> _covered(
-    List<SplitPart> parts,
-    String targetKey,
-    TransactionEntry entry,
-  ) {
-    final from = entry.coveredFrom;
-    final target = parts.firstWhere((p) => p.key == targetKey);
-    if (from == null || from == targetKey || target.left >= 0) return parts;
-    final short = -target.left < entry.amount ? -target.left : entry.amount;
-    return [
-      for (final p in parts)
-        p.key == targetKey
-            ? p.moved(short)
-            : p.key == from
-            ? p.moved(-short)
-            : p,
-    ];
-  }
-
-  /// Takes expenses still waiting to be sent out of their parts, so a number
-  /// seen offline does not ignore them.
-  SplitSummary withPending(Iterable<TransactionEntry> waiting) {
-    if (!isConfigured) return this;
-    var parts = this.parts;
-    var spentNow = 0.0;
-    var personalNow = 0.0;
-    for (final entry in waiting) {
-      if (!entry.isExpense || entry.date.isAfter(today)) continue;
-      final target =
-          part(entry.bucketKey) ??
-          partForCategoryId(entry.categoryId ?? '', entry.categoryName);
-      if (target == null) continue;
-      parts = [
-        for (final p in parts) p.key == target.key ? p.minus(entry.amount) : p,
-      ];
-      parts = _covered(parts, target.key, entry);
-      if (!target.isSavings) spentNow += entry.amount;
-      if (_isSpending(parts, target)) personalNow += entry.amount;
-    }
-    if (identical(parts, this.parts)) return this;
-    return SplitSummary(
-      plan: plan,
-      pending: pending,
-      today: today,
-      periodStart: periodStart,
-      periodEnd: periodEnd,
-      daysLeft: daysLeft,
-      parts: parts,
-      spendable: _spendableIn(parts),
-      spentToday: spentToday + personalNow,
-      perDay: perDay,
-      spentThisPeriod: spentThisPeriod + spentNow,
-      pace: pace,
-      runsOutOn: runsOutOn,
-      byCategory: byCategory,
-      payId: payId,
-      payAmount: payAmount,
-      leftover: leftover,
-      owedToSavings: owedToSavings,
-      owedByPart: owedByPart,
-      payBackOn: payBackOn,
-      payBackAmount: payBackAmount,
-    );
-  }
 }
 
 const String _snapshotKey = 'allocation';
@@ -430,7 +363,10 @@ final allocationProvider = FutureProvider<SplitSummary>((ref) async {
   if (userId == null) return SplitSummary.empty();
   final dio = ref.watch(dioProvider);
   final cache = ref.watch(cacheServiceProvider);
-  final waiting = ref.watch(pendingSyncTransactionsProvider).valueOrNull;
+  // Expenses still waiting to be sent are not taken off these numbers: pending
+  // stays pending until it is saved. Watching the queue reloads them once it
+  // has been sent.
+  ref.watch(pendingSyncTransactionsProvider);
 
   Map<String, dynamic> body;
   try {
@@ -453,12 +389,7 @@ final allocationProvider = FutureProvider<SplitSummary>((ref) async {
     if (saved == null) rethrow;
     body = (jsonDecode(saved) as Map).cast<String, dynamic>();
   }
-  final summary = SplitSummary.fromJson(body);
-  return waiting == null
-      ? summary
-      : summary.withPending(
-          waiting.map(offlineTransactionToEntry).where((e) => !e.isSyncFailed),
-        );
+  return SplitSummary.fromJson(body);
 });
 
 /// Saves changes to the split. Each call reloads every number that depends on

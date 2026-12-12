@@ -23,7 +23,8 @@ import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
-import '../../dashboard/widgets/split_cards.dart' show askAmount;
+import '../providers/started_goals.dart';
+import '../widgets/goal_bought.dart';
 import '../widgets/goal_deposit_sheet.dart';
 import '../widgets/goal_fit_note.dart';
 import '../widgets/goal_reserve_controls.dart';
@@ -49,36 +50,6 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
       if (goal.id == widget.goalId) return goal;
     }
     return null;
-  }
-
-  /// Records what the goal really cost. Its money is released first, so it is
-  /// taken from Savings once, not twice.
-  Future<void> _handleBought(SavingsGoal goal) async {
-    final price = await askAmount(
-      context,
-      title: 'How much did it cost?',
-      initial: goal.targetAmount,
-    );
-    if (price == null || !mounted) return;
-    try {
-      await ref
-          .read(splitActionsProvider)
-          .buyGoal(goalId: goal.id, amount: price);
-      if (mounted) {
-        KasyabaToast.showSuccess(
-          context,
-          'Enjoy your ${goal.name}!',
-          subtitle: '${CurrencyFormatter.format(price)} taken from Savings.',
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        KasyabaToast.showError(
-          context,
-          friendlyErrorMessage(e, fallback: 'Could not save the purchase.'),
-        );
-      }
-    }
   }
 
   Future<void> _handleDelete(SavingsGoal goal) async {
@@ -249,6 +220,10 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
     final percent = goal.targetAmount > 0
         ? percentDone(goal.currentAmount, goal.targetAmount)
         : 0;
+    // A new goal shows only "Start saving" until that is tapped.
+    final started = goalHasStarted(goal, ref.watch(startedGoalsProvider));
+    final splitConfigured =
+        ref.watch(allocationProvider).valueOrNull?.isConfigured ?? false;
 
     DateTime? targetDateTime;
     if (goal.targetDate != null) {
@@ -268,75 +243,100 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    CurrencyFormatter.format(goal.currentAmount),
-                    style: GoogleFonts.bricolageGrotesque(
-                      color: context.kColors.textPrimary,
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                    ),
+              if (!started) ...[
+                Text(
+                  CurrencyFormatter.format(goal.targetAmount),
+                  style: GoogleFonts.bricolageGrotesque(
+                    color: context.kColors.textPrimary,
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
                   ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '$percent%',
-                        style: GoogleFonts.bricolageGrotesque(
-                          color: context.kColors.textPrimary,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'goal. Tap Start saving when you are ready.',
+                  key: const ValueKey('goal-not-started'),
+                  style: GoogleFonts.dmSans(
+                    color: context.kColors.textSecondary,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (started) ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      CurrencyFormatter.format(goal.currentAmount),
+                      style: GoogleFonts.bricolageGrotesque(
+                        color: context.kColors.textPrimary,
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '$percent%',
+                          style: GoogleFonts.bricolageGrotesque(
+                            color: context.kColors.textPrimary,
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        FormulaExamples.goalProgress(
+                          goal.currentAmount,
+                          goal.targetAmount,
+                          percent,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'of ${CurrencyFormatter.format(goal.targetAmount)} target',
+                  style: GoogleFonts.dmSans(
+                    color: context.kColors.textSecondary,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Progress bar
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: Container(
+                    height: 8,
+                    width: double.infinity,
+                    color: context.kColors.icon.withValues(alpha: 0.2),
+                    alignment: Alignment.centerLeft,
+                    // Fills up to the percentage, and moves when it changes.
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(
+                        begin: 0,
+                        end: goal.progress.clamp(0.0, 1.0),
+                      ),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 700),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, filled, _) => FractionallySizedBox(
+                        widthFactor: filled,
+                        // Without this the fill is drawn with no height.
+                        heightFactor: 1,
+                        child: ColoredBox(
+                          key: const ValueKey('goal-progress-fill'),
+                          color: context.kColors.success,
                         ),
                       ),
-                      FormulaExamples.goalProgress(
-                        goal.currentAmount,
-                        goal.targetAmount,
-                        percent,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'of ${CurrencyFormatter.format(goal.targetAmount)} target',
-                style: GoogleFonts.dmSans(
-                  color: context.kColors.textSecondary,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Progress bar
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: Container(
-                  height: 8,
-                  width: double.infinity,
-                  color: context.kColors.icon.withValues(alpha: 0.2),
-                  alignment: Alignment.centerLeft,
-                  // Fills up to the percentage, and moves when it changes.
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: goal.progress.clamp(0.0, 1.0)),
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 700),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, filled, _) => FractionallySizedBox(
-                      widthFactor: filled,
-                      // Without this the fill is drawn with no height.
-                      heightFactor: 1,
-                      child: ColoredBox(
-                        key: const ValueKey('goal-progress-fill'),
-                        color: context.kColors.success,
-                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
+                const SizedBox(height: 14),
+              ],
 
               Row(
                 children: [
@@ -439,19 +439,21 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
         ],
 
         // ── Deposits Section Header (Node 11:1939) ───────────────
-        Text(
-          'Deposits',
-          style: GoogleFonts.bricolageGrotesque(
-            color: context.kColors.textPrimary,
-            fontSize: 19,
-            fontWeight: FontWeight.bold,
+        if (started) ...[
+          Text(
+            'Deposits',
+            style: GoogleFonts.bricolageGrotesque(
+              color: context.kColors.textPrimary,
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
+          const SizedBox(height: 10),
 
-        // ── Deposits Card (Node 11:1941) ─────────────────────────
-        _buildDeposits(detailAsync),
-        const SizedBox(height: 24),
+          // ── Deposits Card (Node 11:1941) ─────────────────────────
+          _buildDeposits(detailAsync),
+          const SizedBox(height: 24),
+        ],
 
         if (goal.status == GoalStatus.completed) ...[
           Text(
@@ -464,23 +466,40 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
             ),
           ),
           const SizedBox(height: 12),
-        ] else ...[
-          // ── Action Button 1: Deposit (Node 11:1947) ──────────────
+        ] else if (!started) ...[
           PillButton(
-            label: 'Deposit',
+            key: const ValueKey('goal-start-saving'),
+            label: 'Start saving',
             onPressed: () {
               AppHaptics.selectionClick();
-              showGoalDepositSheet(context, goal);
+              ref.read(startedGoalsProvider.notifier).start(goal.id);
             },
           ),
           const SizedBox(height: 12),
-          if (ref.watch(allocationProvider).valueOrNull?.isConfigured ??
-              false) ...[
+        ] else ...[
+          // ── Action Button 1: Deposit (Node 11:1947) ──────────────
+          // A goal that is fully saved has nothing left to deposit, only to
+          // mark as achieved.
+          if (remaining > 0 || !splitConfigured) ...[
+            PillButton(
+              label: 'Deposit',
+              onPressed: () {
+                AppHaptics.selectionClick();
+                showGoalDepositSheet(context, goal);
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (splitConfigured) ...[
             PillButton(
               key: const ValueKey('goal-bought'),
               label: 'Goal Achieved',
-              variant: PillButtonVariant.secondary,
-              onPressed: isOnline ? () => _handleBought(goal) : null,
+              variant: remaining > 0
+                  ? PillButtonVariant.secondary
+                  : PillButtonVariant.primary,
+              onPressed: isOnline
+                  ? () => markGoalAchieved(context, ref, goal)
+                  : null,
             ),
             const SizedBox(height: 12),
           ],

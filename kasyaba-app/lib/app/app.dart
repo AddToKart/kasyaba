@@ -22,6 +22,10 @@ class KasyabaApp extends ConsumerStatefulWidget {
 
 class _KasyabaAppState extends ConsumerState<KasyabaApp>
     with WidgetsBindingObserver {
+  /// The offline notice was closed. It comes back the next time the phone goes
+  /// offline.
+  bool _offlineNoticeClosed = false;
+
   @override
   void initState() {
     super.initState();
@@ -45,6 +49,11 @@ class _KasyabaAppState extends ConsumerState<KasyabaApp>
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
     final isOnline = ref.watch(isOnlineProvider);
+    ref.listen<bool>(isOnlineProvider, (_, online) {
+      if (online && _offlineNoticeClosed) {
+        setState(() => _offlineNoticeClosed = false);
+      }
+    });
     final themeMode = ref.watch(themeModeProvider);
     ref.watch(offlineSyncProvider);
     ref.watch(billReminderSyncProvider);
@@ -68,7 +77,7 @@ class _KasyabaAppState extends ConsumerState<KasyabaApp>
         return Stack(
           children: [
             child ?? const SizedBox.shrink(),
-            if (!isOnline)
+            if (!isOnline && !_offlineNoticeClosed)
               Positioned(
                 top: 0,
                 left: 0,
@@ -106,6 +115,26 @@ class _KasyabaAppState extends ConsumerState<KasyabaApp>
                               color: colors.textPrimary,
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        // It sits over the top of the screen, so it can be
+                        // closed to reach what is behind it.
+                        Semantics(
+                          button: true,
+                          label: 'Close offline notice',
+                          child: InkResponse(
+                            key: const ValueKey('offline-notice-close'),
+                            radius: 22,
+                            onTap: () =>
+                                setState(() => _offlineNoticeClosed = true),
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Icon(
+                                Icons.close_rounded,
+                                color: colors.textSecondary,
+                                size: 18,
+                              ),
                             ),
                           ),
                         ),

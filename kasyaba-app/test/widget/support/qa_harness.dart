@@ -759,3 +759,14 @@ Future<void> qaTapVisible(
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
+
+/// Names the purchase in the KasyaBa? check, which needs a name before it can
+/// be checked.
+Future<void> qaNamePurchase(WidgetTester tester, [String name = 'Shoes']) async {
+  await tester.tap(find.byKey(const ValueKey('kasya-item')));
+  await qaSettle(tester);
+  await tester.enterText(find.byKey(const ValueKey('kasya-name-field')), name);
+  await tester.pump();
+  await tester.tap(find.text('Done'));
+  await qaSettle(tester);
+}

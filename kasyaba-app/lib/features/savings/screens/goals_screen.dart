@@ -10,6 +10,7 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/database/cache_service.dart';
 import '../../../core/errors/error_messages.dart';
+import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
@@ -20,6 +21,8 @@ import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/part_note.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
+import '../providers/started_goals.dart';
+import '../widgets/goal_bought.dart';
 import '../widgets/goal_deposit_sheet.dart';
 import '../widgets/goal_reserve_controls.dart';
 
@@ -81,6 +84,9 @@ class GoalsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final goalsAsync = ref.watch(goalsProvider);
     final isOnline = ref.watch(isOnlineProvider);
+    final startedGoals = ref.watch(startedGoalsProvider);
+    final splitConfigured =
+        ref.watch(allocationProvider).valueOrNull?.isConfigured ?? false;
 
     return Scaffold(
       backgroundColor: embedded ? Colors.transparent : context.kColors.canvas,
@@ -169,6 +175,22 @@ class GoalsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 4),
                   ],
+                  // Inside Plan there is no + above, so adding lives here.
+                  if (embedded) ...[
+                    PillButton(
+                      key: const ValueKey('add-goal'),
+                      label: 'Add a goal',
+                      icon: Icons.add_rounded,
+                      variant: PillButtonVariant.secondary,
+                      onPressed: isOnline
+                          ? () {
+                              AppHaptics.lightImpact();
+                              context.push('/goals/new');
+                            }
+                          : null,
+                    ),
+                    const SizedBox(height: 4),
+                  ],
                   const SizedBox(height: 14),
                   const PartNote.goals(),
 
@@ -209,6 +231,10 @@ class GoalsScreen extends ConsumerWidget {
                             final goal = entry.value;
                             final isBought =
                                 goal.status == GoalStatus.completed;
+                            // A new goal shows only "Start saving".
+                            final started = goalHasStarted(goal, startedGoals);
+                            final fullySaved =
+                                !isBought && goal.remainingAmount <= 0;
                             final progress = isBought ? 1.0 : goal.progress;
                             final dateText = goal.isFlexible
                                 ? 'No deadline'
@@ -278,7 +304,9 @@ class GoalsScreen extends ConsumerWidget {
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  '${CurrencyFormatter.format(goal.currentAmount)} saved of ${CurrencyFormatter.format(goal.targetAmount)}',
+                                                  started
+                                                      ? '${CurrencyFormatter.format(goal.currentAmount)} saved of ${CurrencyFormatter.format(goal.targetAmount)}'
+                                                      : 'Goal ${CurrencyFormatter.format(goal.targetAmount)}',
                                                   style: GoogleFonts.dmSans(
                                                     fontSize: 14,
                                                     color: context
@@ -293,39 +321,43 @@ class GoalsScreen extends ConsumerWidget {
                                       ),
                                       const SizedBox(height: 12),
 
-                                      // 8px progress bar
-                                      Container(
-                                        height: 8,
-                                        decoration: BoxDecoration(
-                                          color: context.kColors.icon
-                                              .withValues(alpha: 0.2),
-                                          borderRadius: BorderRadius.circular(
-                                            4,
+                                      if (started) ...[
+                                        // 8px progress bar
+                                        Container(
+                                          height: 8,
+                                          decoration: BoxDecoration(
+                                            color: context.kColors.icon
+                                                .withValues(alpha: 0.2),
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
+                                          ),
+                                          child: LayoutBuilder(
+                                            builder: (context, constraints) {
+                                              final fillWidth =
+                                                  constraints.maxWidth *
+                                                  progress;
+                                              return Align(
+                                                alignment: Alignment.centerLeft,
+                                                child: AnimatedContainer(
+                                                  duration: AppMotion.bouncy,
+                                                  curve: Curves.easeOutCubic,
+                                                  width: fillWidth,
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        context.kColors.success,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          4,
+                                                        ),
+                                                  ),
+                                                ),
+                                              );
+                                            },
                                           ),
                                         ),
-                                        child: LayoutBuilder(
-                                          builder: (context, constraints) {
-                                            final fillWidth =
-                                                constraints.maxWidth * progress;
-                                            return Align(
-                                              alignment: Alignment.centerLeft,
-                                              child: AnimatedContainer(
-                                                duration: AppMotion.bouncy,
-                                                curve: Curves.easeOutCubic,
-                                                width: fillWidth,
-                                                decoration: BoxDecoration(
-                                                  color:
-                                                      context.kColors.success,
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-
+                                        const SizedBox(height: 12),
+                                      ],
                                       // Row 2: Status & Need / Deposit button
                                       Row(
                                         mainAxisAlignment:
@@ -378,9 +410,23 @@ class GoalsScreen extends ConsumerWidget {
                                           // Deposit button (Figma Node 11:2015)
                                           if (!isBought)
                                             PillButton(
-                                              label: 'Deposit',
-                                              variant:
-                                                  PillButtonVariant.secondary,
+                                              key: ValueKey(
+                                                !started
+                                                    ? 'start-saving-${goal.id}'
+                                                    : fullySaved &&
+                                                          splitConfigured
+                                                    ? 'goal-achieved-${goal.id}'
+                                                    : 'deposit-${goal.id}',
+                                              ),
+                                              label: !started
+                                                  ? 'Start saving'
+                                                  : fullySaved &&
+                                                        splitConfigured
+                                                  ? 'Goal achieved'
+                                                  : 'Deposit',
+                                              variant: !started
+                                                  ? PillButtonVariant.primary
+                                                  : PillButtonVariant.secondary,
                                               height: 46,
                                               expand: false,
                                               padding:
@@ -391,15 +437,34 @@ class GoalsScreen extends ConsumerWidget {
                                               fontSize: 14,
                                               onPressed: () {
                                                 AppHaptics.lightImpact();
-                                                GoalDepositSheet.show(
-                                                  context,
-                                                  goal,
-                                                );
+                                                if (!started) {
+                                                  ref
+                                                      .read(
+                                                        startedGoalsProvider
+                                                            .notifier,
+                                                      )
+                                                      .start(goal.id);
+                                                } else if (fullySaved &&
+                                                    splitConfigured) {
+                                                  if (isOnline) {
+                                                    markGoalAchieved(
+                                                      context,
+                                                      ref,
+                                                      goal,
+                                                    );
+                                                  }
+                                                } else {
+                                                  GoalDepositSheet.show(
+                                                    context,
+                                                    goal,
+                                                  );
+                                                }
                                               },
                                             ),
                                         ],
                                       ),
-                                      if (!isBought &&
+                                      if (started &&
+                                          !isBought &&
                                           !goal.isFlexible &&
                                           goal.remainingAmount > 0) ...[
                                         const SizedBox(height: 6),

@@ -7,7 +7,11 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../app/theme/kasyaba_tokens.dart';
 import '../../../core/notifications/notification_preferences.dart';
 import '../../../core/providers/api_providers.dart';
+import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/figma_toggle_switch.dart';
+import '../../../shared/widgets/pill_button.dart';
+import '../../transactions/widgets/category_picker_sheet.dart'
+    show CategoryChoicePill;
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/motion_components.dart';
 
@@ -20,6 +24,27 @@ class NotificationSettingsScreen extends ConsumerWidget {
     final period = time.period == DayPeriod.am ? 'AM' : 'PM';
     return '$hour:$minute $period';
   }
+
+  /// "the 30th", "the 15th and 30th".
+  static String daysOfMonthLabel(List<int> days) {
+    String ordinal(int d) {
+      final suffix = (d % 100 >= 11 && d % 100 <= 13)
+          ? 'th'
+          : switch (d % 10) {
+              1 => 'st',
+              2 => 'nd',
+              3 => 'rd',
+              _ => 'th',
+            };
+      return '$d$suffix';
+    }
+
+    final parts = days.map(ordinal).toList();
+    if (parts.length == 1) return 'the ${parts.first}';
+    return 'the ${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+  }
+
+  String _daysOfMonthLabel(List<int> days) => daysOfMonthLabel(days);
 
   String _daysLabel(int days) {
     return days == 1 ? '1 day before' : '$days days before';
@@ -45,6 +70,21 @@ class NotificationSettingsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _pickPaydayDays(
+    BuildContext context,
+    WidgetRef ref,
+    NotificationPreferences preferences,
+  ) async {
+    final picked = await showKasyabaSheet<List<int>>(
+      context: context,
+      builder: (_) => _PaydayDaysSheet(initial: preferences.paydayReminderDays),
+    );
+    if (picked == null) return;
+    ref
+        .read(notificationPreferencesProvider.notifier)
+        .setPaydayReminderDays(picked);
+  }
+
   void _cycleDaysBefore(WidgetRef ref, int currentDays) {
     const options = [1, 2, 3, 5, 7];
     final currentIndex = options.indexOf(currentDays);
@@ -68,7 +108,12 @@ class NotificationSettingsScreen extends ConsumerWidget {
         child: SafeArea(
           bottom: false,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, KasyabaTokens.dockClearance),
+            padding: const EdgeInsets.fromLTRB(
+              20,
+              16,
+              20,
+              KasyabaTokens.dockClearance,
+            ),
             children: [
               FadeSlideEntrance.staggered(
                 index: 0,
@@ -173,6 +218,42 @@ class NotificationSettingsScreen extends ConsumerWidget {
                         value: preferences.paydayReminder,
                         onChanged: notifier.setPaydayReminder,
                       ),
+                      if (preferences.paydayReminder)
+                        SpringTouch(
+                          key: const ValueKey('payday-days-row'),
+                          onTap: () =>
+                              _pickPaydayDays(context, ref, preferences),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Row(
+                              children: [
+                                Text(
+                                  'Ask me on ',
+                                  style: GoogleFonts.dmSans(
+                                    fontSize: 14,
+                                    color: context.kColors.textSecondary,
+                                  ),
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    preferences.paydayReminderDays.isEmpty
+                                        ? 'my pay schedule'
+                                        : _daysOfMonthLabel(
+                                            preferences.paydayReminderDays,
+                                          ),
+                                    style: GoogleFonts.dmSans(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: context.kColors.textPrimary,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -349,6 +430,83 @@ class _ToggleRow extends StatelessWidget {
             ),
           ),
           FigmaToggleSwitch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
+/// Pick the days of the month the pay reminder asks "Did you get paid?".
+class _PaydayDaysSheet extends StatefulWidget {
+  final List<int> initial;
+
+  const _PaydayDaysSheet({required this.initial});
+
+  @override
+  State<_PaydayDaysSheet> createState() => _PaydayDaysSheetState();
+}
+
+class _PaydayDaysSheetState extends State<_PaydayDaysSheet> {
+  late final Set<int> _days = widget.initial.toSet();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.kColors;
+    return AppSheet(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Ask me "Did you get paid?" on',
+            style: GoogleFonts.dmSans(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Pick every day of the month you want to be asked, like the 15th and 30th. A short month uses its last day.',
+            style: GoogleFonts.dmSans(
+              fontSize: 14,
+              height: 1.4,
+              color: colors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var day = 1; day <= 31; day++)
+                SizedBox(
+                  width: 46,
+                  child: CategoryChoicePill(
+                    key: ValueKey('payday-day-$day'),
+                    label: '$day',
+                    isSelected: _days.contains(day),
+                    onTap: () => setState(() {
+                      if (!_days.remove(day)) _days.add(day);
+                    }),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          PillButton(
+            key: const ValueKey('payday-days-save'),
+            label: 'Save',
+            onPressed: _days.isEmpty
+                ? null
+                : () => Navigator.of(context).pop((_days.toList()..sort())),
+          ),
+          TextButton(
+            key: const ValueKey('payday-days-reset'),
+            onPressed: () => Navigator.of(context).pop(<int>[]),
+            child: const Text('Use my pay schedule'),
+          ),
         ],
       ),
     );

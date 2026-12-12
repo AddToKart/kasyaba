@@ -19,6 +19,7 @@ import '../../../shared/widgets/app_state_widgets.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/part_note.dart';
+import '../../../shared/widgets/pill_button.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../../../core/utils/category_icon_helper.dart';
 import '../../../shared/widgets/motion_components.dart';
@@ -529,7 +530,21 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                   ),
                   const SizedBox(height: 10),
                 ],
-                // Inside Plan the calendar sits above the tabs instead.
+                // Inside Plan the calendar sits above the tabs instead, and
+                // there is no + above, so adding lives here.
+                if (widget.embedded) ...[
+                  PillButton(
+                    key: const ValueKey('add-bill'),
+                    label: 'Add a bill',
+                    icon: Icons.add_rounded,
+                    variant: PillButtonVariant.secondary,
+                    onPressed: () {
+                      AppHaptics.lightImpact();
+                      context.push('/bills/add');
+                    },
+                  ),
+                  const SizedBox(height: 2),
+                ],
                 if (!widget.embedded) const BillsWeekStrip(),
                 const SizedBox(height: 12),
                 // All four stay in view: the row shrinks on narrow phones.

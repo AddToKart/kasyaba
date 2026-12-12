@@ -331,7 +331,7 @@ void main() {
       await qaSettle(tester);
 
       // Bills is worked out from the bill and cannot be typed in.
-      expect(find.text('STEP 4 OF 4'), findsOneWidget);
+      expect(find.text('QUESTION 4 OF 4'), findsOneWidget);
       expect(find.text('Split what is left'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('setup-meaning-needs')),
@@ -375,6 +375,16 @@ void main() {
       expect(find.text('Open my dashboard'), findsOneWidget);
       // Nothing is saved until the last page.
       expect(harness.adapter.calls('PUT', '/allocation'), isEmpty);
+
+      // The pay has to be answered first, so nothing opens yet.
+      expect(find.textContaining('Choose "Yes, I got paid"'), findsOneWidget);
+      await tester.tap(find.text('Open my dashboard'));
+      await qaSettle(tester);
+      expect(harness.adapter.calls('PUT', '/allocation'), isEmpty);
+      await tester.ensureVisible(find.byKey(const ValueKey('setup-not-paid')));
+      await tester.tap(find.byKey(const ValueKey('setup-not-paid')));
+      await tester.pump();
+      expect(find.textContaining('Choose "Yes, I got paid"'), findsNothing);
 
       await tester.tap(find.text('Open my dashboard'));
       await tester.pumpAndSettle(const Duration(seconds: 5));
@@ -456,7 +466,7 @@ void main() {
       await tester.tap(none);
       await qaSettle(tester);
 
-      expect(find.text('STEP 4 OF 4'), findsOneWidget);
+      expect(find.text('QUESTION 4 OF 4'), findsOneWidget);
       expect(
         find.textContaining('You have no monthly bills.'),
         findsOneWidget,

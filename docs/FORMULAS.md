@@ -77,6 +77,12 @@ Example: ₱6,000 goal, ₱1,500 saved, 3 pays left (Dec 30, Jan 30, Feb 28).
 When you buy it, tap **Goal Achieved** and enter the price. What was set aside
 goes back to Savings and the price is taken from Savings, so it counts once.
 
+### Share of spending
+
+    Share = Spent on it ÷ Everything spent × 100   (rounded down)
+
+Example: ₱3,000 on Food out of ₱6,000 spent is 50%.
+
 ### Do your goals fit?
 
     Needed by a date = What every goal due by then still needs

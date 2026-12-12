@@ -19,6 +19,7 @@ import '../widgets/dashboard_skeleton.dart';
 import '../widgets/dashboard_tokens.dart';
 import '../widgets/split_cards.dart';
 import '../widgets/welcome_dialog.dart';
+import 'spending_detail_screen.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -137,7 +138,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       const PlannedDueCard(),
       SpendingHabitsCard(
         summary: summary,
-        onSeeAll: () => context.go('/transactions'),
+        onSeeAll: () => context.push(spendingDetailRoute),
       ),
       const SizedBox(height: 18),
       MoneyThisMonthCard(

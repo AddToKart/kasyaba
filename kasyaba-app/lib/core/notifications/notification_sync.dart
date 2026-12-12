@@ -44,12 +44,16 @@ final paydayReminderSyncProvider = Provider<void>((ref) {
   final incomeType =
       profile.incomeType ?? ref.watch(incomeTypeProvider).valueOrNull;
 
+  // Days the person picked win over their pay schedule.
+  final chosenDays = preferences.paydayReminderDays;
   unawaited(
     NotificationService.instance.syncPaydayReminder(
       enabled: true,
       isAllowance: incomeType == 'allowance',
-      frequency: profile.paydayFrequency,
-      schedule: profile.paydaySchedule,
+      frequency: chosenDays.isEmpty ? profile.paydayFrequency : 'monthly',
+      schedule: chosenDays.isEmpty
+          ? profile.paydaySchedule
+          : chosenDays.join(' & '),
       timeOfDay: preferences.reminderTime,
     ),
   );
