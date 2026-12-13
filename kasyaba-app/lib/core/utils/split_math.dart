@@ -48,10 +48,22 @@ double shareOf(double income, double percent) =>
 /// The pay cut into its parts, the way the server does it: each is rounded
 /// down, and the centavos left over go to Savings so the parts add up to the
 /// pay exactly. While the percents are not yet 100 nothing is handed out.
+///
+/// When [plannedPay] is given and [income] is a different amount, bills come
+/// first: the bills part keeps the peso amount the planned pay gives it (up to
+/// the pay), and what is left is shared by the other parts in proportion to
+/// their percents (all to Savings when none has a percent).
 List<double> splitPay(
   double income,
-  List<({String kind, double percent})> parts,
-) {
+  List<({String kind, double percent})> parts, {
+  double? plannedPay,
+}) {
+  final needs = parts.indexWhere((p) => p.kind == kNeeds);
+  if (plannedPay != null &&
+      needs >= 0 &&
+      _centavos(plannedPay) != _centavos(income)) {
+    return _billsFirst(income, parts, plannedPay, needs);
+  }
   final amounts = [for (final p in parts) shareOf(income, p.percent)];
   final savings = parts.indexWhere((p) => p.kind == kSavings);
   if (savings >= 0 && isWholeSplit(totalPercent(parts.map((p) => p.percent)))) {
@@ -61,6 +73,34 @@ List<double> splitPay(
     amounts[savings] = (_centavos(amounts[savings]) + spare) / 100;
   }
   return amounts;
+}
+
+List<double> _billsFirst(
+  double income,
+  List<({String kind, double percent})> parts,
+  double plannedPay,
+  int needs,
+) {
+  final pay = _centavos(income);
+  final planned = _centavos(shareOf(plannedPay, parts[needs].percent));
+  final bills = pay < planned ? pay : planned;
+  final rest = pay - bills;
+  var weight = 0;
+  for (final (i, p) in parts.indexed) {
+    if (i != needs) weight += _micros(p.percent);
+  }
+  final centavos = [
+    for (final (i, p) in parts.indexed)
+      i == needs
+          ? bills
+          : weight > 0
+          ? rest * _micros(p.percent) ~/ weight
+          : 0,
+  ];
+  final savings = parts.indexWhere((p) => p.kind == kSavings);
+  final spare = pay - centavos.fold<int>(0, (sum, c) => sum + c);
+  centavos[savings >= 0 ? savings : 0] += spare;
+  return [for (final c in centavos) c / 100];
 }
 
 /// What percent of [income] covers [bills], rounded up to 6 decimals so the

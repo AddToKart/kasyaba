@@ -115,7 +115,9 @@ export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
 
   const payEntry =
     incomes.find((i) => i.payPeriod?.getTime() === ledger.period.start.getTime()) ?? null;
-  return { ledger, plans, payEntry, today };
+  // No pay was ever confirmed: the first one is asked as "how much do you have".
+  const firstPay = !incomes.some((i) => i.payPeriod != null);
+  return { ledger, plans, payEntry, today, firstPay };
 }
 
 function planView(plan: Plan) {
@@ -138,10 +140,11 @@ export async function getSummary(userId: string) {
   await generateBillInstances(userId);
   const state = await loadLedger(prisma, userId);
   if (!state) return { configured: false as const };
-  const { ledger, payEntry, today } = state;
+  const { ledger, payEntry, today, firstPay } = state;
 
   return {
     configured: true as const,
+    firstPay,
     today: isoDay(today),
     plan: planView(ledger.plan),
     pending: ledger.pending ? planView(ledger.pending) : null,

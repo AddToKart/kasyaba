@@ -109,12 +109,53 @@ export function planOn(plans: Plan[], day: Date): Plan {
  * The pay cut into its parts, to the centavo. Each part is rounded down and
  * what is left over from rounding goes to Savings, so the parts add up exactly.
  */
-export function splitPay(amount: Decimal, buckets: Bucket[]): Map<string, Decimal> {
+export function splitPay(
+  amount: Decimal,
+  buckets: Bucket[],
+  plannedPay?: Decimal,
+): Map<string, Decimal> {
+  const needs = buckets.find((b) => b.kind === 'needs');
+  if (plannedPay && needs && !amount.equals(plannedPay)) {
+    return splitDifferentPay(amount, buckets, needs, plannedPay);
+  }
   const parts = new Map<string, Decimal>();
   for (const bucket of buckets) {
     parts.set(
       bucket.key,
       amount.mul(bucket.percent).div(100).toDecimalPlaces(2, Decimal.ROUND_DOWN),
+    );
+  }
+  const spare = amount.minus(sum([...parts.values()]));
+  const savings = buckets.find((b) => b.kind === 'savings') ?? buckets[0];
+  parts.set(savings.key, parts.get(savings.key)!.plus(spare));
+  return parts;
+}
+
+/**
+ * A pay that is not the planned amount. The bills are a fixed peso amount (what
+ * the planned pay gives the Recurring bills part), so they come first, up to
+ * the pay. What is left is shared by the other parts in proportion to their
+ * percents; with none to share it, it all goes to Savings.
+ */
+function splitDifferentPay(
+  amount: Decimal,
+  buckets: Bucket[],
+  needs: Bucket,
+  plannedPay: Decimal,
+): Map<string, Decimal> {
+  const planned = plannedPay.mul(needs.percent).div(100).toDecimalPlaces(2, Decimal.ROUND_DOWN);
+  const bills = Decimal.min(amount, planned);
+  const rest = amount.minus(bills);
+  const others = buckets.filter((b) => b !== needs);
+  const weight = others.reduce((total, b) => total.plus(b.percent), ZERO);
+
+  const parts = new Map<string, Decimal>([[needs.key, bills]]);
+  for (const bucket of others) {
+    parts.set(
+      bucket.key,
+      weight.gt(0)
+        ? rest.mul(bucket.percent).div(weight).toDecimalPlaces(2, Decimal.ROUND_DOWN)
+        : ZERO,
     );
   }
   const spare = amount.minus(sum([...parts.values()]));
@@ -155,7 +196,8 @@ export function computeLedger(input: LedgerInput) {
 
   for (const income of input.incomes) {
     if (income.payPeriod) {
-      for (const [key, part] of splitPay(income.amount, planOn(plans, income.payPeriod).buckets)) {
+      const paidPlan = planOn(plans, income.payPeriod);
+      for (const [key, part] of splitPay(income.amount, paidPlan.buckets, paidPlan.monthlyIncome)) {
         add(key, part);
       }
     } else if (income.bucketKey) {

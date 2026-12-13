@@ -147,6 +147,19 @@ abstract final class Formulas {
     formula: ['Pay \u00d7 percent'],
   );
 
+  static const splitOtherPay = FormulaHelp(
+    title: 'Your pay, split',
+    meaning:
+        'When your pay is not the planned amount, bills come first and the '
+        'rest is shared.',
+    formula: [
+      'Bills = what your planned pay gives them (never more than the pay)',
+      'Rest = pay − bills',
+      'Each other part = rest × its percent ÷ the other percents added up',
+    ],
+    note: 'Spare centavos go to Savings.',
+  );
+
   static const partLeft = FormulaHelp(
     title: 'Left in a part',
     meaning: 'What is still in it.',
@@ -297,6 +310,7 @@ abstract final class Formulas {
   /// Every formula, for the "How we calculate" page.
   static const List<FormulaHelp> all = [
     splitShare,
+    splitOtherPay,
     moneyThisMonth,
     partLeft,
     partShort,

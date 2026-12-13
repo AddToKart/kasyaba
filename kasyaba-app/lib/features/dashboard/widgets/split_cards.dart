@@ -142,6 +142,9 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
     final plan = summary.plan!;
     final amount = _amount ?? plan.monthlyIncome;
     final isToday = summary.periodStart == summary.today;
+    // Started in the middle of a pay period, and no pay was ever confirmed: the
+    // pay is mostly spent already, so ask what is left instead.
+    final opening = summary.firstPay && !isToday;
     final owed = summary.owedToSavings;
     final incomeType =
         ref.watch(userProfileProvider).valueOrNull?.incomeType ??
@@ -166,9 +169,22 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
           ),
           const SizedBox(height: 4),
           Text(
-            isToday ? 'Did you get paid today?' : 'Did you get paid?',
+            opening
+                ? 'How much do you have now?'
+                : isToday
+                ? 'Did you get paid today?'
+                : 'Did you get paid?',
             style: setupDisplay(context, 22),
           ),
+          if (opening) ...[
+            const SizedBox(height: 4),
+            Text(
+              'You started in the middle of this pay period. Enter what is '
+              'left of your $payWord, and the app will split it.',
+              key: const ValueKey('payday-opening-note'),
+              style: setupMuted(context, 13),
+            ),
+          ],
           const SizedBox(height: 4),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -176,7 +192,7 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
             children: [
               Text.rich(
                 TextSpan(
-                  text: 'Your $payWord: ',
+                  text: opening ? 'You have now: ' : 'Your $payWord: ',
                   style: setupMuted(context, 14),
                   children: [
                     TextSpan(
@@ -198,17 +214,20 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
                 onPressed: () async {
                   final value = await askAmount(
                     context,
-                    title: 'How much did you get?',
+                    title: opening
+                        ? 'How much do you have now?'
+                        : 'How much did you get?',
                     initial: amount,
                   );
                   if (value != null && mounted) {
                     setState(() => _amount = value);
                   }
                 },
-                child: const Text('Different amount'),
+                child: Text(opening ? 'Change amount' : 'Different amount'),
               ),
             ],
           ),
+          _preview(amount),
           if (summary.leftover > 0) ...[
             const SizedBox(height: 6),
             Text(
@@ -258,9 +277,9 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
                 ],
               ),
             )
-          else
+          else ...[
             PillButton(
-              label: 'Yes, I got paid',
+              label: opening ? 'Split this amount' : 'Yes, I got paid',
               isLoading: _saving,
               onPressed: _saving
                   ? null
@@ -268,6 +287,16 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
                   ? () => setState(() => _paid = true)
                   : () => _confirm(payBack: true),
             ),
+            const SizedBox(height: 4),
+            TextButton(
+              key: const ValueKey('payday-not-yet'),
+              onPressed: _saving
+                  ? null
+                  : () => ref.read(payPutOffProvider.notifier).state =
+                        summary.periodStart,
+              child: const Text('Not yet'),
+            ),
+          ],
         ],
       ),
     );
@@ -283,6 +312,81 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
     );
   }
 
+  /// How [amount] would be split, before anything is saved.
+  Widget _preview(double amount) {
+    final colors = context.kColors;
+    final plan = widget.summary.plan!;
+    final planned = plan.monthlyIncome;
+    final shares = splitAmounts(amount, plan.parts, plannedPay: planned);
+    final differs =
+        CurrencyFormatter.toCentavos(amount) !=
+        CurrencyFormatter.toCentavos(planned);
+    final needs = plan.parts.where((p) => p.isNeeds).firstOrNull;
+    final plannedBills = needs == null
+        ? 0.0
+        : shareOf(planned, needs.percent);
+    final short = differs && needs != null && amount < plannedBills;
+    final rows = [
+      for (final (i, p) in plan.parts.indexed)
+        (name: p.name, kind: p.kind, percent: p.percent, amount: shares[i]),
+    ];
+
+    return Column(
+      key: const ValueKey('payday-preview'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'IT WILL BE SPLIT',
+                style: setupMuted(
+                  context,
+                  11,
+                ).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1),
+              ),
+            ),
+            differs
+                ? FormulaExamples.splitOtherPay(
+                    pay: amount,
+                    plannedPay: planned,
+                    parts: rows,
+                  )
+                : FormulaExamples.splitShare(amount, [
+                    for (final r in rows)
+                      (name: r.name, percent: r.percent, amount: r.amount),
+                  ]),
+          ],
+        ),
+        for (final (i, p) in plan.parts.indexed)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                Expanded(child: Text(p.name, style: setupMuted(context, 14))),
+                Text(
+                  _money(shares[i]),
+                  key: ValueKey('payday-preview-${p.key}'),
+                  style: setupStrong(context, 14),
+                ),
+              ],
+            ),
+          ),
+        if (short) ...[
+          const SizedBox(height: 4),
+          Text(
+            'This is less than your bills (${_money(plannedBills)}), so all '
+            'of it goes to ${needs.name}.',
+            key: const ValueKey('payday-short-note'),
+            style: setupMuted(context, 13).copyWith(color: colors.danger),
+          ),
+        ],
+        const SizedBox(height: 6),
+      ],
+    );
+  }
+
   Widget _payBackCard(double amount, double owed) {
     final colors = context.kColors;
     final summary = widget.summary;
@@ -291,7 +395,11 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
       for (final part in plan.parts)
         if ((summary.owedByPart[part.key] ?? 0) > 0) part.name,
     ];
-    final shares = splitAmounts(amount, plan.parts);
+    final shares = splitAmounts(
+      amount,
+      plan.parts,
+      plannedPay: plan.monthlyIncome,
+    );
 
     return SetupCard(
       key: const ValueKey('payback-card'),
@@ -379,6 +487,35 @@ class _PaydayCardState extends ConsumerState<PaydayCard> {
             label: 'Not this time',
             variant: PillButtonVariant.secondary,
             onPressed: _saving ? null : () => _confirm(payBack: false),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Stands in for the payday card after "Not yet". Nothing is recorded; the
+/// money still held in the parts keeps showing.
+class PayWaitingCard extends ConsumerWidget {
+  const PayWaitingCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return SetupCard(
+      key: const ValueKey('pay-waiting-card'),
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Waiting for your pay',
+              style: setupStrong(context, 14),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey('pay-waiting-got-it'),
+            onPressed: () => ref.read(payPutOffProvider.notifier).state = null,
+            child: const Text('I got paid'),
           ),
         ],
       ),
@@ -853,7 +990,11 @@ class MoneyThisMonthCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.kColors;
     final pay = summary.payAmount ?? summary.plan!.monthlyIncome;
-    final shares = splitAmounts(pay, summary.parts);
+    final shares = splitAmounts(
+      pay,
+      summary.parts,
+      plannedPay: summary.plan!.monthlyIncome,
+    );
     final left =
         summary.parts.fold<int>(
           0,
@@ -1110,13 +1251,16 @@ class MoneyThisMonthCard extends ConsumerWidget {
 Future<void> showSplitExplanation(BuildContext context, SplitSummary summary) {
   final plan = summary.plan!;
   final pay = summary.payAmount ?? plan.monthlyIncome;
+  final shares = splitAmounts(pay, plan.parts, plannedPay: plan.monthlyIncome);
   final sections = <(String, List<String>)>[
     (
       'Each part of your pay',
       [
         for (final (i, p) in plan.parts.indexed)
-          '${p.name}: ${_money(pay)} × ${percentText(p.percent)}% = '
-              '${_money(splitAmounts(pay, plan.parts)[i])}',
+          pay == plan.monthlyIncome
+              ? '${p.name}: ${_money(pay)} × ${percentText(p.percent)}% = '
+                    '${_money(shares[i])}'
+              : '${p.name}: ${_money(shares[i])}',
       ],
     ),
     if (summary.isPaid)

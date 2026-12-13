@@ -91,6 +91,103 @@ describe('splitPay', () => {
   });
 });
 
+describe('splitPay when the pay is not the planned pay (bills first)', () => {
+  const planned = money(100000);
+  const at = (parts: Map<string, Decimal>, key: string) => parts.get(key)!.toFixed(2);
+  const total = (parts: Map<string, Decimal>) =>
+    [...parts.values()].reduce((a, b) => a.plus(b)).toFixed(2);
+
+  it('is the planned split when the pay is the planned pay', () => {
+    const parts = splitPay(planned, buckets, planned);
+    expect([at(parts, 'needs'), at(parts, 'savings'), at(parts, 'wants')]).toEqual([
+      '65000.00',
+      '25000.00',
+      '10000.00',
+    ]);
+  });
+
+  it('keeps bills at their peso amount and shares the extra of a bigger pay', () => {
+    const parts = splitPay(money(120000), buckets, planned);
+    expect(at(parts, 'needs')).toBe('65000.00');
+    // 55,000 shared 25 : 10; the spare centavo goes to Savings.
+    expect(at(parts, 'wants')).toBe('15714.28');
+    expect(at(parts, 'savings')).toBe('39285.72');
+    expect(total(parts)).toBe('120000.00');
+  });
+
+  it('pays the bills in full first when the pay is smaller', () => {
+    const parts = splitPay(money(80000), buckets, planned);
+    expect(at(parts, 'needs')).toBe('65000.00');
+    expect(at(parts, 'wants')).toBe('4285.71');
+    expect(at(parts, 'savings')).toBe('10714.29');
+    expect(total(parts)).toBe('80000.00');
+  });
+
+  it('puts all of a pay below the bills into Bills', () => {
+    const parts = splitPay(money(50000), buckets, planned);
+    expect(at(parts, 'needs')).toBe('50000.00');
+    expect(at(parts, 'savings')).toBe('0.00');
+    expect(at(parts, 'wants')).toBe('0.00');
+  });
+
+  it('sends the extra to Savings when no other part has a percent', () => {
+    const onlyBills: Bucket[] = [
+      { ...buckets[0], percent: 100 },
+      { ...buckets[1], percent: 0 },
+      { ...buckets[2], percent: 0 },
+    ];
+    const parts = splitPay(money(120000), onlyBills, planned);
+    expect(at(parts, 'needs')).toBe('100000.00');
+    expect(at(parts, 'savings')).toBe('20000.00');
+  });
+
+  it('shares the extra with a custom part too', () => {
+    const withCustom: Bucket[] = [
+      { ...buckets[0], percent: 50 },
+      { ...buckets[1], percent: 20 },
+      { ...buckets[2], percent: 20 },
+      { key: 'pet', name: 'Pets', kind: 'custom', percent: 10, categoryIds: [] },
+    ];
+    const parts = splitPay(money(70000), withCustom, planned);
+    expect(at(parts, 'needs')).toBe('50000.00');
+    expect(at(parts, 'savings')).toBe('8000.00');
+    expect(at(parts, 'wants')).toBe('8000.00');
+    expect(at(parts, 'pet')).toBe('4000.00');
+  });
+
+  it('always adds up to the pay, and bills never take more than planned or the pay', () => {
+    let seed = 24681357;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (let i = 0; i < 3000; i++) {
+      const plan = money(Math.floor(rnd() * 20_000_000) + 1).div(100);
+      const pay = money(Math.floor(rnd() * 30_000_000) + 1).div(100);
+      const a = Math.floor(rnd() * 10001);
+      const b = Math.floor(rnd() * (10001 - a));
+      const set: Bucket[] = [
+        { ...buckets[0], percent: a / 100 },
+        { ...buckets[1], percent: b / 100 },
+        { ...buckets[2], percent: (10000 - a - b) / 100 },
+      ];
+      const parts = splitPay(pay, set, plan);
+      expect(total(parts)).toBe(pay.toFixed(2));
+      const billsPlanned = plan.mul(set[0].percent).div(100).toDecimalPlaces(2, Decimal.ROUND_DOWN);
+      expect(parts.get('needs')!.lte(Decimal.min(pay, billsPlanned))).toBe(true);
+      for (const value of parts.values()) expect(value.gte(0)).toBe(true);
+    }
+  });
+
+  it('a bigger pay lifts only Savings and Personal spending in the ledger', () => {
+    const ledger = computeLedger(
+      input({ incomes: [{ amount: money(120000), payPeriod: day('2026-11-30'), bucketKey: null }] }),
+    );
+    expect(part(ledger, 'needs').balance.toFixed(2)).toBe('65000.00');
+    expect(part(ledger, 'savings').balance.toFixed(2)).toBe('39285.72');
+    expect(part(ledger, 'wants').balance.toFixed(2)).toBe('15714.28');
+    // The plan's own figures are still those of the planned pay.
+    expect(part(ledger, 'needs').amount.toFixed(2)).toBe('65000.00');
+  });
+});
+
 describe('splitPay on many pays and percents', () => {
   it('always adds up to the pay to the centavo, and never gives a part more than its share', () => {
     let seed = 987654;

@@ -5,7 +5,8 @@ import '../../core/utils/deterministic_math.dart';
 import '../../core/utils/kasya_verdict.dart';
 import '../../core/utils/percent.dart';
 import '../../core/utils/savings_check.dart';
-import '../../core/utils/split_math.dart' show percentText;
+import '../../core/utils/split_math.dart'
+    show kNeeds, percentText, shareOf, totalPercent;
 import 'formula_help.dart';
 
 /// The formulas worked out with the user's own numbers.
@@ -71,6 +72,37 @@ abstract final class FormulaExamples {
     for (final part in parts)
       '${part.name}: ${_m(pay)} \u00d7 ${_p(part.percent)}% = ${_m(part.amount)}',
   ]);
+
+  /// A pay that is not the planned amount: bills first, the rest shared.
+  static FormulaHelp splitOtherPay({
+    required double pay,
+    required double plannedPay,
+    required List<({String name, String kind, double percent, double amount})>
+    parts,
+  }) {
+    final needs = parts.where((p) => p.kind == kNeeds).firstOrNull;
+    if (needs == null) return Formulas.splitOtherPay;
+    final planned = shareOf(plannedPay, needs.percent);
+    final rest =
+        (CurrencyFormatter.toCentavos(pay) -
+            CurrencyFormatter.toCentavos(needs.amount)) /
+        100;
+    final others = [
+      for (final p in parts)
+        if (p.kind != kNeeds) p,
+    ];
+    final weight = totalPercent(others.map((p) => p.percent));
+    return Formulas.splitOtherPay.withExample([
+      '${needs.name}: ${_m(planned)} planned, up to your ${_m(pay)} '
+          '= ${_m(needs.amount)}',
+      'Rest: ${_m(pay)} − ${_m(needs.amount)} = ${_m(rest)}',
+      for (final p in others)
+        weight > 0
+            ? '${p.name}: ${_m(rest)} × ${_p(p.percent)}% ÷ '
+                  '${_p(weight)}% = ${_m(p.amount)}'
+            : '${p.name}: ${_m(p.amount)}',
+    ]);
+  }
 
   /// 65, 12.50, or all the decimals when the percent was worked out to the
   /// centavo (24.69134).
@@ -271,6 +303,15 @@ abstract final class FormulaExamples {
         '${_m(50000)} \u00d7 20%',
         '= ${_m(10000)}',
       ]),
+      splitOtherPay(
+        pay: 60000,
+        plannedPay: 50000,
+        parts: const [
+          (name: 'Recurring bills', kind: 'needs', percent: 20, amount: 10000),
+          (name: 'Savings', kind: 'savings', percent: 50, amount: 31250),
+          (name: 'Personal spending', kind: 'wants', percent: 30, amount: 18750),
+        ],
+      ),
       Formulas.partLeft.withExample([
         '${_m(15000)} \u2212 ${_m(4000)} \u2212 ${_m(2000)}',
         '= ${_m(9000)}',

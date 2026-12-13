@@ -114,11 +114,15 @@ class SplitPart {
   );
 }
 
-/// What each of [parts] gets from [income].
-List<double> splitAmounts(double income, List<SplitPart> parts) => splitPay(
-  income,
-  [for (final p in parts) (kind: p.kind, percent: p.percent)],
-);
+/// What each of [parts] gets from [income]. Pass the plan's monthly pay as
+/// [plannedPay] when [income] may be a different amount: bills come first.
+List<double> splitAmounts(
+  double income,
+  List<SplitPart> parts, {
+  double? plannedPay,
+}) => splitPay(income, [
+  for (final p in parts) (kind: p.kind, percent: p.percent),
+], plannedPay: plannedPay);
 
 class SplitPlan {
   const SplitPlan({
@@ -193,6 +197,7 @@ class SplitSummary {
     this.owedByPart = const {},
     this.payBackOn = false,
     this.payBackAmount = 0,
+    this.firstPay = false,
   });
 
   /// Null until the user has finished setup.
@@ -235,6 +240,10 @@ class SplitSummary {
   final Map<String, double> owedByPart;
   final bool payBackOn;
   final double payBackAmount;
+
+  /// No pay has been confirmed yet, so the first one is asked as how much the
+  /// user has now when they started in the middle of a pay period.
+  final bool firstPay;
 
   bool get isConfigured => plan != null;
   bool get isPaid => payId != null;
@@ -355,9 +364,15 @@ class SplitSummary {
       },
       payBackOn: json['payBackOn'] == true,
       payBackAmount: _num(json['payBackAmount']),
+      firstPay: json['firstPay'] == true,
     );
   }
 }
+
+/// The pay period whose payday card was put off with "Not yet". Nothing is
+/// recorded; the card is asked again when the app is opened next, or at once
+/// from the line that takes its place.
+final payPutOffProvider = StateProvider<DateTime?>((ref) => null);
 
 const String _snapshotKey = 'allocation';
 

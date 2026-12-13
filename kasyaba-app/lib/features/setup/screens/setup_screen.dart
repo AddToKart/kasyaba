@@ -1831,8 +1831,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       // not change what came in.
       final had = current.payAmount ?? current.plan!.monthlyIncome;
       final received = _repay ? _pay : had;
-      final before = splitAmounts(had, current.plan!.parts);
-      final after = splitAmounts(received, _splitParts);
+      final before = splitAmounts(
+        had,
+        current.plan!.parts,
+        plannedPay: current.plan!.monthlyIncome,
+      );
+      final after = splitAmounts(received, _splitParts, plannedPay: _pay);
       final changes = [
         for (final (i, part) in _splitParts.indexed)
           // Bills is left out: a new bill is set aside out of it at once.
