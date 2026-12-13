@@ -214,8 +214,13 @@ void main() {
         );
         await tester.pump();
 
-        // Salary is the first source and goes through the split by default.
-        expect(find.byKey(const ValueKey('destination-split')), findsOneWidget);
+        // Only the three parts are listed; there is no separate "split" choice
+        // and none of them is picked: a salary is split by the percentages.
+        expect(find.byKey(const ValueKey('destination-split')), findsNothing);
+        expect(find.text('Split it like my monthly pay'), findsNothing);
+        for (final key in ['needs', 'savings', 'wants']) {
+          expect(find.byKey(ValueKey('destination-$key')), findsOneWidget);
+        }
         expect(
           find.byKey(const ValueKey('destination-pay-note')),
           findsOneWidget,
@@ -228,7 +233,9 @@ void main() {
         expect(harness.adapter.calls('POST', '/income'), isEmpty);
       });
 
-      testWidgets('other income can still go to one part', (tester) async {
+      testWidgets('a part tapped for a salary gets all of it, and can be undone', (
+        tester,
+      ) async {
         final harness = QaHarness();
         await pumpIncome(tester, harness);
         await tester.enterText(
@@ -242,12 +249,45 @@ void main() {
           find.byKey(const ValueKey('destination-pay-note')),
           findsNothing,
         );
+        // Tapping it again takes the salary back to the split.
+        await tester.tap(find.byKey(const ValueKey('destination-savings')));
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('destination-pay-note')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('destination-savings')));
+        await tester.pump();
         await tester.tap(find.widgetWithText(PillButton, 'Save income'));
         await tester.pumpAndSettle(const Duration(seconds: 5));
 
         expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
         final sent = harness.adapter.calls('POST', '/income').single.jsonBody!;
         expect(sent['bucketKey'], 'savings');
+      });
+
+      testWidgets('other income goes to Personal spending unless a part is tapped', (
+        tester,
+      ) async {
+        final harness = QaHarness();
+        await pumpIncome(tester, harness);
+        await tester.tap(find.text('Freelance'));
+        await tester.pump();
+        await tester.enterText(
+          find.byKey(const ValueKey('transaction-amount')),
+          '800',
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('destination-pay-note')),
+          findsNothing,
+        );
+        await tester.tap(find.widgetWithText(PillButton, 'Save income'));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+
+        expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
+        final sent = harness.adapter.calls('POST', '/income').single.jsonBody!;
+        expect(sent['bucketKey'], 'wants');
       });
     });
 

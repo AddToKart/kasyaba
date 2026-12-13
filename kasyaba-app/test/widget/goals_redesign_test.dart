@@ -227,12 +227,19 @@ void main() {
     expect(find.text('Deposit to Vacation Trip'), findsOneWidget);
     expect(find.text('Save deposit'), findsOneWidget);
     expect(find.text('From'), findsOneWidget);
-    // "To" says which goal the money goes into.
+    // "To" is Savings, where the money stays for the goal.
     expect(find.text('To'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('deposit-to')),
-        matching: find.text('Vacation Trip'),
+        matching: find.text('Savings'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('deposit-to')),
+        matching: find.text('for Vacation Trip'),
       ),
       findsOneWidget,
     );

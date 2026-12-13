@@ -536,8 +536,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   String? _destination(SplitSummary? split) {
     if (split == null || !split.isConfigured) return null;
     final canSplit = _canSplitLikePay(split);
+    // A part the user tapped gets all of it. A salary with no part tapped is
+    // split by the user's percentages, like the monthly pay.
     final chosen = _chosenPart;
-    if (chosen != null && (chosen != _splitLikePay || canSplit)) return chosen;
+    if (chosen != null) return chosen;
     if (canSplit && _looksLikePay) return _splitLikePay;
     return (split.partOfKind('wants') ?? split.savings)?.key;
   }
@@ -1242,27 +1244,26 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         spacing: 8,
         runSpacing: 8,
         children: [
-          if (_canSplitLikePay(split))
-            CategoryChoicePill(
-              key: const ValueKey('destination-split'),
-              label: 'Split it like my monthly pay',
-              isSelected: chosen == _splitLikePay,
-              onTap: () => setState(() => _chosenPart = _splitLikePay),
-            ),
           for (final part in split.parts)
             CategoryChoicePill(
               key: ValueKey('destination-${part.key}'),
               label: part.name,
               isSelected: chosen == part.key,
-              onTap: () => setState(() => _chosenPart = part.key),
+              // Tapping the part again takes a salary back to the split.
+              onTap: () => setState(
+                () => _chosenPart =
+                    _chosenPart == part.key && _looksLikePay
+                    ? null
+                    : part.key,
+              ),
             ),
         ],
       ),
       if (chosen == _splitLikePay) ...[
         const SizedBox(height: 8),
         Text(
-          'This is your pay for the period under way. If one is already in, '
-          'this amount replaces it.',
+          'Split by your percentages. Tap a part to put all of it there. If '
+          'this period already has a pay, this amount replaces it.',
           key: const ValueKey('destination-pay-note'),
           style: GoogleFonts.dmSans(
             fontSize: 12.5,

@@ -266,7 +266,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
             ),
             const SizedBox(height: 10),
 
-            // ── To: the goal the money goes into ─────────────────
+            // ── To: Savings, where the money stays for the goal ──
             PopupRowCard(
               key: const ValueKey('deposit-to'),
               label: 'To',
@@ -274,7 +274,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
                 children: [
                   Expanded(
                     child: Text(
-                      widget.goal.name,
+                      savings?.name ?? 'Savings',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
@@ -285,7 +285,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
                     ),
                   ),
                   Text(
-                    'Goal',
+                    'for ${widget.goal.name}',
                     style: GoogleFonts.dmSans(
                       color: context.kColors.textSecondary,
                       fontSize: 14,
