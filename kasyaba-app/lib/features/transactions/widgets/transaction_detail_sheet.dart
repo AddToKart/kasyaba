@@ -177,8 +177,11 @@ Future<String?> showTransactionDetailSheet(
             const SizedBox(height: 14),
             if (t.isGoalDeposit)
               Text(
-                'This deposit is part of your goal. Open the goal to see it '
-                'with the other deposits.',
+                t.isGoalTakeOut
+                    ? 'Savings went down, so this much came off your goal. '
+                          'Open the goal to see it with the other deposits.'
+                    : 'This deposit is part of your goal. Open the goal to see it '
+                          'with the other deposits.',
                 style: muted,
               )
             else

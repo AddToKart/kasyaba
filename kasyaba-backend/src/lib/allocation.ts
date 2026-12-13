@@ -68,8 +68,6 @@ export interface LedgerInput {
   incomes: PayEntry[];
   spends: Spend[];
   moves: Move[];
-  /** Money already put toward goals. */
-  goalDeposits: Decimal[];
   /** bucketKey is set for a bill paid from a part other than Needs. */
   unpaidBills: { amount: Decimal; dueDate: Date; bucketKey?: string | null }[];
 }
@@ -169,7 +167,6 @@ export function computeLedger(input: LedgerInput) {
     add(move.fromKey, move.amount.neg());
     add(move.toKey, move.amount);
   }
-  add(savingsKey, sum(input.goalDeposits).neg());
 
   const dueBills = input.unpaidBills.filter((bill) => bill.dueDate.getTime() < period.end.getTime());
 

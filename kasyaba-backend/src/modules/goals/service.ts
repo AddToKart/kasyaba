@@ -167,8 +167,17 @@ export async function updateGoal(userId: string, id: string, input: UpdateGoalIn
 
 export async function deleteGoal(userId: string, id: string) {
   await getGoal(userId, id);
-  await prisma.savingsContribution.deleteMany({ where: { goalId: id, userId } });
-  return prisma.savingsGoal.delete({ where: { id } });
+  // The money stays in Savings. A deposit paid from Personal spending moved it
+  // there already; deleting the deposit would take that move with it and send
+  // the money back, so the moves are kept as plain moves first.
+  return prisma.$transaction(async (tx) => {
+    await tx.bucketMove.updateMany({
+      where: { userId, contribution: { goalId: id } },
+      data: { contributionId: null },
+    });
+    await tx.savingsContribution.deleteMany({ where: { goalId: id, userId } });
+    return tx.savingsGoal.delete({ where: { id } });
+  });
 }
 
 /** With a monthly split, a bought goal takes no more money and stays bought. */

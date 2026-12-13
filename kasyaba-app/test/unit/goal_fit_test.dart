@@ -108,4 +108,18 @@ void main() {
     expect(short.date, DateTime(2027, 5, 30));
     expect(short.needed, 20000);
   });
+
+  test('money put toward a goal stays in Savings but belongs to the goal', () {
+    expect(
+      goalMoneyHeld([
+        _goal('Phone', 15000, '2027-03-01', saved: 5000.10),
+        _goal('Trip', 8000, '2027-06-01', saved: 2000.20),
+        // Bought: its money was spent. Cancelled: it is free again.
+        _goal('Laptop', 40000, '2027-01-01', saved: 40000, status: GoalStatus.completed),
+        _goal('Bike', 9000, '2027-01-01', saved: 900, status: GoalStatus.cancelled),
+      ]),
+      7000.30,
+    );
+    expect(goalMoneyHeld(const []), 0);
+  });
 }

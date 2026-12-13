@@ -169,6 +169,94 @@ void main() {
       expect(remaining.controller?.text, 'Wifi');
     });
 
+    group('many bills with centavos', () {
+      Future<void> addManyBills(
+        WidgetTester tester, {
+        required int count,
+        required String amount,
+        required String pay,
+      }) async {
+        await _openSetup(tester);
+        await _toIncomeStep(tester);
+        await tester.enterText(
+          find.byKey(const ValueKey('setup-monthly-pay')),
+          pay,
+        );
+        await tester.pump();
+        await tester.tap(find.text('Continue'));
+        await qaSettle(tester);
+        for (var i = 0; i < count; i++) {
+          await _addBill(tester, row: i, name: 'Bill ${i + 1}', amount: amount);
+        }
+      }
+
+      Text totalText(WidgetTester tester) =>
+          tester.widget<Text>(find.byKey(const ValueKey('setup-bills-total')));
+
+      testWidgets('twelve bills of 19.99 add up to the pay exactly', (
+        tester,
+      ) async {
+        // Added as plain decimals these come to 239.88000000000002, which used
+        // to read as "more than your pay" and block Continue.
+        await addManyBills(tester, count: 12, amount: '19.99', pay: '239.88');
+
+        expect(totalText(tester).data, '₱239.88');
+        expect(find.text('That is 100% of your ₱239.88 pay.'), findsOneWidget);
+        expect(find.textContaining('more than your pay'), findsNothing);
+        final next = tester.widget<PillButton>(
+          find.widgetWithText(PillButton, 'Continue'),
+        );
+        expect(next.onPressed, isNotNull);
+      });
+
+      testWidgets('thirty bills of 33.33 add up to 999.90', (tester) async {
+        await addManyBills(tester, count: 30, amount: '33.33', pay: '999.90');
+
+        expect(totalText(tester).data, '₱999.90');
+        expect(find.textContaining('more than your pay'), findsNothing);
+      });
+
+      testWidgets('one centavo over the pay is still caught', (tester) async {
+        await addManyBills(tester, count: 12, amount: '19.99', pay: '239.87');
+
+        expect(totalText(tester).data, '₱239.88');
+        expect(
+          find.text(
+            'Your bills are more than your pay by ₱0.01. Lower a bill or '
+            'check your monthly pay.',
+          ),
+          findsOneWidget,
+        );
+        final next = tester.widget<PillButton>(
+          find.widgetWithText(PillButton, 'Continue'),
+        );
+        expect(next.onPressed, isNull);
+      });
+
+      testWidgets('a bill amount with centavos is not cut off', (tester) async {
+        await addManyBills(
+          tester,
+          count: 1,
+          amount: '1,234,567.89',
+          pay: '9,999,999.99',
+        );
+
+        final box = tester.getSize(
+          find
+              .ancestor(
+                of: find.byKey(const ValueKey('setup-bill-amount-0')),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        final text = tester.widget<TextField>(
+          find.byKey(const ValueKey('setup-bill-amount-0')),
+        );
+        expect(text.controller!.text, '1,234,567.89');
+        expect(box.width, greaterThan(112));
+      });
+    });
+
     testWidgets('Savings can stay at 0% and setup still finishes', (
       tester,
     ) async {

@@ -5,7 +5,7 @@ import { Prisma } from '@prisma/client';
 import { parseDateOnlyEnd, parseDateOnlyStart, parseTransactionDate } from '../../lib/transaction-dates';
 import { inferTransactionStatus } from '../../lib/transaction-status';
 import { defaultAccountId } from '../accounts/default-account';
-import { bucketKeyFor, coverShortfall } from '../allocation/service';
+import { bucketKeyFor, coverShortfall, trimGoalsToSavings } from '../allocation/service';
 import type { CreateExpenseInput, UpdateExpenseInput } from './validation';
 
 function expenseSelect() {
@@ -124,6 +124,8 @@ export async function createExpense(userId: string, input: CreateExpenseInput) {
       if (input.coverFrom && entry.status === 'posted') {
         await coverShortfall(tx, userId, entry, input.coverFrom);
       }
+      // Spending from Savings can leave a goal holding money that is gone.
+      if (entry.status === 'posted') await trimGoalsToSavings(tx, userId);
       return entry;
     });
   } catch (error) {
@@ -189,6 +191,7 @@ export async function updateExpense(userId: string, id: string, input: UpdateExp
         await coverShortfall(tx, userId, entry, source);
       }
     }
+    if (entry.status === 'posted') await trimGoalsToSavings(tx, userId);
     return entry;
   });
 }

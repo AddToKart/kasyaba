@@ -10,6 +10,19 @@ bool goalNeedsMoney(SavingsGoal goal) =>
     goal.targetDay != null &&
     goal.remainingAmount > 0;
 
+/// Money put toward goals still being saved for. It stays in Savings (a goal
+/// only labels it), so it is not free for anything else. A bought goal's money
+/// was spent from Savings, and a cancelled goal's money is free again.
+double goalMoneyHeld(Iterable<SavingsGoal> goals) =>
+    goals
+        .where(
+          (g) =>
+              g.status != GoalStatus.completed &&
+              g.status != GoalStatus.cancelled,
+        )
+        .fold<int>(0, (sum, g) => sum + _centavos(g.currentAmount)) /
+    100;
+
 /// The first date by which Savings cannot cover the goals due.
 class GoalShortfall {
   const GoalShortfall({

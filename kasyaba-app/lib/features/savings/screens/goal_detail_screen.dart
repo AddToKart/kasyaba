@@ -65,7 +65,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
       title: 'Delete ${goal.name}?',
       message: goal.status == GoalStatus.completed
           ? 'This will delete the goal and its deposit history. Your Savings stays as it is.'
-          : 'This will delete the goal and its deposit tracking history. The money goes back to your Savings.',
+          : 'This will delete the goal and its deposit history. The money stays in your Savings. It does not go back to Personal spending.',
       confirmLabel: 'Delete',
       destructive: true,
     );

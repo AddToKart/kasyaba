@@ -282,6 +282,7 @@ class SplitSummary {
 
   /// "from Wants" or "to Savings", for a line in Activity.
   String? noteFor(TransactionEntry entry) {
+    if (entry.isGoalTakeOut) return null;
     if (entry.isGoalDeposit) {
       // Paid from Savings unless it says another part.
       final from = part(entry.coveredFrom) ?? savings;

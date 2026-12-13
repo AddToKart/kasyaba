@@ -11,6 +11,7 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/goal_fit.dart' show goalMoneyHeld;
 import '../widgets/goal_fit_note.dart';
 import '../widgets/goal_reserve_controls.dart';
 import '../../../core/utils/validated_input.dart';
@@ -148,7 +149,8 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
     final date = _targetDate;
     if (date == null) return 'Pick the date you want to buy it.';
     return 'You want it by ${DateFormat('MMM d, yyyy').format(date)}. Deposits '
-        'come out of your Savings; nothing is taken on its own.';
+        'move from Personal spending into your Savings; nothing is taken on '
+        'its own.';
   }
 
   /// The goal as typed, to see whether it and the others can all be paid for.
@@ -222,13 +224,18 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
       return;
     }
     final savings = _fromSavings;
+    // Savings that no other goal has already claimed.
+    final free = savings == null
+        ? 0.0
+        : savings.left -
+              goalMoneyHeld(ref.read(goalsProvider).valueOrNull ?? const []);
     if (savings != null &&
         CurrencyFormatter.toCentavos(initialSaved) >
-            CurrencyFormatter.toCentavos(savings.left)) {
+            CurrencyFormatter.toCentavos(free)) {
       setState(
         () => _errorMessage =
             '${savings.name} only has '
-            '${CurrencyFormatter.format(savings.left > 0 ? savings.left : 0)}.',
+            '${CurrencyFormatter.format(free > 0 ? free : 0)} free.',
       );
       return;
     }
@@ -399,7 +406,7 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
         ],
 
         PopupRowCard(
-          label: _fromSavings == null ? 'Already saved' : 'Put in now',
+          label: _fromSavings == null ? 'Already saved' : 'Already in Savings',
           child: Row(
             children: [
               Text('₱', style: valueStyle),
@@ -425,7 +432,8 @@ class _CreateGoalScreenState extends ConsumerState<CreateGoalScreen> {
         if (_fromSavings case final savings?) ...[
           const SizedBox(height: 6),
           Text(
-            'Anything you put in now comes out of your ${savings.name}.',
+            'This money is already in your ${savings.name}. It stays there and '
+            'counts toward this goal.',
             style: GoogleFonts.dmSans(
               fontSize: 12.5,
               color: colors.textSecondary,

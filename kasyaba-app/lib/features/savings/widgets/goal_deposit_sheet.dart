@@ -15,8 +15,6 @@ import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/offline_status.dart';
 import '../../../shared/widgets/pill_button.dart';
-import '../../transactions/widgets/category_picker_sheet.dart'
-    show CategoryChoicePill;
 import '../../../shared/widgets/popup_form.dart';
 import '../../dashboard/widgets/dashboard_tokens.dart';
 import '../../../core/utils/validated_input.dart';
@@ -51,11 +49,6 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
   bool _isSubmitting = false;
   String? _errorMessage;
 
-  /// True when the money comes from Savings. Otherwise it comes from Personal
-  /// spending and is moved into Savings first. Null until the person picks, so
-  /// it starts on Personal spending when the split has that part.
-  bool? _fromSavings;
-
   @override
   void dispose() {
     _amountController.dispose();
@@ -74,13 +67,13 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
       return;
     }
 
-    // Goals are paid from Savings, never from the money for bills. Personal
-    // spending is moved into Savings first.
+    // A deposit always comes from Personal spending and lands in Savings, where
+    // the goal's money is kept. A split with no Personal spending leaves it in
+    // Savings, so the goal only counts it.
     final allocation = ref.read(allocationProvider).valueOrNull;
     final savings = allocation?.savings;
     final spending = allocation?.spending;
-    final fromSavings = _fromSavings ?? spending == null;
-    final source = fromSavings ? savings : spending;
+    final source = spending ?? savings;
     if (source != null &&
         CurrencyFormatter.toCentavos(amount) >
             CurrencyFormatter.toCentavos(source.left)) {
@@ -91,12 +84,12 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
       );
       return;
     }
-    final moveFirst = !fromSavings && spending != null && savings != null;
+    final moveFirst = spending != null && savings != null;
     if (moveFirst && !ref.read(isOnlineProvider)) {
       setState(
         () => _errorMessage =
-            'Moving from ${spending.name} needs an internet connection. '
-            'Choose ${savings.name} to save this offline.',
+            'Moving from ${spending.name} into ${savings.name} needs an '
+            'internet connection.',
       );
       return;
     }
@@ -108,8 +101,8 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
 
     try {
       AppHaptics.mediumImpact();
-      // From Personal spending, the server moves the money into Savings and
-      // into the goal in one step.
+      // The server moves the money from Personal spending into Savings and
+      // counts it toward the goal in one step.
       await ref
           .read(budgetRepositoryProvider)
           .addGoalContribution(
@@ -150,8 +143,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
     final allocation = ref.watch(allocationProvider).valueOrNull;
     final savings = allocation?.savings;
     final spending = allocation?.spending;
-    final fromSavings = _fromSavings ?? spending == null;
-    final source = fromSavings ? savings : spending;
+    final source = spending ?? savings;
     final isOnline = ref.watch(isOnlineProvider);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
@@ -243,7 +235,7 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
             ),
             const SizedBox(height: 14),
 
-            // ── From: Personal spending (moved into Savings) or Savings ──
+            // ── From: Personal spending, moved into Savings ──────
             PopupRowCard(
               key: const ValueKey('deposit-from'),
               label: 'From',
@@ -272,26 +264,6 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
                 ],
               ),
             ),
-            if (spending != null && savings != null) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  CategoryChoicePill(
-                    key: const ValueKey('deposit-from-spending'),
-                    label: spending.name,
-                    isSelected: !fromSavings,
-                    onTap: () => setState(() => _fromSavings = false),
-                  ),
-                  const SizedBox(width: 8),
-                  CategoryChoicePill(
-                    key: const ValueKey('deposit-from-savings'),
-                    label: savings.name,
-                    isSelected: fromSavings,
-                    onTap: () => setState(() => _fromSavings = true),
-                  ),
-                ],
-              ),
-            ],
             const SizedBox(height: 10),
 
             // ── To: the goal the money goes into ─────────────────
@@ -328,9 +300,9 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text(
-                fromSavings
-                    ? 'This money is set aside for the goal. It comes from your Savings, never from the money for bills.'
-                    : 'This money moves from ${spending?.name ?? 'Personal spending'} into ${savings?.name ?? 'Savings'} and is set aside for the goal. It never comes from the money for bills.',
+                spending != null && savings != null
+                    ? 'This money moves from ${spending.name} into ${savings.name}. It stays in ${savings.name} until you tap Goal achieved.'
+                    : 'This money stays in your Savings. It counts toward the goal until you tap Goal achieved.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dmSans(
                   color: context.kColors.textSecondary,

@@ -6,6 +6,7 @@ class CategoryIconHelper {
 
   static IconData getIcon(String categoryName) {
     final lower = categoryName.toLowerCase().trim();
+    if (lower == 'goal') return Icons.flag_outlined;
     // Checked first, so a "car amortization" is not shown as transport.
     if (lower.contains('amorti') ||
         lower.contains('loan') ||

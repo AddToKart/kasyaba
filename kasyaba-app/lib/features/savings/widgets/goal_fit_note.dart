@@ -53,8 +53,13 @@ class GoalFitNote extends ConsumerWidget {
           bill,
     ];
     final share = split.comingShare(savings.key);
-    // This month's pay, if not confirmed yet, is still to come.
-    final now = savings.left + (split.isPaid ? 0 : savings.amount) - takenNow;
+    // This month's pay, if not confirmed yet, is still to come. Money already
+    // put toward goals is in Savings but belongs to them.
+    final now =
+        savings.left +
+        (split.isPaid ? 0 : savings.amount) -
+        goalMoneyHeld(goals) -
+        takenNow;
 
     final fit = checkGoalFit(
       goals: [

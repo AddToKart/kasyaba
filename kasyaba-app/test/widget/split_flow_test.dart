@@ -729,7 +729,7 @@ void main() {
 
       final field = find.byKey(const ValueKey('setup-monthly-pay'));
       String text() => tester.widget<TextField>(field).controller!.text;
-      expect(text(), '100,000');
+      expect(text(), '100,000.00');
       // The figure filled in, commas and all, can be typed over.
       await tester.enterText(field, '100,0005');
       await tester.pump();
@@ -924,7 +924,7 @@ void main() {
       await tester.tap(find.text('Continue'));
       await qaSettle(tester);
 
-      expect(find.text('17,000'), findsOneWidget);
+      expect(find.text('17,000.00'), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey('setup-bill-amount-0')),
         '18000',
@@ -1040,6 +1040,47 @@ void main() {
     expect(deposit('Goal done').isGoalDone, isTrue);
     expect(deposit('Goal done').categoryUnderTitle, 'Goal deposit');
     expect(deposit('Goal deposit').isGoalDone, isFalse);
+  });
+
+  test('a bought goal is filed under Goal, not Shopping', () {
+    TransactionEntry purchase(String categoryName) => TransactionEntry(
+      id: 'e1',
+      title: 'New phone',
+      amount: 5000,
+      isExpense: true,
+      date: DateTime(2026, 12, 13),
+      categoryName: categoryName,
+      bucketKey: 'savings',
+    );
+
+    expect(purchase('Goal').isGoalPurchase, isTrue);
+    // No category line under the name: the Goal achieved tag says it.
+    expect(purchase('Goal').categoryUnderTitle, isNull);
+    expect(purchase('Shopping').isGoalPurchase, isFalse);
+    expect(purchase('Shopping').categoryUnderTitle, 'Shopping');
+    expect(
+      SplitSummary.fromJson(qaSplitJson()).noteFor(purchase('Goal')),
+      'from Savings',
+    );
+  });
+
+  test('money taken back off a goal is marked and names no part', () {
+    final split = SplitSummary.fromJson(qaSplitJson());
+    final entry = TransactionEntry(
+      id: 't1',
+      title: 'Taken out of New phone',
+      amount: 1000,
+      isExpense: false,
+      type: 'goal_deposit',
+      date: DateTime(2026, 12, 13),
+      categoryName: 'Goal lowered',
+    );
+
+    expect(entry.isGoalTakeOut, isTrue);
+    expect(entry.isMovement, isTrue);
+    expect(entry.destinationName, isNull);
+    expect(entry.categoryUnderTitle, 'Goal lowered');
+    expect(split.noteFor(entry), isNull);
   });
 
   test('a goal deposit says which part paid for it', () {

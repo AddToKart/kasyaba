@@ -46,7 +46,6 @@ function input(overrides: Partial<LedgerInput> = {}): LedgerInput {
     incomes: [{ amount: money(100000), payPeriod: day('2026-11-30'), bucketKey: null }],
     spends: [],
     moves: [],
-    goalDeposits: [],
     unpaidBills: [],
     ...overrides,
   };
@@ -181,10 +180,24 @@ describe('computeLedger, the designed example', () => {
     expect(ledger.owedToSavings.toFixed(2)).toBe('0.00');
   });
 
-  it('pays goals from Savings only', () => {
-    const ledger = computeLedger(input({ goalDeposits: [money(5000)] }));
-    expect(part(ledger, 'savings').left.toFixed(2)).toBe('20000.00');
-    expect(part(ledger, 'wants').left.toFixed(2)).toBe('10000.00');
+  it('keeps money put toward a goal in Savings, and takes a bought goal out of it', () => {
+    // A deposit moves Personal spending into Savings; the goal only labels it.
+    const saved = computeLedger(
+      input({
+        moves: [{ fromKey: 'wants', toKey: 'savings', amount: money(5000), reason: 'goal', payBack: false, settled: false }],
+      }),
+    );
+    expect(part(saved, 'savings').left.toFixed(2)).toBe('30000.00');
+    expect(part(saved, 'wants').left.toFixed(2)).toBe('5000.00');
+    // Goal achieved is an expense from Savings, once.
+    const bought = computeLedger(
+      input({
+        moves: [{ fromKey: 'wants', toKey: 'savings', amount: money(5000), reason: 'goal', payBack: false, settled: false }],
+        spends: [spend(5000, '2026-12-10', { bucketKey: 'savings', categoryId: 'c-goal', categoryName: 'Goal' })],
+      }),
+    );
+    expect(part(bought, 'savings').left.toFixed(2)).toBe('25000.00');
+    expect(part(bought, 'wants').left.toFixed(2)).toBe('5000.00');
   });
 
   it('counts nothing until the pay is confirmed', () => {

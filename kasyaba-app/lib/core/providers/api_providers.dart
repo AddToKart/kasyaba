@@ -858,12 +858,19 @@ extension TransactionEntryStatus on TransactionEntry {
   /// The category for the line below, left out when the name already says it.
   String? get categoryUnderTitle => isGoalDone
       ? 'Goal deposit'
-      : categoryName == displayTitle
+      : isGoalPurchase || categoryName == displayTitle
       ? null
       : categoryName;
 
+  /// What a goal cost when "Goal achieved" was tapped. It is filed under Goal,
+  /// not Shopping, so it carries a Goal tag instead of a category.
+  bool get isGoalPurchase => isExpense && !isMovement && categoryName == 'Goal';
+
   /// A deposit into a goal that has since been bought: its money was released.
   bool get isGoalDone => isGoalDeposit && categoryName == 'Goal done';
+
+  /// Money taken back off a goal because Savings no longer had it.
+  bool get isGoalTakeOut => isGoalDeposit && categoryName == 'Goal lowered';
 
   /// Planned, and its date has arrived: waiting for the user to confirm it.
   bool get isAwaitingConfirmation {

@@ -181,13 +181,18 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
       d."id",
       d."accountId",
       NULL::text AS "categoryId",
-      d."amount"::text AS "amount",
-      CONCAT('Deposit to ', g."name") AS "title",
+      ABS(d."amount")::text AS "amount",
+      -- A negative deposit is money taken back off the goal because Savings no
+      -- longer has it.
+      CASE WHEN d."amount" < 0 THEN CONCAT('Taken out of ', g."name")
+           ELSE CONCAT('Deposit to ', g."name") END AS "title",
       d."contributedAt" AS "date",
       'goal_deposit'::text AS "type",
       'posted'::text AS "status",
       -- A bought goal holds nothing any more: its deposits are history.
-      CASE WHEN g."status" = 'completed' THEN 'Goal done' ELSE 'Goal deposit' END AS "categoryName",
+      CASE WHEN d."amount" < 0 THEN 'Goal lowered'
+           WHEN g."status" = 'completed' THEN 'Goal done'
+           ELSE 'Goal deposit' END AS "categoryName",
       d."notes",
       FALSE AS "isBill",
       NULL::text AS "bucketKey",

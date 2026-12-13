@@ -14,6 +14,7 @@ import {
   planOn,
 } from '../../lib/allocation';
 import { defaultAccountId } from '../accounts/default-account';
+import { GOAL_CATEGORY } from '../categories/service';
 import { generateBillInstances } from '../bills/service';
 import type { BuyGoalInput, ConfirmPayInput, MoveInput, SavePlanInput } from './validation';
 
@@ -50,7 +51,7 @@ async function loadPlans(db: Db, userId: string) {
 /** The split's state today, or null before setup. */
 export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
   // All asked for at once: each query is a trip to the database.
-  const [{ rows, plans }, incomes, expenses, moves, allDeposits, bills, paidBills] = await Promise.all([
+  const [{ rows, plans }, incomes, expenses, moves, bills, paidBills] = await Promise.all([
     loadPlans(db, userId),
     db.incomeEntry.findMany({
       where: {
@@ -64,13 +65,9 @@ export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
       include: { category: { select: { name: true } } },
     }),
     db.bucketMove.findMany({ where: { userId } }),
-    // Goal money put aside since setup. Setup itself brings in what was put
-    // aside earlier in that period. A bought goal holds nothing any more: what
-    // it cost is an expense from Savings instead.
-    db.savingsContribution.findMany({
-      where: { userId, goal: { status: { not: 'completed' } } },
-      select: { amount: true, createdAt: true },
-    }),
+    // Money put toward a goal stays in Savings (a goal only labels it), so
+    // goal deposits are not read here. Only the move from Personal spending
+    // into Savings counts, and a bought goal is an expense from Savings.
     db.billInstance.findMany({
       where: { userId, status: { in: ['upcoming', 'overdue'] } },
       select: { amount: true, dueDate: true, template: { select: { bucketKey: true } } },
@@ -82,7 +79,6 @@ export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
   ]);
   if (plans.length === 0) return null;
   const setUpAt = rows.reduce((a, b) => (a.createdAt < b.createdAt ? a : b)).createdAt;
-  const deposits = allDeposits.filter((d) => d.createdAt >= setUpAt);
   const billExpenses = new Set(paidBills.map((b) => b.expenseEntryId));
 
   const ledger = computeLedger({
@@ -110,7 +106,6 @@ export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
       payBack: m.payBack,
       settled: m.settledAt != null,
     })),
-    goalDeposits: deposits.map((d) => toDecimalOrZero(d.amount)),
     unpaidBills: bills.map((b) => ({
       amount: toDecimalOrZero(b.amount),
       dueDate: ledgerDay(b.dueDate),
@@ -402,8 +397,8 @@ export async function confirmPay(userId: string, input: ConfirmPayInput) {
 }
 
 /**
- * "I bought it": what was set aside for the goal is released back into Savings
- * and what it really cost is spent from Savings, in one step.
+ * "I bought it": the goal is marked done and what it really cost is spent from
+ * Savings, where the money was all along. It is filed under Goal, not Shopping.
  */
 export async function buyGoal(userId: string, goalId: string, input: BuyGoalInput) {
   await prisma.$transaction(
@@ -412,7 +407,6 @@ export async function buyGoal(userId: string, goalId: string, input: BuyGoalInpu
       if (!goal) throw new NotFoundError('Goal not found');
       if (goal.status === 'completed') throw new ConflictError('That goal is already bought.');
 
-      // Released first, so the check below sees what Savings can really pay.
       await tx.savingsGoal.update({ where: { id: goal.id }, data: { status: 'completed', skipUntil: null } });
       const state = await loadLedger(tx, userId);
       if (!state) throw new ValidationError('Finish your setup first.');
@@ -420,9 +414,8 @@ export async function buyGoal(userId: string, goalId: string, input: BuyGoalInpu
       if (savings.left.lt(input.amount)) throw new ValidationError(`${savings.name} does not have that much.`);
 
       const category =
-        (await tx.expenseCategory.findFirst({ where: { userId: null, name: 'Shopping', isArchived: false } })) ??
-        (await tx.expenseCategory.findFirst({ where: { userId: null, name: 'Other', isArchived: false } }));
-      if (!category) throw new NotFoundError('Default expense category not found');
+        (await tx.expenseCategory.findFirst({ where: { userId: null, name: GOAL_CATEGORY } })) ??
+        (await tx.expenseCategory.create({ data: { name: GOAL_CATEGORY, iconKey: 'flag' } }));
       await tx.expenseEntry.create({
         data: {
           userId,
@@ -462,10 +455,54 @@ export async function move(userId: string, input: MoveInput) {
           reason: from.kind === 'savings' ? 'cover' : 'move',
         },
       });
+      if (from.kind === 'savings') await trimGoalsToSavings(tx, userId);
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
   return getSummary(userId);
+}
+
+/** What a goal's money taken back out of Savings is saved as. */
+export const GOAL_TAKEN_OUT_NOTE = 'Taken out of Savings';
+
+/**
+ * Money put toward goals lives in Savings. When something takes money out of
+ * Savings and it falls below what the goals hold, the difference comes off the
+ * goals, the one saved into most recently first, so a goal never claims money
+ * that is no longer there. Call after the withdrawal, in the same transaction.
+ */
+export async function trimGoalsToSavings(tx: Prisma.TransactionClient, userId: string) {
+  const state = await loadLedger(tx, userId);
+  if (!state) return;
+  const savings = state.ledger.buckets.find((b) => b.kind === 'savings');
+  if (!savings) return;
+  const goals = await tx.savingsGoal.findMany({
+    where: { userId, status: { notIn: ['completed', 'cancelled'] } },
+    select: { id: true, contributions: { select: { amount: true, createdAt: true } } },
+  });
+  const held = goals.map((goal) => ({
+    id: goal.id,
+    amount: goal.contributions.reduce((sum, c) => sum.plus(toDecimalOrZero(c.amount)), new Decimal(0)),
+    last: goal.contributions.reduce((at, c) => Math.max(at, c.createdAt.getTime()), 0),
+  }));
+  const total = held.reduce((sum, g) => sum.plus(g.amount), new Decimal(0));
+  let excess = total.minus(Decimal.max(savings.left, 0));
+  if (excess.lte(0)) return;
+  for (const goal of held.sort((a, b) => b.last - a.last)) {
+    if (excess.lte(0)) break;
+    const take = Decimal.min(goal.amount, excess);
+    if (take.lte(0)) continue;
+    await tx.savingsContribution.create({
+      data: {
+        goalId: goal.id,
+        userId,
+        amount: money(take.neg()),
+        contributedAt: state.today,
+        notes: GOAL_TAKEN_OUT_NOTE,
+      },
+    });
+    excess = excess.minus(take);
+  }
 }
 
 /** Marks up to `amount` of what `toKey` still owes `savingsKey` as given back. */

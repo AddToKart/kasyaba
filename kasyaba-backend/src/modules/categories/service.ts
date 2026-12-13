@@ -2,6 +2,9 @@ import { prisma } from '../../config/database';
 import { NotFoundError } from '../../lib/errors';
 import type { CreateCategoryInput, UpdateCategoryInput } from './validation';
 
+/** What a bought goal is filed under. Not offered when adding an expense. */
+export const GOAL_CATEGORY = 'Goal';
+
 // Default system categories (no userId)
 const DEFAULT_CATEGORIES = [
   { name: 'Food', iconKey: 'restaurant' },
@@ -32,7 +35,7 @@ export async function listCategories(userId: string) {
   return prisma.expenseCategory.findMany({
     where: {
       OR: [
-        { userId: null },
+        { userId: null, name: { not: GOAL_CATEGORY } },
         { userId },
       ],
       isArchived: false,

@@ -207,9 +207,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           );
         // A year of them over twelve months, rounded up to the centavo.
         case 'weekly':
-          _otherBills += _aMonth(amount, 52);
+          _otherBills = roundCentavo(_otherBills + _aMonth(amount, 52));
         case 'biweekly':
-          _otherBills += _aMonth(amount, 26);
+          _otherBills = roundCentavo(_otherBills + _aMonth(amount, 26));
       }
     }
   }
@@ -278,8 +278,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     ];
   }
 
+  /// A figure filled into a field. It always shows the centavos: 1,500.00.
   static String _plain(double value) =>
-      NumberFormat('#,##0.##', 'en_US').format(value);
+      NumberFormat('#,##0.00', 'en_US').format(roundCentavo(value));
 
   double get _pay =>
       double.tryParse(_income.text.replaceAll(',', '').trim()) ?? 0;
@@ -290,8 +291,15 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       if (!b.isBlank) b,
   ];
 
+  /// Every bill added up in whole centavos. Adding pesos as decimals drifts
+  /// (twelve ₱19.99 bills come to 239.88000000000002), which made a list that
+  /// matched the pay exactly look like it was over it.
   double get _billsTotal =>
-      _bills.fold(_otherBills, (sum, b) => sum + b.amount);
+      _bills.fold<int>(
+        CurrencyFormatter.toCentavos(_otherBills),
+        (sum, b) => sum + CurrencyFormatter.toCentavos(b.amount),
+      ) /
+      100;
 
   /// What is still wrong with the bill rows, in words.
   String? get _billsProblem {
@@ -1025,7 +1033,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                       ),
                       if (_pay > 0)
                         FormulaExamples.billsTotal(
-                          const [],
+                          [
+                            for (final b in _listed) b.amount,
+                            if (_otherBills > 0) _otherBills,
+                          ],
                           total,
                           _pay,
                           _needsMinimum,
@@ -1173,8 +1184,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           ),
           const SizedBox(width: 10),
           Container(
-            width: 112,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            // Grows with the figure so the centavos are never cut off.
+            width: (50 + bill.amountText.text.length * 8.6).clamp(112.0, 176.0),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
               border: Border.all(color: colors.cardBorder),

@@ -8,9 +8,8 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../dashboard/widgets/split_cards.dart' show askAmount;
 
-/// "Goal achieved": asks what it really cost, then records it. Its money is
-/// released first, so it is taken from Savings once, not twice, and it shows
-/// in Activity as an expense.
+/// "Goal achieved": asks what it really cost, then records it as an expense
+/// from Savings, where the goal's money has been all along.
 Future<void> markGoalAchieved(
   BuildContext context,
   WidgetRef ref,
