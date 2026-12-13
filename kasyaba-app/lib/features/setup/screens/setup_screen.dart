@@ -21,8 +21,6 @@ import '../../../shared/widgets/kasyaba_background.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
 import '../../../shared/widgets/pill_button.dart';
 import '../../tour/tour.dart';
-import '../../transactions/widgets/category_picker_sheet.dart'
-    show CategoryChoicePill;
 import '../widgets/setup_widgets.dart';
 
 enum _Page { who, income, bills, split, done, review }
@@ -127,11 +125,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     _Part(key: 'wants', name: kWantsName, kind: kWants),
   ];
 
-  /// Bills already due this month that were not paid yet.
-  final Set<_Bill> _stillUnpaid = {};
-
-  /// Null until the person answers; the last step needs an answer.
-  bool? _gotPaid;
   bool _startNow = true;
   bool _payTyped = false;
   bool _loading = false;
@@ -361,11 +354,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   /// This bill's due date in the pay period under way.
   DateTime _dueThisPeriod(_Bill bill) => nextDayOfMonth(_lastPayday, bill.day);
 
-  List<_Bill> get _alreadyDue => [
-    for (final bill in _listed)
-      if (_dueThisPeriod(bill).isBefore(_today)) bill,
-  ];
-
   /// Each part's share of the pay, to the centavo.
   List<double> get _amounts => splitPay(_pay, [
     for (final p in _parts) (kind: p.kind, percent: p.value),
@@ -430,30 +418,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         startsOn: _dueThisPeriod(bill),
       );
     }
-    final paid = [
-      for (final bill in _alreadyDue)
-        if (!_stillUnpaid.contains(bill)) bill,
-    ];
-    if (paid.isNotEmpty) {
-      ref.invalidate(billsProvider);
-      final instances = await ref.read(billsProvider.future);
-      for (final bill in paid) {
-        final due = _dueThisPeriod(bill);
-        final match = instances.where(
-          (b) =>
-              b.status != 'paid' &&
-              b.name.toLowerCase() == bill.name.toLowerCase() &&
-              b.dueDate.year == due.year &&
-              b.dueDate.month == due.month &&
-              b.dueDate.day == due.day,
-        );
-        if (match.isNotEmpty) {
-          await mutator.markBillPaid(billId: match.first.id);
-        }
-      }
-    }
-    if (_gotPaid == true) await actions.confirmPay(amount: _pay);
-
     final userId = ref.read(authProvider).userId;
     final onboarding = ref.read(onboardingProvider.notifier);
     if (userId != null) {
@@ -621,8 +585,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     switch (_page) {
       case _Page.done:
         label = 'Open my dashboard';
-        // Whether the pay is in decides how the money starts, so it is asked.
-        action = _gotPaid == null ? null : _finish;
+        action = _finish;
       case _Page.review:
         label = 'Save changes';
         action = _saveChanges;
@@ -636,8 +599,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final blocked = switch (_page) {
       _Page.split when !_canContinue => 'Make the total 100% to continue.',
       _Page.bills => _billsProblem,
-      _Page.done when _gotPaid == null =>
-        'Choose "Yes, I got paid" or "Not yet" to open your dashboard.',
       _ => null,
     };
     return [
@@ -899,9 +860,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   }
 
   // ── Monthly pay ──────────────────────────────────────────────────
-
-  String get _payWord =>
-      _incomeType == IncomeType.allowance ? 'allowance' : 'pay';
 
   List<Widget> _incomePage() {
     final colors = context.kColors;
@@ -1323,7 +1281,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
     setState(() {
       bill.day = result;
-      _stillUnpaid.clear();
     });
   }
 
@@ -1334,7 +1291,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       _bills.remove(bill);
       // Disposed after the row has let go of its fields.
       WidgetsBinding.instance.addPostFrameCallback((_) => bill.dispose());
-      _stillUnpaid.clear();
     });
   }
 
@@ -1758,8 +1714,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         .trim()
         .split(' ')
         .first;
-    final due = _alreadyDue;
-    final payDate = DateFormat('MMM d').format(_lastPayday);
     return [
       ..._title(
         firstName.isEmpty ? "You're all set." : "You're all set, $firstName.",
@@ -1776,72 +1730,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 '${percentShown(part.percent)}%',
                 CurrencyFormatter.format(part.amount),
               ),
-          ],
-        ),
-      ),
-      if (due.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        SetupCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Due earlier this month. Which did you already pay?',
-                style: setupStrong(context, 14),
-              ),
-              for (final bill in due)
-                CheckboxListTile(
-                  key: ValueKey('setup-paid-${bill.name}'),
-                  contentPadding: EdgeInsets.zero,
-                  value: !_stillUnpaid.contains(bill),
-                  title: Text(
-                    '${bill.name} · ${CurrencyFormatter.format(bill.amount)}',
-                    style: setupMuted(context, 14),
-                  ),
-                  onChanged: (paid) => setState(() {
-                    paid == true
-                        ? _stillUnpaid.remove(bill)
-                        : _stillUnpaid.add(bill);
-                  }),
-                ),
-            ],
-          ),
-        ),
-      ],
-      const SizedBox(height: 12),
-      SetupCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Did you get your $payDate $_payWord?',
-              style: setupStrong(context, 16),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'It only counts as income once you say yes. You can edit the '
-              'amount later.',
-              style: setupMuted(context, 13),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                CategoryChoicePill(
-                  key: const ValueKey('setup-got-paid'),
-                  label: 'Yes, I got paid',
-                  isSelected: _gotPaid == true,
-                  onTap: () => setState(() => _gotPaid = true),
-                ),
-                CategoryChoicePill(
-                  key: const ValueKey('setup-not-paid'),
-                  label: 'Not yet',
-                  isSelected: _gotPaid == false,
-                  onTap: () => setState(() => _gotPaid = false),
-                ),
-              ],
-            ),
           ],
         ),
       ),

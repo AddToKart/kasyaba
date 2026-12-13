@@ -376,18 +376,15 @@ void main() {
       // Nothing is saved until the last page.
       expect(harness.adapter.calls('PUT', '/allocation'), isEmpty);
 
-      // The pay has to be answered first, so nothing opens yet.
-      expect(find.textContaining('Choose "Yes, I got paid"'), findsOneWidget);
-      await tester.tap(find.text('Open my dashboard'));
-      await qaSettle(tester);
-      expect(harness.adapter.calls('PUT', '/allocation'), isEmpty);
-      await tester.ensureVisible(find.byKey(const ValueKey('setup-not-paid')));
-      await tester.tap(find.byKey(const ValueKey('setup-not-paid')));
-      await tester.pump();
-      expect(find.textContaining('Choose "Yes, I got paid"'), findsNothing);
+      // Nothing is asked here any more: whether the pay came is answered on
+      // Home, and bills due earlier stay unpaid until marked in Bills.
+      expect(find.textContaining('Did you get your'), findsNothing);
+      expect(find.textContaining('Due earlier this month'), findsNothing);
+      expect(find.byKey(const ValueKey('setup-got-paid')), findsNothing);
 
       await tester.tap(find.text('Open my dashboard'));
       await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
 
       final plan = harness.adapter.calls('PUT', '/allocation').single.jsonBody!;
       expect(plan['monthlyIncome'], '100000.00');

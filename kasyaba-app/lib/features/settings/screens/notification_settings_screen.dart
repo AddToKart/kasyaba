@@ -285,21 +285,20 @@ class NotificationSettingsScreen extends ConsumerWidget {
                       Container(height: 1, color: context.kColors.divider),
                       _ToggleRow(
                         title: 'Weekly summary',
-                        subtitle: 'Every Sunday evening',
                         value: preferences.weeklySummary,
                         onChanged: notifier.setWeeklySummary,
                       ),
                       Container(height: 1, color: context.kColors.divider),
                       _ToggleRow(
                         title: 'Daily spending check',
-                        subtitle: '"Ano ang ginastos mo today?" at 8:00 PM',
+                        subtitle: '"Ano ang ginastos mo today?"',
                         value: preferences.dailySpendingReminder,
                         onChanged: notifier.setDailySpendingReminder,
                       ),
                       Container(height: 1, color: context.kColors.divider),
                       _ToggleRow(
                         title: 'Savings prompt',
-                        subtitle: '"Do you want to save money?" on Wednesdays',
+                        subtitle: '"Do you want to save money?"',
                         value: preferences.savingsPrompt,
                         onChanged: notifier.setSavingsPrompt,
                       ),
@@ -386,13 +385,13 @@ class NotificationSettingsScreen extends ConsumerWidget {
 
 class _ToggleRow extends StatelessWidget {
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   const _ToggleRow({
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     required this.value,
     required this.onChanged,
   });
@@ -415,15 +414,17 @@ class _ToggleRow extends StatelessWidget {
                     color: context.kColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: GoogleFonts.dmSans(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: context.kColors.textSecondary,
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    style: GoogleFonts.dmSans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                      color: context.kColors.textSecondary,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

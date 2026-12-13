@@ -338,9 +338,6 @@ void main() {
 
       await tester.tap(find.text('Finish setup'));
       await qaSettle(tester);
-      await tester.ensureVisible(find.byKey(const ValueKey('setup-got-paid')));
-      await tester.tap(find.byKey(const ValueKey('setup-got-paid')));
-      await tester.pump();
       await tester.tap(find.text('Open my dashboard'));
       await tester.pumpAndSettle(const Duration(seconds: 5));
 
@@ -378,10 +375,6 @@ void main() {
       await qaSettle(tester);
       expect(find.text('Open my dashboard'), findsOneWidget);
 
-      // The pay is asked before the dashboard opens.
-      await tester.ensureVisible(find.byKey(const ValueKey('setup-got-paid')));
-      await tester.tap(find.byKey(const ValueKey('setup-got-paid')));
-      await tester.pump();
       await tester.tap(find.text('Open my dashboard'));
       await tester.pumpAndSettle(const Duration(seconds: 5));
 

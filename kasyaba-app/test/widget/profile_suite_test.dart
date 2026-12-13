@@ -78,7 +78,12 @@ void main() {
         expect(find.text('Goal milestones'), findsOneWidget);
         expect(find.text('Progress at 25%, 50%, 75% and delays'), findsOneWidget);
         expect(find.text('Weekly summary'), findsOneWidget);
-        expect(find.text('Every Sunday evening'), findsOneWidget);
+        // No schedule text under the weekly, daily and savings toggles.
+        expect(find.text('Every Sunday evening'), findsNothing);
+        expect(find.textContaining('8:00 PM'), findsNothing);
+        expect(find.textContaining('Wednesdays'), findsNothing);
+        expect(find.text('"Ano ang ginastos mo today?"'), findsOneWidget);
+        expect(find.text('"Do you want to save money?"'), findsOneWidget);
 
         // Time picker row & footnote
         expect(find.text('Time'), findsOneWidget);
