@@ -155,207 +155,100 @@ void main() {
       expect(find.text('Set up my split'), findsOneWidget);
     });
 
-    testWidgets('pay counts only after "Yes, I got paid"', (tester) async {
-      final harness = QaHarness();
-      await harness.pumpScreen(
-        tester,
-        const DashboardScreen(),
-        overrides: _data(qaSplitJson(paid: false)),
-        viewport: _tall,
-      );
-
-      expect(find.byKey(const ValueKey('payday-card')), findsOneWidget);
-      expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
-
-      await tester.tap(find.text('Yes, I got paid'));
-      await tester.pumpAndSettle(const Duration(seconds: 5));
-
-      final sent = harness.adapter.calls('POST', '/allocation/pay').single;
-      expect(sent.jsonBody!['amount'], '100000.00');
-    });
-
-    group('payday card', () {
-      Future<void> typeAmount(WidgetTester tester, String value) async {
-        await tester.tap(find.byKey(const ValueKey('payday-change-amount')));
-        await qaSettle(tester);
-        await tester.enterText(
-          find.byKey(const ValueKey('amount-dialog-field')),
-          value,
-        );
-        await tester.tap(find.text('Save'));
-        await qaSettle(tester);
-      }
-
-      String preview(WidgetTester tester, String key) => tester
-          .widget<Text>(find.byKey(ValueKey('payday-preview-$key')))
-          .data!;
-
-      testWidgets('shows how the pay will be split before it is saved', (
-        tester,
-      ) async {
-        final harness = QaHarness();
-        await harness.pumpScreen(
-          tester,
-          const DashboardScreen(),
-          overrides: _data(qaSplitJson(paid: false)),
-          viewport: _tall,
-        );
-
-        expect(find.byKey(const ValueKey('payday-preview')), findsOneWidget);
-        expect(preview(tester, 'needs'), '₱65,000.00');
-        expect(preview(tester, 'savings'), '₱25,000.00');
-        expect(preview(tester, 'wants'), '₱10,000.00');
-        expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
-      });
-
-      testWidgets('a bigger pay keeps bills as planned and shares the rest', (
-        tester,
-      ) async {
-        final harness = QaHarness();
-        await harness.pumpScreen(
-          tester,
-          const DashboardScreen(),
-          overrides: _data(qaSplitJson(paid: false)),
-          viewport: _tall,
-        );
-
-        await typeAmount(tester, '120000');
-        // Bills stay ₱65,000; the other ₱55,000 is shared 25 : 10.
-        expect(preview(tester, 'needs'), '₱65,000.00');
-        expect(preview(tester, 'savings'), '₱39,285.72');
-        expect(preview(tester, 'wants'), '₱15,714.28');
-        expect(find.byKey(const ValueKey('payday-short-note')), findsNothing);
-
-        await tester.tap(find.text('Yes, I got paid'));
-        await tester.pumpAndSettle(const Duration(seconds: 5));
-        final sent = harness.adapter.calls('POST', '/allocation/pay').single;
-        expect(sent.jsonBody!['amount'], '120000.00');
-      });
-
-      testWidgets('a pay below the bills goes all to bills and says so', (
-        tester,
-      ) async {
-        await QaHarness().pumpScreen(
-          tester,
-          const DashboardScreen(),
-          overrides: _data(qaSplitJson(paid: false)),
-          viewport: _tall,
-        );
-
-        await typeAmount(tester, '50000');
-        expect(preview(tester, 'needs'), '₱50,000.00');
-        expect(preview(tester, 'savings'), '₱0.00');
-        expect(preview(tester, 'wants'), '₱0.00');
-        expect(find.byKey(const ValueKey('payday-short-note')), findsOneWidget);
-      });
-
-      testWidgets('"Not yet" saves nothing and can be undone', (tester) async {
-        final harness = QaHarness();
-        await harness.pumpScreen(
-          tester,
-          const DashboardScreen(),
-          overrides: _data(qaSplitJson(paid: false)),
-          viewport: _tall,
-        );
-
-        await tester.tap(find.byKey(const ValueKey('payday-not-yet')));
-        await qaSettle(tester);
-        expect(find.byKey(const ValueKey('payday-card')), findsNothing);
-        expect(find.byKey(const ValueKey('pay-waiting-card')), findsOneWidget);
-        expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
-
-        await tester.tap(find.byKey(const ValueKey('pay-waiting-got-it')));
-        await qaSettle(tester);
-        expect(find.byKey(const ValueKey('payday-card')), findsOneWidget);
-        expect(find.byKey(const ValueKey('pay-waiting-card')), findsNothing);
-      });
-
-      testWidgets('the first pay, asked mid-period, is "how much do you have"', (
-        tester,
-      ) async {
-        final json = qaSplitJson(paid: false);
-        final start = DateTime.now().subtract(const Duration(days: 3));
-        (json['period'] as Map)['start'] = start.toIso8601String().substring(
-          0,
-          10,
-        );
-        json['firstPay'] = true;
-        final harness = QaHarness();
-        await harness.pumpScreen(
-          tester,
-          const DashboardScreen(),
-          overrides: _data(json),
-          viewport: _tall,
-        );
-
-        expect(find.text('How much do you have now?'), findsOneWidget);
-        expect(find.byKey(const ValueKey('payday-opening-note')), findsOneWidget);
-        expect(find.text('Did you get paid?'), findsNothing);
-        expect(find.text('Yes, I got paid'), findsNothing);
-
-        await typeAmount(tester, '3000');
-        // What is left is split like any pay: bills first, then the rest.
-        expect(preview(tester, 'needs'), '₱3,000.00');
-        await tester.tap(find.text('Split this amount'));
-        await tester.pumpAndSettle(const Duration(seconds: 5));
-        final sent = harness.adapter.calls('POST', '/allocation/pay').single;
-        expect(sent.jsonBody!['amount'], '3000.00');
-      });
-
-      testWidgets('after the first pay it is "Did you get paid?" again', (
-        tester,
-      ) async {
-        final json = qaSplitJson(paid: false);
-        final start = DateTime.now().subtract(const Duration(days: 3));
-        (json['period'] as Map)['start'] = start.toIso8601String().substring(
-          0,
-          10,
-        );
-        await QaHarness().pumpScreen(
-          tester,
-          const DashboardScreen(),
-          overrides: _data(json),
-          viewport: _tall,
-        );
-
-        expect(find.text('Did you get paid?'), findsOneWidget);
-        expect(find.byKey(const ValueKey('payday-opening-note')), findsNothing);
-      });
-    });
-
-    testWidgets('payday asks about paying Savings back on its own card', (
+    testWidgets('Home never asks "Did you get paid?": setup counted the pay', (
       tester,
     ) async {
       final harness = QaHarness();
       await harness.pumpScreen(
         tester,
         const DashboardScreen(),
-        overrides: _data(qaSplitJson(paid: false, owedToSavings: 500)),
+        // Even a summary with no pay in yet (a new pay period) shows the money
+        // that is there, with no card in the way.
+        overrides: _data(qaSplitJson(paid: false)),
         viewport: _tall,
       );
 
-      expect(find.byKey(const ValueKey('payback-card')), findsNothing);
-      expect(find.byKey(const ValueKey('savings-used-card')), findsNothing);
-      await tester.tap(find.text('Yes, I got paid'));
-      await qaSettle(tester);
-
-      // Nothing is saved until the pay-back question is answered.
+      expect(find.byKey(const ValueKey('payday-card')), findsNothing);
+      expect(find.text('Yes, I got paid'), findsNothing);
+      expect(find.text('Did you get paid?'), findsNothing);
+      expect(find.byKey(const ValueKey('left-to-spend-amount')), findsOneWidget);
+      expect(find.byKey(const ValueKey('money-this-month')), findsOneWidget);
       expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
-      expect(find.text('Pay back ₱500.00 to Savings?'), findsOneWidget);
-      expect(
-        find.text('You used it last month when your money ran out.'),
-        findsOneWidget,
-      );
-      expect(find.text("THIS MONTH'S SPLIT"), findsOneWidget);
-      final savings = tester.widget<Text>(
-        find.byKey(const ValueKey('payback-preview-savings')),
-      );
-      expect(savings.data, '₱25,500.00');
+    });
 
-      await tester.tap(find.text('Yes, pay it back'));
-      await tester.pumpAndSettle(const Duration(seconds: 5));
-      final sent = harness.adapter.calls('POST', '/allocation/pay').single;
-      expect(sent.jsonBody!['payBack'], isTrue);
+    group('adding the salary by hand', () {
+      Future<void> pumpIncome(WidgetTester tester, QaHarness harness) async {
+        final database = AppDatabase(NativeDatabase.memory());
+        addTearDown(database.close);
+        await harness.pumpScreen(
+          tester,
+          const AddTransactionScreen(),
+          overrides: [
+            ..._data(qaSplitJson()),
+            databaseProvider.overrideWithValue(database),
+            cacheServiceProvider.overrideWithValue(CacheService(database)),
+          ],
+          viewport: _tall,
+        );
+        harness.adapter.responder = (request) {
+          if (request.path == '/auth/me') {
+            return _ok(harness.adapter.authProfile);
+          }
+          return _ok(<String, dynamic>{});
+        };
+        // A running app has already restored the session before any save.
+        ProviderScope.containerOf(
+          tester.element(find.byType(AddTransactionScreen)),
+        ).read(authProvider);
+        await qaSettle(tester);
+        await tester.tap(find.text('Income'));
+        await qaSettle(tester);
+      }
+
+      testWidgets('a salary is split like the monthly pay', (tester) async {
+        final harness = QaHarness();
+        await pumpIncome(tester, harness);
+        await tester.enterText(
+          find.byKey(const ValueKey('transaction-amount')),
+          '60000',
+        );
+        await tester.pump();
+
+        // Salary is the first source and goes through the split by default.
+        expect(find.byKey(const ValueKey('destination-split')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('destination-pay-note')),
+          findsOneWidget,
+        );
+        await tester.tap(find.widgetWithText(PillButton, 'Save income'));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+
+        final sent = harness.adapter.calls('POST', '/allocation/pay').single;
+        expect(sent.jsonBody!['amount'], '60000.00');
+        expect(harness.adapter.calls('POST', '/income'), isEmpty);
+      });
+
+      testWidgets('other income can still go to one part', (tester) async {
+        final harness = QaHarness();
+        await pumpIncome(tester, harness);
+        await tester.enterText(
+          find.byKey(const ValueKey('transaction-amount')),
+          '500',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('destination-savings')));
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('destination-pay-note')),
+          findsNothing,
+        );
+        await tester.tap(find.widgetWithText(PillButton, 'Save income'));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+
+        expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
+        final sent = harness.adapter.calls('POST', '/income').single.jsonBody!;
+        expect(sent['bucketKey'], 'savings');
+      });
     });
 
     testWidgets('Savings that was used can be paid back or not', (
@@ -546,7 +439,12 @@ void main() {
           .single
           .jsonBody!;
       expect(bill['name'], 'Rent');
-      expect(bill['dayOfMonth'] ?? 5, 5);
+      expect(bill['dayOfMonth'], 5);
+      // A due day that already passed is done, not overdue: only the next due
+      // date is recorded, never one before today.
+      final startsOn = DateTime.parse(bill['startsOn'].toString());
+      final now = DateTime.now();
+      expect(startsOn.isBefore(DateTime(now.year, now.month, now.day)), isFalse);
       expect(plan['payday'], 30);
       expect(
         [for (final part in plan['buckets'] as List) part['name']],
@@ -911,6 +809,62 @@ void main() {
           .jsonBody!;
       expect(pay['amount'], '120000.00');
     });
+
+    testWidgets(
+      'editing the setup in a period with no pay in does not make one up',
+      (tester) async {
+        final harness = QaHarness();
+        final router = GoRouter(
+          initialLocation: '/edit',
+          routes: [
+            GoRoute(path: '/', builder: (_, _) => const Text('home')),
+            GoRoute(
+              path: '/edit',
+              builder: (_, _) => const SetupScreen(editing: true),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        harness.adapter.responder = (request) {
+          if (request.path == '/auth/me') {
+            return _ok(harness.adapter.authProfile);
+          }
+          if (request.path == '/bill-templates') return _ok(<dynamic>[]);
+          return _ok(<String, dynamic>{});
+        };
+        await harness.pumpScreen(
+          tester,
+          MaterialApp.router(routerConfig: router),
+          // A new pay period: the salary has not been added yet.
+          overrides: _data(qaSplitJson(paid: false)),
+          viewport: _tall,
+        );
+        await qaSettle(tester);
+
+        await tester.enterText(
+          find.byKey(const ValueKey('setup-monthly-pay')),
+          '120,000',
+        );
+        await tester.pump();
+        await tester.tap(find.text('Continue'));
+        await qaSettle(tester);
+        await tester.tap(find.text('Continue'));
+        await qaSettle(tester);
+        await tester.enterText(
+          find.byKey(const ValueKey('setup-percent-savings')),
+          '90',
+        );
+        await tester.pump();
+        await tester.tap(find.text('Review changes'));
+        await qaSettle(tester);
+        expect(find.textContaining('This month’s pay becomes'), findsNothing);
+        await tester.tap(find.text('Save changes'));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+
+        expect(harness.adapter.calls('PUT', '/allocation'), hasLength(1));
+        expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
+      },
+    );
 
     testWidgets('money is moved by hand from Activity\'s add sheet', (
       tester,

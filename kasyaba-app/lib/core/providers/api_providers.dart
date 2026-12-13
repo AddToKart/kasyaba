@@ -2093,6 +2093,10 @@ class TransactionMutator {
     DateTime? endsOn,
     // The part that pays it; Needs when left out.
     String? bucketKey,
+    // The day it is due each month, when that is not the day of [startsOn]: a
+    // bill due on the 31st starts on the 30th in a short month and still comes
+    // back on the 31st.
+    int? dayOfMonth,
   }) async {
     final normalizedRecurrence = recurrence.toLowerCase() == 'once'
         ? 'none'
@@ -2103,7 +2107,8 @@ class TransactionMutator {
       'defaultAmount': amount.toStringAsFixed(2),
       'startsOn': _dateOnlyPayload(startsOn),
       'recurrence': normalizedRecurrence,
-      if (normalizedRecurrence == 'monthly') 'dayOfMonth': startsOn.day,
+      if (normalizedRecurrence == 'monthly')
+        'dayOfMonth': dayOfMonth ?? startsOn.day,
       if (normalizedRecurrence == 'weekly') 'dayOfWeek': startsOn.weekday % 7,
       if (categoryId != null && categoryId.isNotEmpty) 'categoryId': categoryId,
       'reminderLeadDays': reminderLeadDays,

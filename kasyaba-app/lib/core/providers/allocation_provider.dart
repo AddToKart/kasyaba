@@ -197,7 +197,6 @@ class SplitSummary {
     this.owedByPart = const {},
     this.payBackOn = false,
     this.payBackAmount = 0,
-    this.firstPay = false,
   });
 
   /// Null until the user has finished setup.
@@ -241,12 +240,15 @@ class SplitSummary {
   final bool payBackOn;
   final double payBackAmount;
 
-  /// No pay has been confirmed yet, so the first one is asked as how much the
-  /// user has now when they started in the middle of a pay period.
-  final bool firstPay;
-
   bool get isConfigured => plan != null;
-  bool get isPaid => payId != null;
+
+  /// Always true once set up: setup counts the monthly pay at once, and what a
+  /// new pay period holds before the next salary is added is what was left.
+  bool get isPaid => isConfigured;
+
+  /// This pay period has a pay in it: setup counted one, or a salary was added.
+  /// A new period has none until the next salary is added.
+  bool get hasPay => payId != null;
 
   SplitPart? part(String? key) {
     for (final p in parts) {
@@ -364,15 +366,9 @@ class SplitSummary {
       },
       payBackOn: json['payBackOn'] == true,
       payBackAmount: _num(json['payBackAmount']),
-      firstPay: json['firstPay'] == true,
     );
   }
 }
-
-/// The pay period whose payday card was put off with "Not yet". Nothing is
-/// recorded; the card is asked again when the app is opened next, or at once
-/// from the line that takes its place.
-final payPutOffProvider = StateProvider<DateTime?>((ref) => null);
 
 const String _snapshotKey = 'allocation';
 

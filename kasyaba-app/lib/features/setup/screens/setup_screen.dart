@@ -308,7 +308,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     return null;
   }
 
-  double get _needsMinimum => percentNeeded(_pay, _billsTotal);
+  /// What percent of the pay the bills take, never more than all of it. Bills
+  /// that are more than the pay are allowed: Bills then takes the whole pay and
+  /// shows what is short.
+  double get _needsMinimum {
+    final needed = percentNeeded(_pay, _billsTotal);
+    return needed > 100 ? 100 : needed;
+  }
 
   double get _total => totalPercent(_parts.map((p) => p.value));
 
@@ -326,7 +332,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   bool get _canContinue => switch (_page) {
     _Page.who => _incomeType != null,
     _Page.income => _pay > 0,
-    _Page.bills => _billsTotal <= _pay && _billsProblem == null,
+    _Page.bills => _billsProblem == null,
     _Page.split => _splitReady,
     _ => true,
   };
@@ -349,10 +355,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     return DateTime(now.year, now.month, now.day);
   }
 
-  DateTime get _lastPayday => lastPaydayOn(_today, _payday);
-
-  /// This bill's due date in the pay period under way.
-  DateTime _dueThisPeriod(_Bill bill) => nextDayOfMonth(_lastPayday, bill.day);
+  /// A bill whose due day already passed is done, not overdue: only the next
+  /// due date is recorded.
+  DateTime _dueThisPeriod(_Bill bill) => nextDayOfMonth(_today, bill.day);
 
   /// Each part's share of the pay, to the centavo.
   List<double> get _amounts => splitPay(_pay, [
@@ -416,6 +421,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         name: bill.name,
         amount: bill.amount,
         startsOn: _dueThisPeriod(bill),
+        dayOfMonth: bill.day,
       );
     }
     final userId = ref.read(authProvider).userId;
@@ -475,7 +481,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   bool get _repay {
     final current = _before;
     final plan = current?.plan;
-    if (current == null || plan == null || !current.isPaid) return false;
+    if (current == null || plan == null || !current.hasPay) return false;
     return current.payAmount != _pay &&
         (_payTyped || _pay != plan.monthlyIncome);
   }
@@ -497,6 +503,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         name: bill.name,
         amount: bill.amount,
         startsOn: nextDayOfMonth(_today, bill.day),
+        dayOfMonth: bill.day,
       );
     }
     ref.invalidate(billsProvider);
@@ -1024,8 +1031,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             Text(
               over
                   ? 'Your bills are more than your pay by '
-                        '${CurrencyFormatter.format(total - _pay)}. Lower a '
-                        'bill or check your monthly pay.'
+                        '${CurrencyFormatter.format(total - _pay)}. You can '
+                        'still continue; Recurring bills will show what is '
+                        'short.'
                   : 'That is ${percentShown(_needsMinimum)}% of your '
                         '${CurrencyFormatter.format(_pay)} pay.',
               style: setupMuted(
@@ -1826,7 +1834,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
     // What "right now" does to the money still unspent.
     String nowText = 'This month changes today.';
-    if (current != null && current.isPaid && current.plan != null) {
+    if (current != null && current.hasPay && current.plan != null) {
       // The pay already received is split again; a new monthly figure does
       // not change what came in.
       final had = current.payAmount ?? current.plan!.monthlyIncome;

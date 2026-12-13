@@ -115,9 +115,7 @@ export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
 
   const payEntry =
     incomes.find((i) => i.payPeriod?.getTime() === ledger.period.start.getTime()) ?? null;
-  // No pay was ever confirmed: the first one is asked as "how much do you have".
-  const firstPay = !incomes.some((i) => i.payPeriod != null);
-  return { ledger, plans, payEntry, today, firstPay };
+  return { ledger, plans, payEntry, today };
 }
 
 function planView(plan: Plan) {
@@ -140,11 +138,10 @@ export async function getSummary(userId: string) {
   await generateBillInstances(userId);
   const state = await loadLedger(prisma, userId);
   if (!state) return { configured: false as const };
-  const { ledger, payEntry, today, firstPay } = state;
+  const { ledger, payEntry, today } = state;
 
   return {
     configured: true as const,
-    firstPay,
     today: isoDay(today),
     plan: planView(ledger.plan),
     pending: ledger.pending ? planView(ledger.pending) : null,
@@ -229,7 +226,10 @@ export async function savePlan(userId: string, input: SavePlanInput) {
         workdaysPerWeek: null,
       },
     });
-  });
+    // The monthly pay set up counts as this period's pay at once, with no
+    // "did you get paid" question. Later pays are added by hand as income.
+    if (first) await recordPay(tx, userId, { amount: input.monthlyIncome });
+  }, { timeout: 20_000 });
   return getSummary(userId);
 }
 
@@ -297,105 +297,110 @@ async function bringInThisPeriod(
   });
 }
 
+/**
+ * Records the monthly pay for the current period, or changes its amount. Used
+ * when setup finishes and when a salary is added in Activity.
+ */
+async function recordPay(tx: Prisma.TransactionClient, userId: string, input: ConfirmPayInput) {
+  const state = await loadLedger(tx, userId);
+  if (!state) throw new ValidationError('Finish your setup first.');
+  const { ledger, payEntry, today } = state;
+
+  if (payEntry) {
+    await tx.incomeEntry.update({ where: { id: payEntry.id }, data: { amount: input.amount } });
+    return;
+  }
+
+  const savings = ledger.buckets.find((b) => b.kind === 'savings')!.key;
+  if (input.leftoverTo) {
+    const target = ledger.buckets.find((b) => b.key === input.leftoverTo);
+    if (!target) throw new ValidationError('That part is not in your split.');
+    for (const bucket of ledger.buckets) {
+      // What is already in Savings stays saved.
+      if (bucket.key === savings || bucket.key === target.key || bucket.left.lte(0)) continue;
+      await tx.bucketMove.create({
+        data: {
+          userId,
+          fromKey: bucket.key,
+          toKey: target.key,
+          amount: money(bucket.left),
+          movedAt: today,
+          reason: 'leftover',
+          settledAt: new Date(),
+        },
+      });
+    }
+  }
+
+  // Pay already written down this period, before there was a split, is
+  // this month's pay. Making a second entry would count it twice.
+  const written = await tx.incomeEntry.findFirst({
+    where: {
+      userId,
+      status: 'posted',
+      bucketKey: null,
+      payPeriod: null,
+      source: { in: PAY_SOURCES },
+      receivedAt: { gte: ledger.period.start, lt: ledger.period.end },
+    },
+    orderBy: { receivedAt: 'desc' },
+    select: { id: true },
+  });
+  if (written) {
+    await tx.incomeEntry.update({
+      where: { id: written.id },
+      data: { amount: input.amount, payPeriod: ledger.period.start },
+    });
+  } else {
+    await tx.incomeEntry.create({
+      data: {
+        userId,
+        accountId: await defaultAccountId(tx, userId),
+        amount: input.amount,
+        source: PAY_SOURCE,
+        receivedAt: today,
+        payPeriod: ledger.period.start,
+      },
+    });
+  }
+
+  const covers = await tx.bucketMove.findMany({
+    where: { userId, reason: 'cover', fromKey: savings, settledAt: null },
+  });
+  // Asked on the payday card, the answer covers everything. From anywhere
+  // else, each follows its own "pay it back" switch.
+  const returning = covers.filter((c) => input.payBack ?? c.payBack);
+  if (returning.length > 0) {
+    // Paid back into Savings out of the part that ran short.
+    const owed = new Map<string, Decimal>();
+    for (const cover of returning) {
+      owed.set(cover.toKey, (owed.get(cover.toKey) ?? new Decimal(0)).plus(toDecimalOrZero(cover.amount)));
+    }
+    for (const [fromKey, amount] of owed) {
+      await tx.bucketMove.create({
+        data: {
+          userId,
+          fromKey,
+          toKey: savings,
+          amount: money(amount),
+          movedAt: today,
+          reason: 'payback',
+          settledAt: new Date(),
+        },
+      });
+    }
+  }
+  await tx.bucketMove.updateMany({
+    where: { id: { in: covers.map((c) => c.id) } },
+    data: { settledAt: new Date() },
+  });
+}
+
 /** Records the monthly pay for the current period, or changes its amount. */
 export async function confirmPay(userId: string, input: ConfirmPayInput) {
-  await prisma.$transaction(
-    async (tx) => {
-      const state = await loadLedger(tx, userId);
-      if (!state) throw new ValidationError('Finish your setup first.');
-      const { ledger, payEntry, today } = state;
-
-      if (payEntry) {
-        await tx.incomeEntry.update({ where: { id: payEntry.id }, data: { amount: input.amount } });
-        return;
-      }
-
-      const savings = ledger.buckets.find((b) => b.kind === 'savings')!.key;
-      if (input.leftoverTo) {
-        const target = ledger.buckets.find((b) => b.key === input.leftoverTo);
-        if (!target) throw new ValidationError('That part is not in your split.');
-        for (const bucket of ledger.buckets) {
-          // What is already in Savings stays saved.
-          if (bucket.key === savings || bucket.key === target.key || bucket.left.lte(0)) continue;
-          await tx.bucketMove.create({
-            data: {
-              userId,
-              fromKey: bucket.key,
-              toKey: target.key,
-              amount: money(bucket.left),
-              movedAt: today,
-              reason: 'leftover',
-              settledAt: new Date(),
-            },
-          });
-        }
-      }
-
-      // Pay already written down this period, before there was a split, is
-      // this month's pay. Making a second entry would count it twice.
-      const written = await tx.incomeEntry.findFirst({
-        where: {
-          userId,
-          status: 'posted',
-          bucketKey: null,
-          payPeriod: null,
-          source: { in: PAY_SOURCES },
-          receivedAt: { gte: ledger.period.start, lt: ledger.period.end },
-        },
-        orderBy: { receivedAt: 'desc' },
-        select: { id: true },
-      });
-      if (written) {
-        await tx.incomeEntry.update({
-          where: { id: written.id },
-          data: { amount: input.amount, payPeriod: ledger.period.start },
-        });
-      } else {
-        await tx.incomeEntry.create({
-          data: {
-            userId,
-            accountId: await defaultAccountId(tx, userId),
-            amount: input.amount,
-            source: PAY_SOURCE,
-            receivedAt: today,
-            payPeriod: ledger.period.start,
-          },
-        });
-      }
-
-      const covers = await tx.bucketMove.findMany({
-        where: { userId, reason: 'cover', fromKey: savings, settledAt: null },
-      });
-      // Asked on the payday card, the answer covers everything. From anywhere
-      // else, each follows its own "pay it back" switch.
-      const returning = covers.filter((c) => input.payBack ?? c.payBack);
-      if (returning.length > 0) {
-        // Paid back into Savings out of the part that ran short.
-        const owed = new Map<string, Decimal>();
-        for (const cover of returning) {
-          owed.set(cover.toKey, (owed.get(cover.toKey) ?? new Decimal(0)).plus(toDecimalOrZero(cover.amount)));
-        }
-        for (const [fromKey, amount] of owed) {
-          await tx.bucketMove.create({
-            data: {
-              userId,
-              fromKey,
-              toKey: savings,
-              amount: money(amount),
-              movedAt: today,
-              reason: 'payback',
-              settledAt: new Date(),
-            },
-          });
-        }
-      }
-      await tx.bucketMove.updateMany({
-        where: { id: { in: covers.map((c) => c.id) } },
-        data: { settledAt: new Date() },
-      });
-    },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-  );
+  await prisma.$transaction((tx) => recordPay(tx, userId, input), {
+    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+  });
   return getSummary(userId);
 }
 

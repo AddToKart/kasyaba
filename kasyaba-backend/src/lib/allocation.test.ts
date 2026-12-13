@@ -419,3 +419,97 @@ describe('docs/FORMULAS.md examples (sections 3 to 5)', () => {
   });
 });
 
+
+describe('computeLedger, a pay that setup counted (installed Dec 29, payday the 30th)', () => {
+  // Bills ₱12,345.67 are 24.69134% of ₱50,000; the rest is split 25 : 50.3.
+  const split: Bucket[] = [
+    { key: 'needs', name: 'Recurring bills', kind: 'needs', percent: 24.69134, categoryIds: [] },
+    { key: 'savings', name: 'Savings', kind: 'savings', percent: 25, categoryIds: [] },
+    { key: 'wants', name: 'Personal spending', kind: 'wants', percent: 50.3, categoryIds: [] },
+  ];
+  const installed: Plan = {
+    effectiveFrom: day('2026-11-30'),
+    monthlyIncome: money(50000),
+    payday: 30,
+    buckets: split,
+  };
+  const setupPay = { amount: money(50000), payPeriod: day('2026-11-30'), bucketKey: null };
+  const rent = { amount: money('12345.67'), dueDate: day('2027-01-01') };
+
+  it('counts the whole monthly pay at once, split to the centavo', () => {
+    const ledger = computeLedger({
+      today: day('2026-12-29'),
+      plans: [installed],
+      trackingStart: day('2026-12-29'),
+      incomes: [setupPay],
+      spends: [],
+      moves: [],
+      unpaidBills: [rent],
+    });
+    expect(ledger.period).toEqual({ start: day('2026-11-30'), end: day('2026-12-30') });
+    expect(part(ledger, 'needs').balance.toFixed(2)).toBe('12345.67');
+    // 25% is 12,500.00, plus the 4.33 the percents leave unplaced (99.99134%).
+    expect(part(ledger, 'savings').balance.toFixed(2)).toBe('12504.33');
+    expect(part(ledger, 'wants').balance.toFixed(2)).toBe('25150.00');
+    const total = ledger.buckets.reduce((a, b) => a.plus(b.balance), money(0));
+    expect(total.toFixed(2)).toBe('50000.00');
+    // The Jan 1 bill belongs to the next period, so nothing is held yet.
+    expect(part(ledger, 'needs').reserved.toFixed(2)).toBe('0.00');
+  });
+
+  it('a salary added on the 30th is a new period: its own pay, bills held, nothing counted twice', () => {
+    const ledger = computeLedger({
+      today: day('2026-12-30'),
+      plans: [installed],
+      trackingStart: day('2026-12-29'),
+      incomes: [setupPay, { amount: money(50000), payPeriod: day('2026-12-30'), bucketKey: null }],
+      spends: [],
+      moves: [],
+      unpaidBills: [rent],
+    });
+    expect(ledger.period.start).toEqual(day('2026-12-30'));
+    const total = ledger.buckets.reduce((a, b) => a.plus(b.balance), money(0));
+    expect(total.toFixed(2)).toBe('100000.00');
+    expect(part(ledger, 'needs').reserved.toFixed(2)).toBe('12345.67');
+    // What was already there for bills stays; the rent is held against it.
+    expect(part(ledger, 'needs').left.toFixed(2)).toBe('12345.67');
+  });
+
+  it('before the next salary is added a new period shows what was left, not a made-up pay', () => {
+    const ledger = computeLedger({
+      today: day('2026-12-30'),
+      plans: [installed],
+      trackingStart: day('2026-12-29'),
+      incomes: [setupPay],
+      spends: [],
+      moves: [],
+      unpaidBills: [rent],
+    });
+    const total = ledger.buckets.reduce((a, b) => a.plus(b.balance), money(0));
+    expect(total.toFixed(2)).toBe('50000.00');
+    // The rent is now due this period and held out of Bills.
+    expect(part(ledger, 'needs').left.toFixed(2)).toBe('0.00');
+  });
+
+  it('bills over the pay: Bills takes the whole pay and shows what is short', () => {
+    const allBills: Bucket[] = [
+      { key: 'needs', name: 'Recurring bills', kind: 'needs', percent: 100, categoryIds: [] },
+      { key: 'savings', name: 'Savings', kind: 'savings', percent: 0, categoryIds: [] },
+      { key: 'wants', name: 'Personal spending', kind: 'wants', percent: 0, categoryIds: [] },
+    ];
+    const ledger = computeLedger({
+      today: day('2026-12-29'),
+      plans: [{ ...installed, buckets: allBills }],
+      trackingStart: day('2026-12-29'),
+      incomes: [setupPay],
+      spends: [],
+      moves: [],
+      unpaidBills: [{ amount: money(60000), dueDate: day('2026-12-29') }],
+    });
+    expect(part(ledger, 'needs').balance.toFixed(2)).toBe('50000.00');
+    expect(part(ledger, 'needs').left.toFixed(2)).toBe('-10000.00');
+    expect(part(ledger, 'wants').balance.toFixed(2)).toBe('0.00');
+    expect(ledger.spendable.toFixed(2)).toBe('0.00');
+    expect(ledger.perDay.toFixed(2)).toBe('0.00');
+  });
+});

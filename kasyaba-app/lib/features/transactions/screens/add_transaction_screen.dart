@@ -524,11 +524,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   bool get _looksLikePay =>
       _selectedIncomeSource == 'Salary' || _selectedIncomeSource == 'Allowance';
 
-  /// The pay can still be confirmed from here for the month under way.
+  /// A salary is added here by hand: it becomes the pay of the period under
+  /// way and is split by the user's percentages. When setup already counted
+  /// that period's pay, this one replaces its amount.
   bool _canSplitLikePay(SplitSummary? split) =>
       split != null &&
       split.isConfigured &&
-      !split.isPaid &&
       widget.transaction == null &&
       !_isFutureDate(_selectedDate);
 
@@ -1257,6 +1258,19 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             ),
         ],
       ),
+      if (chosen == _splitLikePay) ...[
+        const SizedBox(height: 8),
+        Text(
+          'This is your pay for the period under way. If one is already in, '
+          'this amount replaces it.',
+          key: const ValueKey('destination-pay-note'),
+          style: GoogleFonts.dmSans(
+            fontSize: 12.5,
+            height: 1.35,
+            color: context.kColors.textSecondary,
+          ),
+        ),
+      ],
     ];
   }
 

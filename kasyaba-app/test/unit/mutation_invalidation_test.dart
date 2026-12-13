@@ -805,6 +805,23 @@ void main() {
     );
 
     test(
+      'addBill keeps a due day the first date cannot show: the 31st in a month of 30',
+      () async {
+        await mutator.addBill(
+          name: 'Tuition',
+          amount: 5000,
+          // A bill due on the 31st first falls on the 30th in November.
+          startsOn: DateTime(2026, 11, 30),
+          dayOfMonth: 31,
+        );
+
+        final call = stack.api.callsTo('POST', '/bill-templates').single;
+        expect(call.bodyAsMap['startsOn'], '2026-11-30');
+        expect(call.bodyAsMap['dayOfMonth'], 31);
+      },
+    );
+
+    test(
       'addBill includes categoryId and custom reminderLeadDays when supplied',
       () async {
         await mutator.addBill(

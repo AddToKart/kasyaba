@@ -216,21 +216,36 @@ void main() {
         expect(find.textContaining('more than your pay'), findsNothing);
       });
 
-      testWidgets('one centavo over the pay is still caught', (tester) async {
+      testWidgets('bills over the pay are flagged but setup can go on', (
+        tester,
+      ) async {
         await addManyBills(tester, count: 12, amount: '19.99', pay: '239.87');
 
         expect(totalText(tester).data, '₱239.88');
         expect(
           find.text(
-            'Your bills are more than your pay by ₱0.01. Lower a bill or '
-            'check your monthly pay.',
+            'Your bills are more than your pay by ₱0.01. You can still '
+            'continue; Recurring bills will show what is short.',
           ),
           findsOneWidget,
         );
         final next = tester.widget<PillButton>(
           find.widgetWithText(PillButton, 'Continue'),
         );
-        expect(next.onPressed, isNull);
+        expect(next.onPressed, isNotNull);
+
+        // Bills take the whole pay and nothing is left to split, as when the
+        // bills are exactly the pay.
+        await tester.tap(find.text('Continue'));
+        await qaSettle(tester);
+        expect(
+          find.byKey(const ValueKey('setup-nothing-to-split')),
+          findsOneWidget,
+        );
+        final finish = tester.widget<PillButton>(
+          find.widgetWithText(PillButton, 'Finish setup'),
+        );
+        expect(finish.onPressed, isNotNull);
       });
 
       testWidgets('a bill amount with centavos is not cut off', (tester) async {

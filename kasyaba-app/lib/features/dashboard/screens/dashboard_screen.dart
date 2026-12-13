@@ -108,14 +108,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   List<Widget> _cards(SplitSummary summary) {
     void explain() => showSplitExplanation(context, summary);
     return [
-      if (!summary.isPaid) ...[
-        // "Not yet" puts the card off for this pay period only.
-        if (ref.watch(payPutOffProvider) == summary.periodStart)
-          const PayWaitingCard()
-        else
-          PaydayCard(summary: summary),
-        const SizedBox(height: 14),
-      ],
       TourAnchor(
         id: TourTargets.hero,
         child: LeftToSpendCard(
