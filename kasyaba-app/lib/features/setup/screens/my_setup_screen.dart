@@ -153,7 +153,7 @@ class MySetupScreen extends ConsumerWidget {
                 context,
                 part.name,
                 _inside(plan, part, categories),
-                '${percentText(part.percent)}%',
+                '${percentShown(part.percent)}%',
                 money(part.amount),
               ),
             Divider(color: colors.divider, height: 24),

@@ -271,14 +271,15 @@ void main() {
       await qaSettle(tester);
       await _addBill(tester, row: 0, name: 'Rent', amount: '12,345.67');
       expect(
-        find.text('That is 24.69134% of your ₱50,000.00 pay.'),
+        find.text('That is 24.69% of your ₱50,000.00 pay.'),
         findsOneWidget,
       );
       await tester.tap(find.text('Continue'));
       await qaSettle(tester);
 
       // Rounded up to 24.70% it was ₱12,350.00: ₱4.33 more than the bills.
-      expect(find.text('24.69134%'), findsOneWidget);
+      // Shown to 2 decimals; the amount beside it is worked out from all 6.
+      expect(find.text('24.69%'), findsOneWidget);
       expect(
         tester
             .widget<Text>(find.byKey(const ValueKey('setup-amount-needs')))

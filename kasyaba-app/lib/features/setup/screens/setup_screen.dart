@@ -1068,7 +1068,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   ? 'Your bills are more than your pay by '
                         '${CurrencyFormatter.format(total - _pay)}. Lower a '
                         'bill or check your monthly pay.'
-                  : 'That is ${percentText(_needsMinimum)}% of your '
+                  : 'That is ${percentShown(_needsMinimum)}% of your '
                         '${CurrencyFormatter.format(_pay)} pay.',
               style: setupMuted(
                 context,
@@ -1348,7 +1348,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   /// "Your Bills went up to 66%." — what the locked part did.
   String get _splitIntro {
     final bills = _needs.name;
-    final share = '${percentText(_needs.value)}%';
+    final share = '${percentShown(_needs.value)}%';
     final before = (_before?.pending ?? _before?.plan)?.parts
         .where((p) => p.isNeeds)
         .firstOrNull
@@ -1615,7 +1615,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           const SizedBox(width: 12),
           Expanded(child: _partName(_needs, locked: true)),
           Text(
-            '${percentText(_needs.value)}%',
+            '${percentShown(_needs.value)}%',
             key: ValueKey('setup-percent-${_needs.key}'),
             style: setupMuted(context, 14),
           ),
@@ -1773,7 +1773,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             for (final part in _splitParts)
               _summaryLine(
                 part.name,
-                '${percentText(part.percent)}%',
+                '${percentShown(part.percent)}%',
                 CurrencyFormatter.format(part.amount),
               ),
           ],
@@ -1882,10 +1882,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       final changed = was == null || was.percent != part.percent;
       final note = [
         was == null
-            ? '${percentText(part.percent)}% · new'
+            ? '${percentShown(part.percent)}% · new'
             : changed
-            ? '${percentText(was.percent)}% → ${percentText(part.percent)}%'
-            : '${percentText(part.percent)}% · no change',
+            ? '${percentShown(was.percent)}% → ${percentShown(part.percent)}%'
+            : '${percentShown(part.percent)}% · no change',
         if (part.isNeeds && added.isNotEmpty) 'added ${added.join(', ')}',
         if (part.isNeeds && removed.isNotEmpty) 'removed ${removed.join(', ')}',
       ].join(' · ');

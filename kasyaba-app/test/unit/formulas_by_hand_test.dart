@@ -57,6 +57,10 @@ void main() {
     expect(percent, 24.69134);
     expect(shareOf(50000, percent), 12345.67);
     expect(percentText(percent), '24.69134');
+    // The screen shows 2 decimals; nothing is rounded in the figure itself.
+    expect(percentShown(percent), '24.69');
+    expect(percentShown(65), '65');
+    expect(percentShown(12.5), '12.5');
   });
 
   test('2c. the bills part is exact for any bills under a ₱1,000,000 pay', () {

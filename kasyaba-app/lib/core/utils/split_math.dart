@@ -108,6 +108,13 @@ String percentText(double percent) {
   return text.replaceFirst(RegExp(r'\.?0+$'), '');
 }
 
+/// What is shown on screen: 2 decimals at most ("24.69"). The figure itself is
+/// not rounded; its peso amount and the "?" explanation use all the decimals.
+String percentShown(double percent) {
+  final text = percent.toStringAsFixed(2);
+  return text.replaceFirst(RegExp(r'\.?0+$'), '');
+}
+
 /// The part a category's spending comes from when it has no tag: [tags] maps
 /// part keys to category ids, [kinds] maps part keys to kinds.
 String partForCategory({
