@@ -595,6 +595,7 @@ Map<String, dynamic> qaSplitJson({
   double savingsLeft = 25000,
   double wantsLeft = 1200,
   double owedToSavings = 0,
+  bool estimate = false,
 }) {
   Map<String, dynamic> part(
     String key,
@@ -647,6 +648,10 @@ Map<String, dynamic> qaSplitJson({
       {'categoryId': 'c1', 'name': 'Food', 'total': 5200},
     ],
     'pay': paid ? <String, dynamic>{'id': 'qa-pay', 'amount': 100000} : null,
+    // Quick setup only estimated the pay: no real salary has been added yet.
+    'estimate': estimate
+        ? <String, dynamic>{'id': 'qa-estimate', 'amount': 100000}
+        : null,
     'leftover': 0,
     'owedToSavings': owedToSavings,
     'owedByPart': <String, dynamic>{},

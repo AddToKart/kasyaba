@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kasyaba/app/theme/app_theme.dart';
+import 'package:kasyaba/core/auth/auth_provider.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
 import 'package:kasyaba/core/providers/kasya_history_provider.dart';
 import 'package:kasyaba/features/kasyaba/screens/kasya_check_screen.dart';
@@ -55,6 +56,10 @@ Future<GoRouter> _open(WidgetTester tester, String start) async {
       ),
     ),
   );
+  // A running app has restored the session before the check is opened.
+  ProviderScope.containerOf(
+    tester.element(find.byType(MaterialApp)),
+  ).read(authProvider);
   await qaSettle(tester);
   return router;
 }

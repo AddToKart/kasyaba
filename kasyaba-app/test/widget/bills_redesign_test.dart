@@ -69,7 +69,7 @@ void main() {
 
       expect(find.text('Bills'), findsOneWidget);
       // One chip per filter, and a week strip instead of a month header.
-      for (final filter in ['All', 'Upcoming', 'Paid', 'Overdue']) {
+      for (final filter in ['Upcoming', 'Paid', 'Overdue']) {
         expect(find.text(filter), findsWidgets);
       }
       expect(find.text('QUICK ADD'), findsNothing);
@@ -101,9 +101,7 @@ void main() {
     },
   );
 
-  testWidgets('AddBillScreen 1:1 Figma Redesign renders form cards and chips', (
-    tester,
-  ) async {
+  testWidgets('Add Reminder asks only for a name and a due date', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -115,36 +113,20 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    // Verify screen title & prefilled name
-    expect(find.text('New bill'), findsOneWidget);
+    expect(find.text('New reminder'), findsOneWidget);
     expect(find.text('Netflix'), findsOneWidget);
-
-    // Verify repeat chips
-    expect(find.text('REPEATS'), findsOneWidget);
-    expect(find.text('Once'), findsOneWidget);
-    expect(find.text('Weekly'), findsOneWidget);
-    expect(find.text('Monthly'), findsOneWidget);
-
-    // Verify reminder chips
-    expect(find.text('REMIND ME'), findsOneWidget);
-    expect(find.text('On the day'), findsOneWidget);
-    expect(find.text('1 day before'), findsOneWidget);
-    expect(find.text('3 days before'), findsOneWidget);
-    expect(find.text('1 week before'), findsOneWidget);
-
-    // The name is typed: no quick picks, no category and no "Pay from".
-    for (final name in ['Rent', 'Electricity', 'Water', 'Internet', 'Others']) {
-      expect(find.text(name), findsNothing, reason: name);
-    }
     expect(find.byKey(const ValueKey('bill-name')), findsOneWidget);
-    expect(find.text('Category'), findsNothing);
-    expect(find.text('Select category'), findsNothing);
-    expect(find.text('Pay from'), findsNothing);
-    // The name is no longer typed inside the amount card.
-    expect(find.text('Bill amount'), findsOneWidget);
+    expect(find.byKey(const ValueKey('bill-due-date')), findsOneWidget);
+    expect(find.text('Save reminder'), findsOneWidget);
 
-    // Verify Save bill CTA
-    expect(find.text('Save bill'), findsOneWidget);
+    // A reminder has no amount, no repeat, no payments and no lead time.
+    expect(find.byKey(const ValueKey('bill-amount')), findsNothing);
+    expect(find.text('Bill amount'), findsNothing);
+    expect(find.text('REPEATS'), findsNothing);
+    expect(find.text('REMIND ME'), findsNothing);
+    expect(find.byKey(const ValueKey('bill-payments')), findsNothing);
+    expect(find.text('Category'), findsNothing);
+    expect(find.text('Pay from'), findsNothing);
   });
 
   testWidgets('next month and paid bills are listed under their month', (
@@ -183,11 +165,11 @@ void main() {
           .toUpperCase();
     }
 
+    // Upcoming opens first: next month is listed, paid months are not.
     expect(find.text('COMING UP'), findsNothing);
-    expect(find.text('PAID'), findsOneWidget);
-    for (final ahead in [1, 0, -1]) {
-      expect(find.text(month(ahead)), findsOneWidget, reason: '$ahead');
-    }
+    expect(find.text(month(1)), findsOneWidget);
+    expect(find.text('PAID'), findsNothing);
+    expect(find.text('Rent'), findsNothing);
     // The month heading is all the date there is.
     expect(find.textContaining('repeats'), findsNothing);
     expect(find.textContaining('Due '), findsNothing);

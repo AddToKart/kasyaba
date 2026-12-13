@@ -10,7 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kasyaba/core/providers/api_providers.dart';
-import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/savings/screens/create_goal_screen.dart';
 import 'package:kasyaba/features/savings/widgets/goal_deposit_sheet.dart';
 import 'package:kasyaba/features/transactions/screens/add_transaction_screen.dart';
@@ -113,16 +112,5 @@ void main() {
       tester.widget<TextField>(_moneyField(42)).keyboardType,
       const TextInputType.numberWithOptions(decimal: true),
     );
-  });
-
-  testWidgets('bill amount is tappable and typable when empty',
-      (tester) async {
-    await harness.pumpScreen(
-      tester,
-      const AddBillScreen(),
-      overrides: qaDefaultDataOverrides(),
-    );
-
-    await _expectTypable(tester, 44, typed: '999');
   });
 }

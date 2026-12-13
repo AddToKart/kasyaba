@@ -1706,6 +1706,9 @@ class TransactionMutator {
     required String source,
     required DateTime receivedAt,
     String? notes,
+    // This is the first real salary: it replaces the estimate from quick
+    // setup, so the same money is not counted twice.
+    bool replacesEstimate = false,
   }) async {
     final cacheService = _ref.read(cacheServiceProvider);
     final userId = _currentUserId();
@@ -1721,6 +1724,7 @@ class TransactionMutator {
       'status': _statusForDate(receivedAt),
       'clientMutationId': _uuid.v4(),
       if (notes != null && notes.isNotEmpty) 'notes': notes,
+      if (replacesEstimate) 'replacesEstimate': true,
     };
 
     var status = TransactionSaveStatus.saved;
@@ -2083,9 +2087,11 @@ class TransactionMutator {
     _ref.invalidate(alertsProvider);
   }
 
+  /// A bill reminder: a name and a due date. [amount] is only for a bill saved
+  /// by an older version; reminders carry none.
   Future<void> addBill({
     required String name,
-    required double amount,
+    double? amount,
     required DateTime startsOn,
     String recurrence = 'monthly',
     String? categoryId,
@@ -2104,7 +2110,7 @@ class TransactionMutator {
 
     final data = <String, dynamic>{
       'name': name,
-      'defaultAmount': amount.toStringAsFixed(2),
+      'defaultAmount': ?amount?.toStringAsFixed(2),
       'startsOn': _dateOnlyPayload(startsOn),
       'recurrence': normalizedRecurrence,
       if (normalizedRecurrence == 'monthly')
@@ -2129,7 +2135,12 @@ class TransactionMutator {
     required String billId,
     String? accountId,
   }) async {
-    await _dio.post('/bills/$billId/mark-paid', data: {'accountId': ?accountId});
+    // Bills only remind: marking one paid moves no money. The payment is
+    // recorded in Activity.
+    await _dio.post(
+      '/bills/$billId/mark-paid',
+      data: {'accountId': ?accountId, 'recordExpense': false},
+    );
     _ref.invalidate(allocationProvider);
     _ref.invalidate(billsProvider);
     _ref.invalidate(dashboardProvider);

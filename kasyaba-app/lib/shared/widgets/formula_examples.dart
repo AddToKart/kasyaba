@@ -5,8 +5,7 @@ import '../../core/utils/deterministic_math.dart';
 import '../../core/utils/kasya_verdict.dart';
 import '../../core/utils/percent.dart';
 import '../../core/utils/savings_check.dart';
-import '../../core/utils/split_math.dart'
-    show kNeeds, percentText, shareOf, totalPercent;
+import '../../core/utils/split_math.dart' show percentText;
 import 'formula_help.dart';
 
 /// The formulas worked out with the user's own numbers.
@@ -73,37 +72,6 @@ abstract final class FormulaExamples {
       '${part.name}: ${_m(pay)} \u00d7 ${_p(part.percent)}% = ${_m(part.amount)}',
   ]);
 
-  /// A pay that is not the planned amount: bills first, the rest shared.
-  static FormulaHelp splitOtherPay({
-    required double pay,
-    required double plannedPay,
-    required List<({String name, String kind, double percent, double amount})>
-    parts,
-  }) {
-    final needs = parts.where((p) => p.kind == kNeeds).firstOrNull;
-    if (needs == null) return Formulas.splitOtherPay;
-    final planned = shareOf(plannedPay, needs.percent);
-    final rest =
-        (CurrencyFormatter.toCentavos(pay) -
-            CurrencyFormatter.toCentavos(needs.amount)) /
-        100;
-    final others = [
-      for (final p in parts)
-        if (p.kind != kNeeds) p,
-    ];
-    final weight = totalPercent(others.map((p) => p.percent));
-    return Formulas.splitOtherPay.withExample([
-      '${needs.name}: ${_m(planned)} planned, up to your ${_m(pay)} '
-          '= ${_m(needs.amount)}',
-      'Rest: ${_m(pay)} − ${_m(needs.amount)} = ${_m(rest)}',
-      for (final p in others)
-        weight > 0
-            ? '${p.name}: ${_m(rest)} × ${_p(p.percent)}% ÷ '
-                  '${_p(weight)}% = ${_m(p.amount)}'
-            : '${p.name}: ${_m(p.amount)}',
-    ]);
-  }
-
   /// 65, 12.50, or all the decimals when the percent was worked out to the
   /// centavo (24.69134).
   static String _p(double percent) {
@@ -162,6 +130,21 @@ abstract final class FormulaExamples {
         '= ${_m(left)}',
       ]);
 
+  /// [placed] is what each part was given of the [income] being added.
+  static FormulaHelp leftToPlace(double income, List<double> placed) {
+    final total = placed.fold<int>(
+      0,
+      (sum, n) => sum + CurrencyFormatter.toCentavos(n),
+    );
+    final left = CurrencyFormatter.toCentavos(income) - total;
+    return Formulas.leftToPlace.withExample([
+      placed.isEmpty
+          ? '${_m(income)} \u2212 ${_m(0)} placed'
+          : '${_m(income)} \u2212 (${placed.map(_m).join(' + ')})',
+      left < 0 ? '= over by ${_m(-left / 100)}' : '= ${_m(left / 100)}',
+    ]);
+  }
+
   static FormulaHelp spent(List<double> byCategory, double total) =>
       _sum(Formulas.spentThisMonthTotal, byCategory, total);
 
@@ -180,27 +163,11 @@ abstract final class FormulaExamples {
         '= until ${DateFormat('MMM d').format(until)}',
       ]);
 
-  /// [balance] is what the part holds, below zero when it was overspent.
-  static FormulaHelp partShort(double balance, double reserved) {
-    final short = reserved - balance;
-    return Formulas.partShort.withExample([
-      balance < 0
-          ? '${_m(reserved)} bills + ${_m(-balance)} overspent'
-          : '${_m(reserved)} bills \u2212 ${_m(balance)} in it',
-      '= ${_m(short)}',
-    ]);
-  }
-
-  static FormulaHelp billsTotal(
-    List<double> bills,
-    double total,
-    double pay,
-    double percent,
-  ) => Formulas.billsTotal.withExample([
-    if (bills.length > 1) bills.map(_m).join(' + '),
-    '= ${_m(total)}',
-    '${_m(total)} \u00f7 ${_m(pay)} \u00d7 100',
-    '= ${_p(percent)}%',
+  /// [balance] is what the part holds, below zero when more went out than came
+  /// in.
+  static FormulaHelp partShort(double balance) => Formulas.partShort.withExample([
+    '${_m(-balance)} more went out than came in',
+    '= ${_m(-balance)}',
   ]);
 
   static FormulaHelp goalProgress(double saved, double target, int percent) =>
@@ -303,23 +270,12 @@ abstract final class FormulaExamples {
         '${_m(50000)} \u00d7 20%',
         '= ${_m(10000)}',
       ]),
-      splitOtherPay(
-        pay: 60000,
-        plannedPay: 50000,
-        parts: const [
-          (name: 'Recurring bills', kind: 'needs', percent: 20, amount: 10000),
-          (name: 'Savings', kind: 'savings', percent: 50, amount: 31250),
-          (name: 'Personal spending', kind: 'wants', percent: 30, amount: 18750),
-        ],
-      ),
       Formulas.partLeft.withExample([
-        '${_m(15000)} \u2212 ${_m(4000)} \u2212 ${_m(2000)}',
-        '= ${_m(9000)}',
+        '${_m(15000)} \u2212 ${_m(4000)}',
+        '= ${_m(11000)}',
       ]),
-      Formulas.leftToSpend.withExample([
-        '${_m(0)} + ${_m(12000)}',
-        '= ${_m(12000)}',
-      ]),
+      leftToSpend(12000, 3000),
+      leftToPlace(15000, [5000, 6000, 4000]),
       Formulas.perDay.withExample([
         '${_m(12000)} \u00f7 20 days',
         '= ${_m(600)} a day',
@@ -335,8 +291,7 @@ abstract final class FormulaExamples {
       kasyaVerdict(phone),
       leftAfterBuying(phone),
       installmentMonthly(plan),
-      partShort(1000, 1500),
-      billsTotal([6000, 2000, 1000], 9000, 20000, 45),
+      partShort(-500),
       moneyThisMonth([
         (name: 'Recurring bills', left: 0, total: 500),
         (name: 'Savings', left: 7500, total: 7500),
@@ -348,6 +303,19 @@ abstract final class FormulaExamples {
       goalRemaining(30000, 500),
       goalPerPayday(remaining: 29500, paysLeft: 6, perPayday: 4916.67),
       netThisMonth(25000, 18000),
+      incomeThisMonth(33000, 2),
+      spent([3000, 2000, 1000], 6000),
+      totalSaved([5000, 2500], 7500),
+      paysLeft(6, DateTime(2027, 6, 30)),
+      goalFit(
+        needed: [5000, 10000],
+        outlook: const SavingsOutlook(
+          now: 0,
+          planned: 0,
+          monthly: 2700,
+          paydays: 6,
+        ),
+      ),
     ];
     return {for (final h in helps) h.title: h.example};
   }

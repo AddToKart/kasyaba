@@ -192,6 +192,7 @@ class SplitSummary {
     this.byCategory = const [],
     this.payId,
     this.payAmount,
+    this.estimateAmount,
     this.leftover = 0,
     this.owedToSavings = 0,
     this.owedByPart = const {},
@@ -229,6 +230,10 @@ class SplitSummary {
   final String? payId;
   final double? payAmount;
 
+  /// The monthly amount from quick setup while it is only an estimate; null
+  /// once the first real salary has replaced it.
+  final double? estimateAmount;
+
   /// Not spent last period, offered to Savings when the pay is confirmed.
   final double leftover;
 
@@ -241,6 +246,9 @@ class SplitSummary {
   final double payBackAmount;
 
   bool get isConfigured => plan != null;
+
+  /// The split is still the estimate from quick setup: no real salary yet.
+  bool get isEstimate => estimateAmount != null;
 
   /// Always true once set up: setup counts the monthly pay at once, and what a
   /// new pay period holds before the next salary is added is what was left.
@@ -328,6 +336,7 @@ class SplitSummary {
     if (json['configured'] != true) return SplitSummary.empty();
     final period = (json['period'] as Map).cast<String, dynamic>();
     final pay = (json['pay'] as Map?)?.cast<String, dynamic>();
+    final estimate = (json['estimate'] as Map?)?.cast<String, dynamic>();
     final pending = (json['pending'] as Map?)?.cast<String, dynamic>();
     final parts = [
       for (final raw in json['buckets'] as List? ?? const [])
@@ -358,6 +367,7 @@ class SplitSummary {
       ],
       payId: pay?['id']?.toString(),
       payAmount: pay == null ? null : _num(pay['amount']),
+      estimateAmount: estimate == null ? null : _num(estimate['amount']),
       leftover: _num(json['leftover']),
       owedToSavings: _num(json['owedToSavings']),
       owedByPart: {

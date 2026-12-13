@@ -42,6 +42,6 @@ void main() {
     );
     expect(find.bySemanticsLabel('Add to plan'), findsNothing);
     expect(find.byKey(const ValueKey('add-bill')), findsOneWidget);
-    expect(find.text('Add a bill'), findsOneWidget);
+    expect(find.text('Add Reminder'), findsOneWidget);
   });
 }

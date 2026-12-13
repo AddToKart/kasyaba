@@ -1,9 +1,7 @@
 import type { BillTemplate } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { ConflictError, NotFoundError } from '../../lib/errors';
-import { ledgerDay } from '../../lib/ledger-time';
 import { endOfZonedDay, startOfZonedDay, zonedDateAnchorUtc } from '../../lib/zoned-dates';
-import { defaultAccountId } from '../accounts/default-account';
 import type { CreateBillTemplateInput, UpdateBillTemplateInput } from './validation';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -104,7 +102,7 @@ export async function createBillTemplate(userId: string, input: CreateBillTempla
     data: {
       userId,
       name: input.name,
-      defaultAmount: input.defaultAmount,
+      defaultAmount: input.defaultAmount ?? '0.00',
       categoryId: input.categoryId || null,
       recurrence: input.recurrence,
       dayOfWeek,
@@ -211,83 +209,27 @@ export async function listBills(userId: string, query: Record<string, any>) {
   return { rows, page, limit, total };
 }
 
-export async function markBillPaid(userId: string, billId: string, accountId?: string) {
-  return prisma.$transaction(async (tx) => {
-    const account = accountId
-      ? await tx.financialAccount.findFirst({
-          where: { id: accountId, userId, isArchived: false },
-          select: { id: true },
-        })
-      : { id: await defaultAccountId(tx, userId) };
-    if (!account) throw new NotFoundError('Account not found');
-    // Bills come out of the part kept for them.
-    // The split in use today, not one still waiting for payday.
-    const plan = await tx.allocationPlan.findFirst({
-      where: { userId, effectiveFrom: { lte: ledgerDay() } },
-      orderBy: { effectiveFrom: 'desc' },
-      select: { buckets: true },
-    });
-    const parts = (plan?.buckets ?? []) as unknown as { key: string; kind: string }[];
+/**
+ * Marks a reminder paid. Only its status changes: no expense is recorded and no
+ * money moves, whatever an older app asks for. The payment is logged in
+ * Activity by the user.
+ */
+export async function markBillPaid(userId: string, billId: string, _accountId?: string) {
+  return markReminderPaid(userId, billId);
+}
 
-    const bill = await tx.billInstance.findFirst({ where: { id: billId, userId } });
-    if (!bill) throw new NotFoundError('Bill not found');
-    if (bill.status === 'paid') throw new ConflictError('Bill is already paid');
-    if (bill.status === 'cancelled') throw new ConflictError('Cancelled bills cannot be paid');
-
-    // The conditional update makes concurrent payment requests mutually
-    // exclusive. A second request waits for the first transaction and then
-    // observes that the bill is already paid.
-    const claimed = await tx.billInstance.updateMany({
-      where: { id: billId, userId, status: { notIn: ['paid', 'cancelled'] } },
-      data: { status: 'paid', paidAt: new Date() },
-    });
-    if (claimed.count !== 1) throw new ConflictError('Bill is already paid');
-
-    let categoryId: string | null = null;
-    let chosenPart: string | null = null;
-    if (bill.templateId) {
-      const template = await tx.billTemplate.findFirst({
-        where: { id: bill.templateId, userId },
-        select: { categoryId: true, bucketKey: true },
-      });
-      categoryId = template?.categoryId ?? null;
-      chosenPart = template?.bucketKey ?? null;
-    }
-    const bucketKey =
-      parts.find((p) => p.key === chosenPart)?.key ??
-      parts.find((p) => p.kind === 'needs')?.key ??
-      null;
-
-    if (categoryId) {
-      const category = await tx.expenseCategory.findFirst({
-        where: { id: categoryId, isArchived: false, OR: [{ userId }, { userId: null }] },
-        select: { id: true },
-      });
-      categoryId = category?.id ?? null;
-    }
-    categoryId ??= (await tx.expenseCategory.findFirst({
-      where: { userId: null, name: 'Other', isArchived: false },
-      select: { id: true },
-    }))?.id ?? null;
-    if (!categoryId) throw new NotFoundError('Default expense category not found');
-
-    const expense = await tx.expenseEntry.create({
-      data: {
-        userId,
-        accountId: account.id,
-        bucketKey,
-        categoryId,
-        amount: bill.amount,
-        description: `${bill.name} (paid bill)`,
-        spentAt: ledgerDay(),
-      },
-    });
-
-    return tx.billInstance.update({
-      where: { id: billId },
-      data: { expenseEntryId: expense.id },
-    });
+async function markReminderPaid(userId: string, billId: string) {
+  const bill = await prisma.billInstance.findFirst({ where: { id: billId, userId } });
+  if (!bill) throw new NotFoundError('Bill not found');
+  if (bill.status === 'paid') throw new ConflictError('Bill is already paid');
+  if (bill.status === 'cancelled') throw new ConflictError('Cancelled bills cannot be paid');
+  // The conditional update keeps two taps from both winning.
+  const claimed = await prisma.billInstance.updateMany({
+    where: { id: billId, userId, status: { notIn: ['paid', 'cancelled'] } },
+    data: { status: 'paid', paidAt: new Date() },
   });
+  if (claimed.count !== 1) throw new ConflictError('Bill is already paid');
+  return prisma.billInstance.findUnique({ where: { id: billId } });
 }
 
 export async function markBillUnpaid(userId: string, billId: string) {

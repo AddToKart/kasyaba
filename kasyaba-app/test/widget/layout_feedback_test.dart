@@ -71,7 +71,7 @@ void main() {
     });
   }
 
-  testWidgets('Bills shows the filters and "No bills yet"', (tester) async {
+  testWidgets('Bills shows the filters and "No upcoming reminders"', (tester) async {
     final harness = QaHarness();
     harness.storage.values['onboarding_bills_$qaTestUserId'] = '["Rent"]';
     await harness.pumpScreen(
@@ -80,15 +80,15 @@ void main() {
       overrides: qaDefaultDataOverrides(),
     );
 
-    for (final filter in ['All', 'Upcoming', 'Paid', 'Overdue']) {
+    for (final filter in ['Upcoming', 'Paid', 'Overdue']) {
       expect(find.text(filter), findsOneWidget);
     }
-    expect(find.text('No bills yet'), findsOneWidget);
+    expect(find.text('No upcoming reminders'), findsOneWidget);
     expect(find.textContaining('FROM YOUR SETUP'), findsNothing);
     expect(find.byType(ActionChip), findsNothing);
   });
 
-  testWidgets('all four bill filters show in full on a small phone', (
+  testWidgets('all three bill tabs show in full on a small phone', (
     tester,
   ) async {
     await QaHarness().pumpScreen(
@@ -98,7 +98,7 @@ void main() {
       viewport: const Size(360, 740),
     );
 
-    for (final filter in ['All', 'Upcoming', 'Paid', 'Overdue']) {
+    for (final filter in ['Upcoming', 'Paid', 'Overdue']) {
       final rect = tester.getRect(find.text(filter));
       expect(rect.left, greaterThanOrEqualTo(20), reason: filter);
       expect(rect.right, lessThanOrEqualTo(340), reason: filter);

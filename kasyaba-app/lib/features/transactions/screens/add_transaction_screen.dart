@@ -116,8 +116,17 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   String? _selectedCategory;
   String? _selectedCategoryName;
 
-  /// Where other money goes. Null until the user picks.
-  String? _chosenPart;
+  /// What each part of the split gets from new income, as typed: part key to
+  /// the amount field. Income is placed by hand, part by part.
+  final Map<String, TextEditingController> _allocations = {};
+
+  /// Parts already saved by an attempt that stopped part-way, so trying again
+  /// does not add them twice.
+  final Set<String> _savedParts = {};
+
+  /// The first real salary replaces the estimate from quick setup. On unless
+  /// the user says this is extra money.
+  bool _replaceEstimate = true;
 
   /// The part picked for this expense, when not the category's own.
   String? _chosenExpensePart;
@@ -200,6 +209,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     _descriptionController.dispose();
     _notesController.dispose();
     _customSourceController.dispose();
+    for (final controller in _allocations.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -282,6 +294,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     }
     if ((double.tryParse(_rawAmount) ?? 0) <= 0) {
       KasyabaToast.showError(context, 'Enter an amount greater than zero.');
+      return;
+    }
+    final placing = ref.read(allocationProvider).valueOrNull;
+    if (_allocating(placing) && _leftToPlace(placing) != 0) {
+      KasyabaToast.showError(
+        context,
+        'Place all of the income in the parts first.',
+      );
       return;
     }
 
@@ -393,11 +413,32 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           spentAt: _selectedDate,
           notes: notes,
         );
-      } else if (_destination(split) == _splitLikePay) {
-        await ref.read(splitActionsProvider).confirmPay(amount: amount);
+      } else if (_allocating(split)) {
+        // One entry for each part that gets some of it. The first real salary
+        // replaces the estimate once, with the first of them.
+        var replace = _replacesEstimate(split) && _savedParts.isEmpty;
+        for (final part in split!.parts) {
+          final share = _allocatedTo(part.key);
+          if (CurrencyFormatter.toCentavos(share) <= 0) continue;
+          // Saved on an earlier try that stopped part-way: not added twice.
+          if (_savedParts.contains(part.key)) continue;
+          final status = await mutator.addIncome(
+            bucketKey: part.key,
+            amount: share,
+            source: incomeSource,
+            receivedAt: _selectedDate,
+            notes: notes,
+            replacesEstimate: replace,
+          );
+          replace = false;
+          _savedParts.add(part.key);
+          if (status == TransactionSaveStatus.queued) {
+            saveStatus = TransactionSaveStatus.queued;
+          }
+        }
+        saveStatus ??= TransactionSaveStatus.saved;
       } else {
         saveStatus = await mutator.addIncome(
-          bucketKey: _destination(split),
           amount: amount,
           source: incomeSource,
           receivedAt: _selectedDate,
@@ -451,8 +492,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
-
-  static const String _splitLikePay = '__pay__';
 
   /// The part this expense comes out of: the one picked, else the one it was
   /// saved with, else its category's.
@@ -524,25 +563,45 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   bool get _looksLikePay =>
       _selectedIncomeSource == 'Salary' || _selectedIncomeSource == 'Allowance';
 
-  /// A salary is added here by hand: it becomes the pay of the period under
-  /// way and is split by the user's percentages. When setup already counted
-  /// that period's pay, this one replaces its amount.
-  bool _canSplitLikePay(SplitSummary? split) =>
+  /// New income is placed by hand, part by part. A saved entry is edited as it
+  /// is, with no placing.
+  bool _allocating(SplitSummary? split) =>
+      _isIncome &&
       split != null &&
       split.isConfigured &&
-      widget.transaction == null &&
-      !_isFutureDate(_selectedDate);
+      widget.transaction == null;
 
-  String? _destination(SplitSummary? split) {
-    if (split == null || !split.isConfigured) return null;
-    final canSplit = _canSplitLikePay(split);
-    // A part the user tapped gets all of it. A salary with no part tapped is
-    // split by the user's percentages, like the monthly pay.
-    final chosen = _chosenPart;
-    if (chosen != null) return chosen;
-    if (canSplit && _looksLikePay) return _splitLikePay;
-    return (split.partOfKind('wants') ?? split.savings)?.key;
+  TextEditingController _fieldFor(String key) => _allocations.putIfAbsent(key, () {
+    final controller = TextEditingController();
+    controller.addListener(_onStateChange);
+    return controller;
+  });
+
+  /// What was typed for a part, 0 when empty.
+  double _allocatedTo(String key) =>
+      double.tryParse(
+        (_allocations[key]?.text ?? '').replaceAll(',', '').trim(),
+      ) ??
+      0;
+
+  /// The amount less what the parts were given, in centavos: 0 when every peso
+  /// has a place, negative when more was given out than there is.
+  int _leftToPlace(SplitSummary? split) {
+    final placed = (split?.parts ?? const <SplitPart>[]).fold<int>(
+      0,
+      (sum, p) => sum + CurrencyFormatter.toCentavos(_allocatedTo(p.key)),
+    );
+    return CurrencyFormatter.toCentavos(double.tryParse(_rawAmount) ?? 0) -
+        placed;
   }
+
+  /// This income is the first real salary and replaces the estimate.
+  bool _replacesEstimate(SplitSummary? split) =>
+      split != null &&
+      split.isEstimate &&
+      _looksLikePay &&
+      _replaceEstimate &&
+      !_isFutureDate(_selectedDate);
 
   /// "₱500 taken from Savings", with a way to take it back.
   void _offerUndo(Cover cover, String expenseId) {
@@ -601,6 +660,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final goesBelowZero =
         part != null && (split?.isPaid ?? false) && afterPart < -0.005;
 
+    final unplaced = _allocating(split) && _leftToPlace(split) != 0;
     final move = _isTransfer ? _moveChoice(split) : null;
     final canMove =
         move != null &&
@@ -808,6 +868,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                           height: 52,
                           onPressed:
                               _isSubmitting ||
+                                  unplaced ||
                                   (isEditing && !isOnline) ||
                                   (_isTransfer && !canMove)
                               ? null
@@ -1233,45 +1294,157 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   }
 
   List<Widget> _buildDestinationSection(SplitSummary? split) {
-    if (split == null || !split.isConfigured || widget.transaction != null) {
-      return const [];
-    }
-    final chosen = _destination(split);
+    if (!_allocating(split)) return const [];
+    final colors = context.kColors;
+    final left = _leftToPlace(split);
+    final entered = CurrencyFormatter.toCentavos(
+      double.tryParse(_rawAmount) ?? 0,
+    );
+    final status = entered <= 0
+        ? 'Enter the amount, then place it in the parts.'
+        : left == 0
+        ? 'Every peso has a place.'
+        : left > 0
+        ? '${CurrencyFormatter.format(left / 100)} left to place.'
+        : 'Over by ${CurrencyFormatter.format(-left / 100)}.';
+    final tone = entered > 0 && left == 0
+        ? colors.success
+        : left < 0
+        ? colors.danger
+        : colors.textSecondary;
+    OutlineInputBorder pill(Color color) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(18),
+      borderSide: BorderSide(color: color),
+    );
     return [
       const SizedBox(height: 10),
       _sectionLabel('Where should it go?'),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final part in split.parts)
-            CategoryChoicePill(
-              key: ValueKey('destination-${part.key}'),
-              label: part.name,
-              isSelected: chosen == part.key,
-              // Tapping the part again takes a salary back to the split.
-              onTap: () => setState(
-                () => _chosenPart =
-                    _chosenPart == part.key && _looksLikePay
-                    ? null
-                    : part.key,
-              ),
-            ),
-        ],
+      Text(
+        'Choose how much goes to each part. It has to add up to the amount.',
+        style: GoogleFonts.dmSans(
+          fontSize: 12.5,
+          height: 1.35,
+          color: colors.textSecondary,
+        ),
       ),
-      if (chosen == _splitLikePay) ...[
-        const SizedBox(height: 8),
-        Text(
-          'Split by your percentages. Tap a part to put all of it there. If '
-          'this period already has a pay, this amount replaces it.',
-          key: const ValueKey('destination-pay-note'),
-          style: GoogleFonts.dmSans(
-            fontSize: 12.5,
-            height: 1.35,
-            color: context.kColors.textSecondary,
+      const SizedBox(height: 6),
+      for (final part in split!.parts)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  part.name,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ),
+              if (left > 0)
+                TextButton(
+                  key: ValueKey('allocate-rest-${part.key}'),
+                  onPressed: () => _fieldFor(part.key).text = plainAmount(
+                    (CurrencyFormatter.toCentavos(_allocatedTo(part.key)) +
+                            left) /
+                        100,
+                  ),
+                  child: const Text('Rest'),
+                ),
+              SizedBox(
+                width: 130,
+                child: TextField(
+                  key: ValueKey('allocate-${part.key}'),
+                  controller: _fieldFor(part.key),
+                  textAlign: TextAlign.right,
+                  keyboardType: kAmountKeyboard,
+                  inputFormatters: [currencyAmountInputFormatter],
+                  style: GoogleFonts.dmSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: colors.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: false,
+                    hintText: '0',
+                    prefixText: '\u20b1 ',
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    enabledBorder: pill(colors.cardBorder),
+                    focusedBorder: pill(colors.textPrimary),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      const SizedBox(height: 4),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              status,
+              key: const ValueKey('allocate-status'),
+              style: GoogleFonts.dmSans(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: tone,
+              ),
+            ),
+          ),
+          FormulaExamples.leftToPlace(entered / 100, [
+            for (final part in split.parts) _allocatedTo(part.key),
+          ]),
+        ],
+      ),
+      // The first real salary replaces the estimate, once.
+      if (split.isEstimate && _looksLikePay && !_isFutureDate(_selectedDate))
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'This is my first real salary',
+                      style: GoogleFonts.dmSans(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Replaces your estimated '
+                      '${CurrencyFormatter.format(split.estimateAmount!)} so '
+                      'the same money is not counted twice. Turn it off if '
+                      'this is extra money.',
+                      style: GoogleFonts.dmSans(
+                        fontSize: 12.5,
+                        height: 1.35,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Switch(
+                key: const ValueKey('replace-estimate'),
+                value: _replaceEstimate,
+                onChanged: (on) => setState(() => _replaceEstimate = on),
+              ),
+            ],
+          ),
+        ),
     ];
   }
 

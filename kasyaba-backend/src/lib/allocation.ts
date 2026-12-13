@@ -197,7 +197,9 @@ export function computeLedger(input: LedgerInput) {
   for (const income of input.incomes) {
     if (income.payPeriod) {
       const paidPlan = planOn(plans, income.payPeriod);
-      for (const [key, part] of splitPay(income.amount, paidPlan.buckets, paidPlan.monthlyIncome)) {
+      // Bills are reminders and hold no fixed amount, so a pay of any size is
+      // cut by the percents.
+      for (const [key, part] of splitPay(income.amount, paidPlan.buckets)) {
         add(key, part);
       }
     } else if (income.bucketKey) {

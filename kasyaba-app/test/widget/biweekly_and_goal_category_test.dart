@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kasyaba/core/providers/api_providers.dart';
-import 'package:kasyaba/features/bills/screens/add_bill_screen.dart';
 import 'package:kasyaba/features/savings/screens/create_goal_screen.dart';
 
 import 'support/qa_harness.dart';
@@ -51,16 +50,6 @@ void main() {
       SavingsGoal.fromJson({...base, 'category': 'Travel'}).category,
       'Travel',
     );
-  });
-
-  testWidgets('add bill offers every two weeks', (tester) async {
-    await QaHarness().pumpScreen(
-      tester,
-      const AddBillScreen(),
-      overrides: qaDefaultDataOverrides(),
-    );
-
-    expect(find.text('Every 2 weeks'), findsOneWidget);
   });
 
   testWidgets('a new goal offers five quick names and Others', (tester) async {

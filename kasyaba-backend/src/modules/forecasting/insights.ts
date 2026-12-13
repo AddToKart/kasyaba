@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { ESTIMATE_SOURCE } from '../../lib/estimate';
 import { prisma } from '../../config/database';
 import { pesos, toDecimalOrZero } from '../../lib/decimal';
 import { getZonedParts, startOfZonedMonth } from '../../lib/zoned-dates';
@@ -236,13 +237,11 @@ export async function getForecastInsights(userId: string) {
       select: { id: true, amount: true, spentAt: true, category: { select: { name: true } } },
     }),
     prisma.incomeEntry.findMany({
-      where: { userId, status: 'posted', receivedAt: { gte: since, lte: now } },
+      where: { userId, status: 'posted', source: { not: ESTIMATE_SOURCE }, receivedAt: { gte: since, lte: now } },
       select: { amount: true, receivedAt: true },
     }),
-    prisma.billTemplate.findMany({
-      where: { userId, isActive: true },
-      select: { defaultAmount: true, recurrence: true },
-    }),
+    // Bills are reminders and hold no amount, so what they cost is not shown.
+    Promise.resolve([] as { defaultAmount: string; recurrence: string }[]),
     prisma.billInstance.findMany({
       where: { userId, expenseEntryId: { not: null } },
       select: { expenseEntryId: true },

@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/allocation_provider.dart';
-import '../../../core/providers/api_providers.dart' show billsProvider;
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/split_math.dart';
 import '../../../core/utils/validated_input.dart';
@@ -350,12 +349,12 @@ class ShortPartCard extends ConsumerWidget {
                   style: setupStrong(context, 15),
                 ),
               ),
-              FormulaExamples.partShort(part.balance, part.reserved),
+              FormulaExamples.partShort(part.balance),
             ],
           ),
           Text(
             sources.isEmpty
-                ? 'Add money, or move a bill to next month.'
+                ? 'Add income in Activity, or move money here.'
                 : 'Choose where to take it from.',
             style: setupMuted(context, 13),
           ),
@@ -558,12 +557,12 @@ class MoneyThisMonthCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.kColors;
-    final pay = summary.payAmount ?? summary.plan!.monthlyIncome;
-    final shares = splitAmounts(
-      pay,
-      summary.parts,
-      plannedPay: summary.plan!.monthlyIncome,
-    );
+    final shares = moneyThisMonthTotals(summary);
+    final pay = shares.fold<int>(
+          0,
+          (sum, value) => sum + CurrencyFormatter.toCentavos(value),
+        ) /
+        100;
     final left =
         summary.parts.fold<int>(
           0,
@@ -571,20 +570,6 @@ class MoneyThisMonthCard extends ConsumerWidget {
         ) /
         100;
     String shown(double value) => isVisible ? _money(value) : '₱•••••';
-
-    // Bills are paid once nothing is held for them and one was paid.
-    final billsPaid =
-        ref
-            .watch(billsProvider)
-            .valueOrNull
-            ?.any(
-              (bill) =>
-                  (bill.bucketKey == null || bill.bucketKey == kNeeds) &&
-                  bill.status.trim().toLowerCase() == 'paid' &&
-                  !bill.dueDate.isBefore(summary.periodStart) &&
-                  bill.dueDate.isBefore(summary.periodEnd),
-            ) ??
-        false;
 
     Widget amount(String text, double width, TextStyle style, {Key? key}) =>
         SizedBox(
@@ -629,29 +614,12 @@ class MoneyThisMonthCard extends ConsumerWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(part.name, style: setupStrong(context, 14)),
-                      if (part.isNeeds && billsPaid && part.reserved <= 0)
-                        Container(
-                          key: const ValueKey('money-bills-paid'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.textSecondary.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('Paid', style: setupStrong(context, 11)),
-                              const SizedBox(width: 3),
-                              Icon(
-                                Icons.check_rounded,
-                                size: 12,
-                                color: colors.textPrimary,
-                              ),
-                            ],
-                          ),
+                      // Until the first real salary, the split is the plan.
+                      if (summary.isEstimate)
+                        Text(
+                          '${percentShown(part.percent)}%',
+                          key: ValueKey('money-percent-${part.key}'),
+                          style: setupMuted(context, 12),
                         ),
                     ],
                   ),
@@ -703,6 +671,16 @@ class MoneyThisMonthCard extends ConsumerWidget {
                 : Formulas.moneyThisMonth,
           ],
         ),
+        if (summary.isEstimate) ...[
+          const SizedBox(height: 6),
+          Text(
+            'This is an estimate from the ${_money(summary.estimateAmount!)} '
+            'you planned. It is not money you have yet. When you get your '
+            'first real salary, enter it once in My setup.',
+            key: const ValueKey('estimate-note'),
+            style: setupMuted(context, 12),
+          ),
+        ],
         const SizedBox(height: 2),
         SetupCard(
           key: const ValueKey('money-this-month'),
@@ -816,49 +794,57 @@ class MoneyThisMonthCard extends ConsumerWidget {
   }
 }
 
+/// What each part has had put into it this month: what it holds now plus what
+/// was spent from it. Before the first real salary that is the planned share.
+List<double> moneyThisMonthTotals(SplitSummary summary) => [
+  for (final p in summary.parts)
+    CurrencyFormatter.toCentavos(p.balance + p.spent) > 0
+        ? (CurrencyFormatter.toCentavos(p.balance) +
+                  CurrencyFormatter.toCentavos(p.spent)) /
+              100
+        : 0,
+];
+
 /// Every number on Home as a worked sum with the user's own amounts.
 Future<void> showSplitExplanation(BuildContext context, SplitSummary summary) {
   final plan = summary.plan!;
-  final pay = summary.payAmount ?? plan.monthlyIncome;
-  final shares = splitAmounts(pay, plan.parts, plannedPay: plan.monthlyIncome);
+  final estimate = summary.estimateAmount;
+  final shares = splitAmounts(estimate ?? plan.monthlyIncome, plan.parts);
   final sections = <(String, List<String>)>[
+    if (estimate != null)
+      (
+        'Your estimate',
+        [
+          for (final (i, p) in plan.parts.indexed)
+            '${p.name}: ${_money(estimate)} × ${percentText(p.percent)}% = '
+                '${_money(shares[i])}',
+          'It is a plan until you enter your real salary.',
+        ],
+      ),
     (
-      'Each part of your pay',
+      'What is left in each part',
       [
-        for (final (i, p) in plan.parts.indexed)
-          pay == plan.monthlyIncome
-              ? '${p.name}: ${_money(pay)} × ${percentText(p.percent)}% = '
-                    '${_money(shares[i])}'
-              : '${p.name}: ${_money(shares[i])}',
+        for (final p in summary.parts)
+          p.spent > 0
+              ? '${p.name}: ${_money(p.balance + p.spent)} − '
+                    '${_money(p.spent)} spent = ${_money(p.left)}'
+              : '${p.name}: ${_money(p.left)}',
       ],
     ),
-    if (summary.isPaid)
-      (
-        'What is left in each part',
-        [
-          for (final p in summary.parts)
-            p.reserved > 0
-                ? '${p.name}: ${_money(p.balance)} − '
-                      '${_money(p.reserved)} bills = ${_money(p.left)}'
-                : '${p.name}: ${_money(p.left)}',
-        ],
-      ),
-    if (summary.isPaid)
-      (
-        'Personal spending',
-        [
-          '${_money(summary.spendable)} left in this part',
-          'Other parts are not counted.',
-        ],
-      ),
-    if (summary.isPaid)
-      (
-        'About a day',
-        [
-          '${_money(summary.spendable)} ÷ ${summary.daysLeft} days = '
-              '${_money((CurrencyFormatter.toCentavos(summary.spendable) ~/ summary.daysLeft) / 100)}',
-        ],
-      ),
+    (
+      'Personal spending',
+      [
+        '${_money(summary.spendable)} left in this part',
+        'Other parts are not counted.',
+      ],
+    ),
+    (
+      'About a day',
+      [
+        '${_money(summary.spendable)} ÷ ${summary.daysLeft} days = '
+            '${_money((CurrencyFormatter.toCentavos(summary.spendable) ~/ summary.daysLeft) / 100)}',
+      ],
+    ),
     if (summary.runsOutOn != null)
       (
         'When it runs out',

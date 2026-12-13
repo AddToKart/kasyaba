@@ -14,8 +14,13 @@ vi.mock('../../config/database', () => ({
       deleteMany: vi.fn(),
       count: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      updateMany: vi.fn(),
     },
+    expenseEntry: { create: vi.fn() },
     expenseCategory: { findFirst: vi.fn() },
+    $transaction: vi.fn(),
   },
 }));
 
@@ -24,8 +29,10 @@ import {
   createBillTemplate,
   generateBillInstances,
   listBills,
+  markBillPaid,
   updateBillTemplate,
 } from './service';
+import { createBillTemplateSchema, markPaidSchema } from './validation';
 
 const userId = 'user-1';
 const templateId = 'template-1';
@@ -353,5 +360,81 @@ describe('every-2-weeks bills', () => {
   it('starts on a future start date without back-filling', async () => {
     const dates = await dueDatesFor('2026-11-20T00:00:00.000Z', '2026-11-06T10:00:00.000Z');
     expect(dates.slice(0, 2)).toEqual(['2026-11-20', '2026-12-04']);
+  });
+});
+
+describe('bills are reminders', () => {
+  it('a reminder is saved without an amount', async () => {
+    vi.mocked(prisma.billTemplate.create).mockResolvedValue(makeTemplate() as never);
+    const input = createBillTemplateSchema.parse({
+      name: 'Electricity',
+      recurrence: 'none',
+      startsOn: '2026-12-20',
+    });
+    await createBillTemplate(userId, input);
+    const data = (vi.mocked(prisma.billTemplate.create).mock.calls[0][0] as any).data;
+    expect(data.defaultAmount).toBe('0.00');
+    expect(data.name).toBe('Electricity');
+  });
+
+  it('an older app can still send an amount', () => {
+    const input = createBillTemplateSchema.parse({
+      name: 'Rent',
+      defaultAmount: '5000.00',
+      recurrence: 'monthly',
+      startsOn: '2026-12-20',
+    });
+    expect(input.defaultAmount).toBe('5000.00');
+  });
+
+  it('marking paid without recordExpense only changes the status', async () => {
+    vi.mocked(prisma.billInstance.findFirst).mockResolvedValue({
+      id: 'bill-1',
+      userId,
+      status: 'upcoming',
+    } as never);
+    vi.mocked(prisma.billInstance.updateMany).mockResolvedValue({ count: 1 } as never);
+    vi.mocked(prisma.billInstance.findUnique).mockResolvedValue({
+      id: 'bill-1',
+      status: 'paid',
+    } as never);
+
+    const paid = await markBillPaid(userId, 'bill-1');
+
+    expect(paid).toMatchObject({ status: 'paid' });
+    const update = vi.mocked(prisma.billInstance.updateMany).mock.calls[0][0] as any;
+    expect(update.data.status).toBe('paid');
+    expect(update.data.paidAt).toBeInstanceOf(Date);
+    // No money moves: no transaction, no expense.
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.expenseEntry.create).not.toHaveBeenCalled();
+  });
+
+  it('a reminder cannot be marked paid twice', async () => {
+    vi.mocked(prisma.billInstance.findFirst).mockResolvedValue({
+      id: 'bill-1',
+      userId,
+      status: 'paid',
+    } as never);
+    await expect(markBillPaid(userId, 'bill-1')).rejects.toThrow(
+      'already paid',
+    );
+    expect(prisma.billInstance.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('a cancelled reminder cannot be marked paid', async () => {
+    vi.mocked(prisma.billInstance.findFirst).mockResolvedValue({
+      id: 'bill-1',
+      userId,
+      status: 'cancelled',
+    } as never);
+    await expect(markBillPaid(userId, 'bill-1')).rejects.toThrow(
+      'Cancelled',
+    );
+  });
+
+  it('an older app that sends nothing still records the expense', () => {
+    expect(markPaidSchema.parse({}).recordExpense).toBe(true);
+    expect(markPaidSchema.parse({ recordExpense: false }).recordExpense).toBe(false);
   });
 });

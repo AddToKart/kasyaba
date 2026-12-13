@@ -69,7 +69,7 @@ void main() {
 
     await _open(tester, const BillsScreen());
     expect(
-      find.textContaining('Bills are paid from your Recurring bills part.'),
+      find.textContaining('Bills only remind you of due dates.'),
       findsOneWidget,
     );
   });

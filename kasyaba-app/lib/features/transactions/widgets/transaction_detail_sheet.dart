@@ -184,10 +184,21 @@ Future<String?> showTransactionDetailSheet(
                           'with the other deposits.',
                 style: muted,
               )
-            else
+            else ...[
+            // Money received is recorded as it came in: a mistake is fixed by
+            // deleting the entry and adding it again.
+            if (!t.isMovement && !t.isExpense) ...[
+              Text(
+                'Income cannot be edited. To fix a mistake, delete it and add '
+                'it again.',
+                key: const ValueKey('income-not-editable'),
+                style: muted,
+              ),
+              const SizedBox(height: 10),
+            ],
             Row(
               children: [
-                if (!t.isMovement) ...[
+                if (!t.isMovement && t.isExpense) ...[
                   Expanded(
                     child: PillButton(
                       label: 'Edit',
@@ -210,6 +221,7 @@ Future<String?> showTransactionDetailSheet(
                 ),
               ],
             ),
+            ],
           ],
         ),
       );

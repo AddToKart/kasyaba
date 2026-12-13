@@ -90,10 +90,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) =>
             MotionPageTransitions.slideUpTransition(
               key: state.pageKey,
-              child: SetupScreen(
-                editing: true,
-                startOnBills: state.uri.queryParameters['step'] == 'bills',
-              ),
+              child: const SetupScreen(editing: true),
             ),
       ),
       // Budgets were replaced by the split; old links land on Goals.

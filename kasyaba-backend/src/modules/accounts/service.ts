@@ -1,4 +1,5 @@
 import { prisma } from '../../config/database';
+import { ESTIMATE_SOURCE } from '../../lib/estimate';
 import { NotFoundError, ValidationError } from '../../lib/errors';
 import { toDecimal } from '../../lib/decimal';
 import type { CreateAccountInput, UpdateAccountInput } from './validation';
@@ -77,7 +78,7 @@ export async function getAccountBalance(userId: string, accountId: string) {
   const [account, incomeSum, expenseSum, savingsSum, outgoingTransfers, incomingTransfers] = await Promise.all([
     getAccount(userId, accountId),
     prisma.incomeEntry.aggregate({
-      where: { accountId, userId, status: 'posted', receivedAt: { lte: now } },
+      where: { accountId, userId, status: 'posted', source: { not: ESTIMATE_SOURCE }, receivedAt: { lte: now } },
       _sum: { amount: true },
     }),
     prisma.expenseEntry.aggregate({

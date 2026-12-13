@@ -4,6 +4,7 @@ import { prisma } from '../../config/database';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
 import { toDecimalOrZero } from '../../lib/decimal';
 import { ledgerDay } from '../../lib/ledger-time';
+import { ESTIMATE_SOURCE } from '../../lib/estimate';
 import {
   Bucket,
   Ledger,
@@ -51,7 +52,7 @@ async function loadPlans(db: Db, userId: string) {
 /** The split's state today, or null before setup. */
 export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
   // All asked for at once: each query is a trip to the database.
-  const [{ rows, plans }, incomes, expenses, moves, bills, paidBills] = await Promise.all([
+  const [{ rows, plans }, incomes, expenses, moves, paidBills] = await Promise.all([
     loadPlans(db, userId),
     db.incomeEntry.findMany({
       where: {
@@ -68,10 +69,8 @@ export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
     // Money put toward a goal stays in Savings (a goal only labels it), so
     // goal deposits are not read here. Only the move from Personal spending
     // into Savings counts, and a bought goal is an expense from Savings.
-    db.billInstance.findMany({
-      where: { userId, status: { in: ['upcoming', 'overdue'] } },
-      select: { amount: true, dueDate: true, template: { select: { bucketKey: true } } },
-    }),
+    // Bills are reminders only: nothing is held back for them. Bills paid
+    // before that (with an expense of their own) are still told apart.
     db.billInstance.findMany({
       where: { userId, expenseEntryId: { not: null } },
       select: { expenseEntryId: true },
@@ -106,16 +105,14 @@ export async function loadLedger(db: Db, userId: string, today = ledgerDay()) {
       payBack: m.payBack,
       settled: m.settledAt != null,
     })),
-    unpaidBills: bills.map((b) => ({
-      amount: toDecimalOrZero(b.amount),
-      dueDate: ledgerDay(b.dueDate),
-      bucketKey: b.template?.bucketKey ?? null,
-    })),
+    unpaidBills: [],
   });
 
   const payEntry =
     incomes.find((i) => i.payPeriod?.getTime() === ledger.period.start.getTime()) ?? null;
-  return { ledger, plans, payEntry, today };
+  // The estimate from quick setup, until the first real salary replaces it.
+  const estimate = incomes.find((i) => i.source === ESTIMATE_SOURCE) ?? null;
+  return { ledger, plans, payEntry, estimate, today };
 }
 
 function planView(plan: Plan) {
@@ -138,7 +135,7 @@ export async function getSummary(userId: string) {
   await generateBillInstances(userId);
   const state = await loadLedger(prisma, userId);
   if (!state) return { configured: false as const };
-  const { ledger, payEntry, today } = state;
+  const { ledger, payEntry, estimate, today } = state;
 
   return {
     configured: true as const,
@@ -164,6 +161,8 @@ export async function getSummary(userId: string) {
     pay: payEntry
       ? { id: payEntry.id, amount: money(toDecimalOrZero(payEntry.amount)) }
       : null,
+    // Set while the split is still the estimate from quick setup.
+    estimate: estimate ? { id: estimate.id, amount: money(toDecimalOrZero(estimate.amount)) } : null,
     // Only asked when the pay is not in yet.
     leftover: money(payEntry ? new Decimal(0) : leftover(ledger)),
     owedToSavings: money(ledger.owedToSavings),
@@ -182,23 +181,27 @@ export async function savePlan(userId: string, input: SavePlanInput) {
   const setUpAt = first ? null : rows.reduce((a, b) => (a.createdAt < b.createdAt ? a : b)).createdAt;
   // The first split always starts with the period already under way.
   const period = payPeriod(today, input.payday);
-  const effectiveFrom = first || input.startNow ? period.start : period.end;
+  const state = first ? null : await loadLedger(prisma, userId);
+  // The estimate from quick setup, if the real salary has not replaced it yet.
+  const estimate = state?.estimate ?? null;
+  // A salary already received this period is never split again by a new plan:
+  // the change waits for the next payday.
+  const realPay = state?.payEntry != null && state.payEntry.source !== ESTIMATE_SOURCE;
+  // Replacing the estimate starts the plan now; the real salary is split by it.
+  const startNow = first || estimate != null || (input.startNow && !realPay);
+  const effectiveFrom = startNow ? period.start : period.end;
   const data = {
     monthlyIncome: input.monthlyIncome,
     payday: input.payday,
     buckets: input.buckets as unknown as Prisma.InputJsonValue,
   };
 
-  // The pay already confirmed for the month under way stays that month's pay,
-  // even when the new payday moves where the month starts.
-  const paid = !first && input.startNow ? (await loadLedger(prisma, userId))?.payEntry : null;
-
   await prisma.$transaction(async (tx) => {
     // A change that was still waiting is replaced by this one.
     await tx.allocationPlan.deleteMany({
       where: { userId, effectiveFrom: { gt: today } },
     });
-    if (first || input.startNow) {
+    if (startNow) {
       await tx.allocationPlan.deleteMany({ where: { userId, effectiveFrom: { gt: effectiveFrom } } });
     }
     await tx.allocationPlan.upsert({
@@ -212,9 +215,6 @@ export async function savePlan(userId: string, input: SavePlanInput) {
     } else {
       await bringInThisPeriod(tx, userId, effectiveFrom, input);
     }
-    if (paid) {
-      await tx.incomeEntry.update({ where: { id: paid.id }, data: { payPeriod: effectiveFrom } });
-    }
     // The rest of the app reads pay from the profile.
     await tx.user.update({
       where: { id: userId },
@@ -226,9 +226,23 @@ export async function savePlan(userId: string, input: SavePlanInput) {
         workdaysPerWeek: null,
       },
     });
-    // The monthly pay set up counts as this period's pay at once, with no
-    // "did you get paid" question. Later pays are added by hand as income.
-    if (first) await recordPay(tx, userId, { amount: input.monthlyIncome });
+    if (first) {
+      // Quick setup only estimates. The amount shows on Home as the planned
+      // split but is not income until the first real salary replaces it.
+      await recordPay(tx, userId, { amount: input.monthlyIncome }, { estimate: true });
+    } else if (estimate) {
+      // Saving My setup with the actual salary: the estimate becomes that
+      // salary, split by the percentages just saved. It is counted once.
+      await tx.incomeEntry.update({
+        where: { id: estimate.id },
+        data: {
+          amount: input.monthlyIncome,
+          source: PAY_SOURCE,
+          receivedAt: today,
+          payPeriod: effectiveFrom,
+        },
+      });
+    }
   }, { timeout: 20_000 });
   return getSummary(userId);
 }
@@ -301,11 +315,25 @@ async function bringInThisPeriod(
  * Records the monthly pay for the current period, or changes its amount. Used
  * when setup finishes and when a salary is added in Activity.
  */
-async function recordPay(tx: Prisma.TransactionClient, userId: string, input: ConfirmPayInput) {
+async function recordPay(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  input: ConfirmPayInput,
+  options: { estimate?: boolean } = {},
+) {
   const state = await loadLedger(tx, userId);
   if (!state) throw new ValidationError('Finish your setup first.');
-  const { ledger, payEntry, today } = state;
+  const { ledger, payEntry, estimate, today } = state;
 
+  if (!options.estimate && estimate) {
+    // An older app confirming its pay: the estimate becomes that pay, counted
+    // once, in the period under way.
+    await tx.incomeEntry.update({
+      where: { id: estimate.id },
+      data: { amount: input.amount, source: PAY_SOURCE, receivedAt: today, payPeriod: ledger.period.start },
+    });
+    return;
+  }
   if (payEntry) {
     await tx.incomeEntry.update({ where: { id: payEntry.id }, data: { amount: input.amount } });
     return;
@@ -334,7 +362,7 @@ async function recordPay(tx: Prisma.TransactionClient, userId: string, input: Co
 
   // Pay already written down this period, before there was a split, is
   // this month's pay. Making a second entry would count it twice.
-  const written = await tx.incomeEntry.findFirst({
+  const written = options.estimate ? null : await tx.incomeEntry.findFirst({
     where: {
       userId,
       status: 'posted',
@@ -357,7 +385,7 @@ async function recordPay(tx: Prisma.TransactionClient, userId: string, input: Co
         userId,
         accountId: await defaultAccountId(tx, userId),
         amount: input.amount,
-        source: PAY_SOURCE,
+        source: options.estimate ? ESTIMATE_SOURCE : PAY_SOURCE,
         receivedAt: today,
         payPeriod: ledger.period.start,
       },

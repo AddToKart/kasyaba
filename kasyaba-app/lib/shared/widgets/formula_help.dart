@@ -145,31 +145,29 @@ abstract final class Formulas {
     title: 'Your split',
     meaning: 'Each part\u2019s share of your pay.',
     formula: ['Pay \u00d7 percent'],
-  );
-
-  static const splitOtherPay = FormulaHelp(
-    title: 'Your pay, split',
-    meaning:
-        'When your pay is not the planned amount, bills come first and the '
-        'rest is shared.',
-    formula: [
-      'Bills = what your planned pay gives them (never more than the pay)',
-      'Rest = pay − bills',
-      'Each other part = rest × its percent ÷ the other percents added up',
-    ],
-    note: 'Spare centavos go to Savings.',
+    note:
+        'Each share is rounded down to the centavo. Spare centavos go to '
+        'Savings.',
   );
 
   static const partLeft = FormulaHelp(
     title: 'Left in a part',
     meaning: 'What is still in it.',
-    formula: ['Money in \u2212 money out \u2212 bills to pay'],
+    formula: ['Money in \u2212 money out'],
   );
 
   static const leftToSpend = FormulaHelp(
     title: 'Personal spending',
     meaning: 'What you can spend until payday.',
-    formula: ['Personal spending money \u2212 what you spent'],
+    formula: ['Money in Personal spending \u2212 what you spent'],
+  );
+
+  static const leftToPlace = FormulaHelp(
+    title: 'Left to place',
+    meaning: 'What you still have to put in a part.',
+    formula: ['Income \u2212 what you placed in the parts'],
+    note: 'It has to reach \u20b10.00 before you can save. Nothing is split '
+        'for you.',
   );
 
   static const perDay = FormulaHelp(
@@ -271,13 +269,7 @@ abstract final class Formulas {
   static const partShort = FormulaHelp(
     title: 'Short by',
     meaning: 'What a part is missing.',
-    formula: ['Bills to pay \u2212 money in the part'],
-  );
-
-  static const billsTotal = FormulaHelp(
-    title: 'Bills a month',
-    meaning: 'What your bills take from your pay.',
-    formula: ['Add up your bills', 'Bills \u00f7 pay \u00d7 100'],
+    formula: ['Money out \u2212 money in the part'],
   );
 
   static const goalProgress = FormulaHelp(
@@ -303,21 +295,20 @@ abstract final class Formulas {
     meaning: 'What is still in each part of your pay.',
     formula: [
       'Left: money still in the part',
-      'Total: its share of this month\u2019s pay',
+      'Total: what is in the part plus what you spent from it this month',
     ],
   );
 
   /// Every formula, for the "How we calculate" page.
   static const List<FormulaHelp> all = [
     splitShare,
-    splitOtherPay,
     moneyThisMonth,
     partLeft,
     partShort,
-    billsTotal,
     afterSpending,
     categoryShare,
     leftToSpend,
+    leftToPlace,
     perDay,
     spendingPace,
     payBack,

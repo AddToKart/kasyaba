@@ -212,7 +212,7 @@ Future<void> _showTransactionActions(
                     'Editing or deleting transactions needs an internet connection.',
               ),
               const SizedBox(height: 8),
-              if (!transaction.isTransfer)
+              if (transaction.isExpense)
                 ListTile(
                   enabled: false,
                   leading: Icon(

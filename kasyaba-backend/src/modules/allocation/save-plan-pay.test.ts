@@ -53,16 +53,33 @@ const input = {
   startNow: true,
 } as never;
 
-describe('Finishing setup', () => {
+const estimateRow = {
+  id: 'est1',
+  amount: '50000.00',
+  source: 'Estimated pay',
+  payPeriod: new Date('2026-11-30T00:00:00Z'),
+  bucketKey: null,
+};
+const realPayRow = { ...estimateRow, id: 'pay1', source: 'Monthly pay' };
+
+describe('Setup and the estimate', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(db.now);
-    db.tx.incomeEntry.create.mockReset();
-    db.tx.allocationPlan.findMany.mockReset();
+    for (const fn of [
+      db.tx.incomeEntry.create,
+      db.tx.incomeEntry.update,
+      db.tx.allocationPlan.findMany,
+      db.tx.allocationPlan.upsert,
+      db.tx.incomeEntry.findMany,
+    ]) {
+      fn.mockReset();
+    }
+    db.tx.incomeEntry.findMany.mockResolvedValue([]);
   });
   afterEach(() => vi.useRealTimers());
 
-  it('counts the monthly pay as this period\'s pay at once, with no question asked', async () => {
+  it('finishing setup only estimates: the monthly amount is not a real pay', async () => {
     // No plan yet when setup starts; the saved one is there afterwards.
     db.tx.allocationPlan.findMany.mockResolvedValueOnce([]).mockResolvedValue([db.plan]);
     await savePlan('u1', input);
@@ -71,15 +88,66 @@ describe('Finishing setup', () => {
     expect(db.tx.incomeEntry.create.mock.calls[0][0].data).toMatchObject({
       userId: 'u1',
       amount: '50000.00',
-      source: 'Monthly pay',
-      // Installed on Dec 29, so it is the pay of the period that began Nov 30.
+      // Marked as the estimate so Activity and income totals leave it out.
+      source: 'Estimated pay',
+      // Installed on Dec 29, so it is counted in the period that began Nov 30.
       payPeriod: new Date('2026-11-30T00:00:00Z'),
     });
   });
 
-  it('adds no pay when an existing setup is edited', async () => {
+  it('saving My setup with the actual salary replaces the estimate, counted once', async () => {
+    db.tx.allocationPlan.findMany.mockResolvedValue([db.plan]);
+    db.tx.incomeEntry.findMany.mockResolvedValue([estimateRow]);
+    await savePlan('u1', { ...input, monthlyIncome: '18000.00' });
+
+    expect(db.tx.incomeEntry.create).not.toHaveBeenCalled();
+    expect(db.tx.incomeEntry.update).toHaveBeenCalledTimes(1);
+    const call = db.tx.incomeEntry.update.mock.calls[0][0];
+    expect(call.where).toEqual({ id: 'est1' });
+    expect(call.data).toMatchObject({
+      amount: '18000.00',
+      source: 'Monthly pay',
+      payPeriod: new Date('2026-11-30T00:00:00Z'),
+    });
+    // The plan starts now so the actual salary is split by the new percentages.
+    expect(db.tx.allocationPlan.upsert.mock.calls[0][0].where.userId_effectiveFrom.effectiveFrom).toEqual(
+      new Date('2026-11-30T00:00:00Z'),
+    );
+  });
+
+  it('the actual salary replaces an estimate left in an earlier period too', async () => {
+    // It is Dec 31: the Dec 30 payday has passed since setup on Dec 29.
+    vi.setSystemTime(new Date('2026-12-31T04:00:00Z'));
+    db.tx.allocationPlan.findMany.mockResolvedValue([db.plan]);
+    db.tx.incomeEntry.findMany.mockResolvedValue([estimateRow]);
+    await savePlan('u1', { ...input, monthlyIncome: '18000.00' });
+
+    const call = db.tx.incomeEntry.update.mock.calls[0][0];
+    // Moved into the period under way, split by the plan saved for it.
+    expect(call.data.payPeriod).toEqual(new Date('2026-12-30T00:00:00Z'));
+    expect(db.tx.allocationPlan.upsert.mock.calls[0][0].where.userId_effectiveFrom.effectiveFrom).toEqual(
+      new Date('2026-12-30T00:00:00Z'),
+    );
+  });
+
+  it('editing after the real salary is in never touches it, and waits for payday', async () => {
+    db.tx.allocationPlan.findMany.mockResolvedValue([db.plan]);
+    db.tx.incomeEntry.findMany.mockResolvedValue([realPayRow]);
+    await savePlan('u1', { ...input, monthlyIncome: '99000.00' });
+
+    expect(db.tx.incomeEntry.create).not.toHaveBeenCalled();
+    expect(db.tx.incomeEntry.update).not.toHaveBeenCalled();
+    // Even though "start now" was asked for, the pay already in is not split
+    // again: the change starts on the next payday (Dec 30).
+    expect(db.tx.allocationPlan.upsert.mock.calls[0][0].where.userId_effectiveFrom.effectiveFrom).toEqual(
+      new Date('2026-12-30T00:00:00Z'),
+    );
+  });
+
+  it('adds no pay when an existing setup with no pay in is edited', async () => {
     db.tx.allocationPlan.findMany.mockResolvedValue([db.plan]);
     await savePlan('u1', input);
     expect(db.tx.incomeEntry.create).not.toHaveBeenCalled();
+    expect(db.tx.incomeEntry.update).not.toHaveBeenCalled();
   });
 });

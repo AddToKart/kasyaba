@@ -18,6 +18,8 @@ export const createIncomeSchema = z.object({
   status: transactionStatusSchema.optional(),
   notes: z.string().max(500).optional(),
   clientMutationId: z.string().uuid().optional(),
+  // This is the first real salary: it replaces the estimate from quick setup.
+  replacesEstimate: z.boolean().optional(),
 });
 
 export const updateIncomeSchema = z.object({

@@ -4,6 +4,7 @@ import { parseDateOnlyEnd, parseDateOnlyStart, parseTransactionDate } from '../.
 import { inferTransactionStatus } from '../../lib/transaction-status';
 import { ConflictError, NotFoundError } from '../../lib/errors';
 import { ledgerNow } from '../../lib/ledger-time';
+import { ESTIMATE_SOURCE } from '../../lib/estimate';
 import type { CreateTransferInput, TransactionQuery, UpdateTransferInput } from './validation';
 
 export interface UnifiedTransaction {
@@ -66,6 +67,8 @@ function buildUnion(userId: string, query: TransactionQuery): Prisma.Sql {
   }
 
   const incomeConditions = buildConditions('i', 'receivedAt', query, userId);
+  // The estimate from quick setup is not an income transaction.
+  incomeConditions.push(Prisma.sql`i."source" <> ${ESTIMATE_SOURCE}`);
   if (query.search) {
     const like = `%${escapeLike(query.search)}%`;
     incomeConditions.push(Prisma.sql`(i."source" ILIKE ${like} OR i."notes" ILIKE ${like})`);
@@ -348,7 +351,7 @@ export async function getBalanceAfter(userId: string, id: string) {
         FROM "expense_entries" WHERE "userId" = ${userId}
       UNION ALL
       SELECT "id", "accountId", "amount", "receivedAt", "createdAt", "status"::text, TRUE
-        FROM "income_entries" WHERE "userId" = ${userId}
+        FROM "income_entries" WHERE "userId" = ${userId} AND "source" <> ${ESTIMATE_SOURCE}
       UNION ALL
       SELECT "id", "fromAccountId", -"amount", "transferredAt", "createdAt", "status"::text, TRUE
         FROM "account_transfers" WHERE "userId" = ${userId}

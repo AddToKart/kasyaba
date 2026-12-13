@@ -23,19 +23,6 @@ class MySetupScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.kColors;
     final split = ref.watch(allocationProvider);
-    final bills = ref.watch(billsProvider).valueOrNull ?? const <BillItem>[];
-
-    // One line per bill: the next time each is due.
-    final upcoming = <String, BillItem>{};
-    for (final bill in [
-      ...bills,
-    ]..sort((a, b) => a.dueDate.compareTo(b.dueDate))) {
-      if (bill.status != 'paid' &&
-          bill.status != 'cancelled' &&
-          bill.bucketKey == null) {
-        upcoming.putIfAbsent(bill.name, () => bill);
-      }
-    }
 
     return Scaffold(
       backgroundColor: colors.canvas,
@@ -60,8 +47,8 @@ class MySetupScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                'This is what you entered in quick setup. Your Home and '
-                'KasyaBa? use these numbers.',
+                'This is your plan: your monthly pay and how it is split. '
+                'Your Home and KasyaBa? use these numbers.',
                 style: setupMuted(context, 14),
               ),
               const SizedBox(height: 16),
@@ -86,7 +73,6 @@ class MySetupScreen extends ConsumerWidget {
                     : _setup(
                         context,
                         summary,
-                        upcoming.values.toList(),
                         ref.watch(categoriesProvider).valueOrNull ?? const [],
                       ),
               ),
@@ -100,7 +86,6 @@ class MySetupScreen extends ConsumerWidget {
   List<Widget> _setup(
     BuildContext context,
     SplitSummary summary,
-    List<BillItem> bills,
     List<Category> categories,
   ) {
     final colors = context.kColors;
@@ -114,7 +99,10 @@ class MySetupScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Monthly pay', style: setupMuted(context, 13)),
+            Text(
+              summary.isEstimate ? 'Estimated monthly pay' : 'Monthly pay',
+              style: setupMuted(context, 13),
+            ),
             Text(
               money(plan.monthlyIncome),
               key: const ValueKey('my-setup-pay'),
@@ -166,37 +154,22 @@ class MySetupScreen extends ConsumerWidget {
                   style: setupMuted(context, 12),
                 ),
               ),
-            const SizedBox(height: 18),
-            Text(
-              'YOUR BILLS · ${bills.length}',
-              style: setupStrong(context, 12),
-            ),
-            if (bills.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text('No bills yet.', style: setupMuted(context, 14)),
-              ),
-            for (final bill in bills)
-              _line(
-                context,
-                bill.name,
-                bill.recurrence == 'monthly'
-                    ? 'Every ${ordinalDay(bill.dueDate.day)}'
-                    : null,
-                null,
-                money(bill.amount),
-              ),
           ],
         ),
       ),
       const SizedBox(height: 16),
       PillButton(
-        label: 'Edit my setup',
+        key: const ValueKey('my-setup-edit'),
+        label: summary.isEstimate ? 'Enter my actual salary' : 'Edit my setup',
         onPressed: () => context.push('/settings/setup/edit'),
       ),
       const SizedBox(height: 8),
       Text(
-        'Editing goes step by step, so it always adds up to 100%.',
+        summary.isEstimate
+            ? 'This is only an estimate. When you get your first real salary, '
+                  'enter it here once. After that, add each salary in Activity.'
+            : 'Editing goes step by step, so it always adds up to 100%.',
+        key: const ValueKey('my-setup-note'),
         textAlign: TextAlign.center,
         style: setupMuted(context, 12),
       ),

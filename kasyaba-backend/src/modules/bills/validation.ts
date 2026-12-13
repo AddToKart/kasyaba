@@ -13,7 +13,8 @@ const recurrenceSchema = z
 export const createBillTemplateSchema = z
   .object({
     name: z.string().min(1, 'Bill name is required').max(200),
-    defaultAmount: amountSchema,
+    // A reminder has no amount: bills only remind. Older apps still send one.
+    defaultAmount: amountSchema.optional(),
     categoryId: z.string().uuid().optional(),
     recurrence: recurrenceSchema,
     dayOfWeek: z.number().int().min(0).max(6).optional(),
@@ -71,6 +72,9 @@ export const billQuerySchema = z
 
 export const markPaidSchema = z.object({
   accountId: z.string().uuid('Account ID must be a valid UUID').optional(),
+  // Older apps expect paying a bill to record the expense. A reminder being
+  // marked paid moves no money: Activity is where payments are recorded.
+  recordExpense: z.boolean().default(true),
 });
 
 export type CreateBillTemplateInput = z.infer<typeof createBillTemplateSchema>;

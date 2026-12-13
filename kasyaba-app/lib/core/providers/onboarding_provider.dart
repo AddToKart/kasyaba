@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/auth_provider.dart';
-import 'api_providers.dart';
 import '../storage/secure_storage_service.dart';
 
 const String _pendingUserKey = 'onboarding_pending_user';
@@ -147,18 +146,6 @@ final onboardingBillsProvider = FutureProvider<List<String>>((ref) async {
   }
 });
 
-/// Bills ticked during setup that still have no amount: none of the saved
-/// bills has their name. While any are left, money after bills shows no number,
-/// because a bill without an amount would count as ₱0.
-final missingBillAmountsProvider = Provider<List<String>>((ref) {
-  final picked = ref.watch(onboardingBillsProvider).valueOrNull ?? const [];
-  if (picked.isEmpty) return const [];
-  final bills = ref.watch(billsProvider).valueOrNull;
-  // Not known yet: say nothing rather than block the number.
-  if (bills == null) return const [];
-  final added = {for (final bill in bills) bill.name.trim().toLowerCase()};
-  return [
-    for (final name in picked)
-      if (!added.contains(name.trim().toLowerCase())) name,
-  ];
-});
+/// Bills ticked during setup that still have no amount. Bills are reminders
+/// now and hold no amount, so nothing waits for one.
+final missingBillAmountsProvider = Provider<List<String>>((ref) => const []);

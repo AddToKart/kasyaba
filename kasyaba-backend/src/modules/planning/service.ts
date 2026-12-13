@@ -220,10 +220,8 @@ export async function getPlanningOverview(userId: string, query: PlanningQuery):
       where: { userId, status: { in: ['posted', 'planned'] }, spentAt: { gt: now, lte: rangeEnd } },
       select: { spentAt: true, amount: true },
     }),
-    prisma.billInstance.findMany({
-      where: { userId, status: { in: ['upcoming', 'overdue'] }, dueDate: { lte: rangeEnd } },
-      select: { dueDate: true, amount: true },
-    }),
+    // Bills are reminders: they take no money out of the plan.
+    Promise.resolve([] as { dueDate: Date; amount: string }[]),
   ]);
 
   const timeZone = user?.timezone ?? 'UTC';

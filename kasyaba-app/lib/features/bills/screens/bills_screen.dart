@@ -12,7 +12,6 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/offline/offline_capabilities.dart';
 import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
-import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
@@ -167,7 +166,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
 
   String _activeFilter = _filters.first;
 
-  static const List<String> _filters = ['All', 'Upcoming', 'Paid', 'Overdue'];
+  static const List<String> _filters = ['Upcoming', 'Paid', 'Overdue'];
 
   /// Pull-to-refresh: bills can change server-side (hourly generation/overdue
   /// rollover), and bills feed safe-spend, planning, alerts and budgets.
@@ -249,18 +248,6 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                             ],
                           ),
                         ),
-                        Text(
-                          CurrencyFormatter.format(bill.amount),
-                          style: GoogleFonts.dmSans(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: isPaid
-                                ? colors.success
-                                : (isCancelled
-                                      ? colors.textSecondary
-                                      : colors.textPrimary),
-                          ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 20),
@@ -298,7 +285,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'This bill was cancelled and no longer counts toward your money after bills.',
+                                'This reminder was cancelled.',
                                 style: GoogleFonts.dmSans(
                                   fontSize: 13,
                                   color: colors.textSecondary,
@@ -310,8 +297,10 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                       ),
                     ] else if (!isPaid) ...[
                       Text(
-                        'This comes out of the money already set aside for '
-                        'your bills.',
+                        'This only moves the reminder to Paid. It does not '
+                        'take money from your budget. Record what you paid as '
+                        'an expense in Activity.',
+                        key: const ValueKey('bill-reminder-note'),
                         style: GoogleFonts.dmSans(
                           fontSize: 13,
                           color: colors.textSecondary,
@@ -340,7 +329,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                                       context,
                                       '${bill.name} marked as paid!',
                                       subtitle:
-                                          'Deducted ${CurrencyFormatter.format(bill.amount)}',
+                                          'Record the payment in Activity.',
                                     );
                                   } catch (e) {
                                     if (mounted) {
@@ -519,7 +508,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Add a bill',
+                        tooltip: 'Add Reminder',
                         onPressed: () => context.push('/bills/add'),
                         icon: Icon(
                           Icons.add_rounded,
@@ -535,20 +524,19 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                 if (widget.embedded) ...[
                   PillButton(
                     key: const ValueKey('add-bill'),
-                    label: 'Add a bill',
+                    label: 'Add Reminder',
                     icon: Icons.add_rounded,
                     variant: PillButtonVariant.secondary,
-                    // Bills are set in My setup, which also reworks the split.
                     onPressed: () {
                       AppHaptics.lightImpact();
-                      context.push('/settings/setup/edit?step=bills');
+                      context.push('/bills/add');
                     },
                   ),
                   const SizedBox(height: 2),
                 ],
                 if (!widget.embedded) const BillsWeekStrip(),
                 const SizedBox(height: 12),
-                // All four stay in view: the row shrinks on narrow phones.
+                // All three stay in view: the row shrinks on narrow phones.
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
@@ -597,11 +585,10 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                     icon: Icons.receipt_long_outlined,
                     title: _selectedDay != null
                         ? 'Nothing due on ${DateFormat('MMM d').format(_selectedDay!)}'
-                        : _activeFilter == 'All'
-                        ? 'No bills yet'
-                        : 'No ${_activeFilter.toLowerCase()} bills',
+                        : 'No ${_activeFilter.toLowerCase()} reminders',
                     message:
-                        "Add your bills and due dates. Keep track of what's coming up.",
+                        'Add a reminder for each bill so you know when it is '
+                        'due.',
                   )
                 else
                   for (final section in sections) ...[
@@ -811,16 +798,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  CurrencyFormatter.format(bill.amount),
-                  style: GoogleFonts.dmSans(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: colors.textPrimary,
-                  ),
-                ),
                 if (!brief) ...[
-                  const SizedBox(height: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,

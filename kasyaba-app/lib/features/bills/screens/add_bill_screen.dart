@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -10,7 +9,6 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/connectivity/connectivity_service.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/api_providers.dart';
-import '../../../core/utils/bill_schedule.dart';
 import '../../../core/utils/validated_input.dart';
 import '../../../shared/widgets/kasyaba_date_picker.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
@@ -20,9 +18,8 @@ import '../../../shared/widgets/popup_form.dart';
 
 DateTime _dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
 
-/// ─────────────────────────────────────────────────────────────
-///  Add New Bill Screen (Figma Node 42:6794)
-/// ─────────────────────────────────────────────────────────────
+/// Add Reminder: a bill's name and the day it is due. A reminder holds no
+/// amount and moves no money; what was paid is recorded in Activity.
 class AddBillScreen extends ConsumerStatefulWidget {
   final String? initialName;
 
@@ -35,52 +32,9 @@ class AddBillScreen extends ConsumerStatefulWidget {
 class _AddBillScreenState extends ConsumerState<AddBillScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
-  final _amountController = TextEditingController();
-
-  /// Empty for a bill that does not end.
-  final _paymentsController = TextEditingController();
 
   DateTime _dueDate = _dateOnly(DateTime.now().add(const Duration(days: 7)));
-  String _repeats = 'Monthly'; // One of [_repeatOptions].
-  String _remindMe = '1 day before';
   bool _isSubmitting = false;
-
-  static const List<String> _repeatOptions = [
-    'Monthly',
-    'Weekly',
-    'Every 2 weeks',
-    'Once',
-  ];
-  static const List<String> _remindOptions = [
-    'On the day',
-    '1 day before',
-    '3 days before',
-    '1 week before',
-  ];
-  static const Map<String, int> _remindLeadDays = {
-    'On the day': 0,
-    '1 day before': 1,
-    '3 days before': 3,
-    '1 week before': 7,
-  };
-
-  /// How the chosen repeat is sent to the server.
-  String get _recurrence => switch (_repeats.toLowerCase()) {
-    'once' => 'none',
-    'weekly' => 'weekly',
-    'every 2 weeks' => 'biweekly',
-    _ => 'monthly',
-  };
-
-  int? get _payments {
-    final count = int.tryParse(_paymentsController.text.trim());
-    return _recurrence == 'none' || count == null || count < 1 ? null : count;
-  }
-
-  DateTime? get _lastPayment {
-    final count = _payments;
-    return count == null ? null : lastPaymentDate(_dueDate, _recurrence, count);
-  }
 
   @override
   void initState() {
@@ -93,8 +47,6 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
   @override
   void dispose() {
     _nameController.dispose();
-    _amountController.dispose();
-    _paymentsController.dispose();
     super.dispose();
   }
 
@@ -128,7 +80,7 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
     if (!ref.read(isOnlineProvider)) {
       KasyabaToast.showInfo(
         context,
-        'Creating a bill needs an internet connection.',
+        'Adding a reminder needs an internet connection.',
       );
       return;
     }
@@ -140,31 +92,17 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
       return;
     }
 
-    final amount =
-        double.tryParse(_amountController.text.replaceAll(',', '').trim()) ??
-        0.0;
-    if (amount <= 0) {
-      KasyabaToast.showError(context, 'Please enter a valid bill amount.');
-      return;
-    }
-
     setState(() => _isSubmitting = true);
     try {
       AppHaptics.mediumImpact();
-      final mutator = ref.read(transactionMutatorProvider);
-      await mutator.addBill(
-        name: name,
-        amount: amount,
-        startsOn: _dueDate,
-        recurrence: _recurrence,
-        endsOn: _lastPayment,
-        reminderLeadDays: _remindLeadDays[_remindMe] ?? 1,
-      );
+      await ref
+          .read(transactionMutatorProvider)
+          .addBill(name: name, startsOn: _dueDate, recurrence: 'once');
 
       if (mounted) {
         KasyabaToast.showSuccess(
           context,
-          'Bill reminder saved!',
+          'Reminder saved!',
           subtitle: '$name due ${DateFormat('MMM d').format(_dueDate)}',
         );
         _handleClose();
@@ -175,7 +113,7 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
           context,
           friendlyErrorMessage(
             e,
-            fallback: 'Could not save bill. Please try again.',
+            fallback: 'Could not save the reminder. Please try again.',
           ),
         );
       }
@@ -190,30 +128,17 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
     final isOnline = ref.watch(isOnlineProvider);
 
     return KasyabaPopupForm(
-      title: 'New bill',
+      title: 'New reminder',
       onClose: _handleClose,
       formKey: _formKey,
       children: [
-        PopupAmountCard(
-          fieldKey: const ValueKey('bill-amount'),
-          controller: _amountController,
-          inputFormatters: [currencyAmountInputFormatter],
-          below: Text(
-            'Bill amount',
-            style: GoogleFonts.dmSans(
-              fontSize: 13,
-              color: colors.textSecondary,
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
         PopupRowCard(
-          label: 'Name',
+          label: 'Bill name',
           child: TextField(
             key: const ValueKey('bill-name'),
             controller: _nameController,
             maxLength: kMaxNameLength,
+            autofocus: true,
             textCapitalization: TextCapitalization.sentences,
             style: GoogleFonts.dmSans(
               fontSize: 16,
@@ -223,7 +148,7 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
             decoration: InputDecoration(
               isDense: true,
               counterText: '',
-              hintText: 'Type a name',
+              hintText: 'e.g. Electricity',
               hintStyle: GoogleFonts.dmSans(
                 fontSize: 16,
                 color: colors.textSecondary,
@@ -232,12 +157,11 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
           ),
         ),
         const SizedBox(height: 14),
-
-        // ── Due Date Card (Node 11:1530) ────────────────────────────
         GestureDetector(
+          key: const ValueKey('bill-due-date'),
           behavior: HitTestBehavior.opaque,
           onTap: _pickDueDate,
-          child: _buildInputRowCard(
+          child: PopupRowCard(
             label: 'Due date',
             child: Text(
               DateFormat(
@@ -254,190 +178,34 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
           ),
         ),
         const SizedBox(height: 14),
-
-        // ── REPEATS Section (Node 11:1535) ──────────────────────────
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'REPEATS',
-              style: GoogleFonts.dmSans(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.0,
-                color: colors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 10,
-              children: _repeatOptions.map((opt) {
-                final isSelected = _repeats == opt;
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    AppHaptics.selectionClick();
-                    setState(() => _repeats = opt);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 17,
-                      vertical: 11,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? colors.primaryButton
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(22),
-                      border: isSelected
-                          ? null
-                          : Border.all(
-                              color: colors.icon.withValues(alpha: 0.4),
-                              width: 1,
-                            ),
-                    ),
-                    child: Text(
-                      opt,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: isSelected
-                            ? colors.onPrimaryButton
-                            : colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-
-        // A loan or installment ends after a number of payments; most bills
-        // do not end.
-        if (_recurrence != 'none') ...[
-          PopupRowCard(
-            label: 'Payments',
-            child: TextField(
-              key: const ValueKey('bill-payments'),
-              controller: _paymentsController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(3),
-              ],
-              onChanged: (_) => setState(() {}),
-              style: GoogleFonts.dmSans(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary,
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'No end',
-                hintStyle: GoogleFonts.dmSans(
-                  fontSize: 16,
-                  color: colors.textSecondary,
-                ),
-              ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text(
+            'A reminder does not take money from your budget. When you pay, '
+            'record it as an expense in Activity.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.dmSans(
+              fontSize: 13,
+              height: 1.4,
+              color: colors.textSecondary,
             ),
           ),
-          if (_lastPayment != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-              child: Text(
-                'Last payment: ${DateFormat('MMM d, yyyy').format(_lastPayment!)}.',
-                style: GoogleFonts.dmSans(
-                  fontSize: 12.5,
-                  color: colors.textSecondary,
-                ),
-              ),
-            ),
-          const SizedBox(height: 14),
-        ],
-
-        // ── REMIND ME Section (Node 11:1545) ────────────────────────
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'REMIND ME',
-              style: GoogleFonts.dmSans(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.0,
-                color: colors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 10,
-              children: _remindOptions.map((opt) {
-                final isSelected = _remindMe == opt;
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    AppHaptics.selectionClick();
-                    setState(() => _remindMe = opt);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 11,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? colors.primaryButton
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(22),
-                      border: isSelected
-                          ? null
-                          : Border.all(
-                              color: colors.icon.withValues(alpha: 0.4),
-                              width: 1,
-                            ),
-                    ),
-                    child: Text(
-                      opt,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: isSelected
-                            ? colors.onPrimaryButton
-                            : colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
         ),
-        const SizedBox(height: 14),
-
-        const SizedBox(height: 10),
-
+        const SizedBox(height: 18),
         if (!isOnline) ...[
           const NeedsInternetNotice(
             message:
-                'Creating a bill needs an internet connection. Bills are generated on the server.',
+                'Adding a reminder needs an internet connection. Reminders are '
+                'kept on the server.',
           ),
           const SizedBox(height: 12),
         ],
-
-        // ── CTA Button (Node 11:1570) ───────────────────────────────
         PillButton(
-          label: 'Save bill',
+          label: 'Save reminder',
           onPressed: _isSubmitting || !isOnline ? null : _handleSave,
           isLoading: _isSubmitting,
         ),
       ],
     );
   }
-
-  Widget _buildInputRowCard({required String label, required Widget child}) =>
-      PopupRowCard(label: label, child: child);
 }

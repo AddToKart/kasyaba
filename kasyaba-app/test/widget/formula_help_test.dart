@@ -18,7 +18,7 @@ void main() {
 
     expect(find.text('Personal spending'), findsOneWidget);
     expect(find.text('What you can spend until payday.'), findsOneWidget);
-    expect(find.text('Personal spending money \u2212 what you spent'), findsOneWidget);
+    expect(find.text('Money in Personal spending \u2212 what you spent'), findsOneWidget);
   });
 
   testWidgets('"How we calculate" lists every formula and can be searched', (

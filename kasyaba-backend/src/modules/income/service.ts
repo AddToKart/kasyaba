@@ -1,5 +1,6 @@
 import { prisma } from '../../config/database';
 import { ledgerDay } from '../../lib/ledger-time';
+import { ESTIMATE_SOURCE } from '../../lib/estimate';
 import { ConflictError, NotFoundError } from '../../lib/errors';
 import { Prisma } from '@prisma/client';
 import { parseDateOnlyEnd, parseDateOnlyStart, parseTransactionDate } from '../../lib/transaction-dates';
@@ -35,14 +36,15 @@ async function assertAccountOwned(userId: string, accountId: string, activeOnly 
 }
 
 export async function listIncome(userId: string, query: Record<string, any>) {
-  const where: any = { userId };
+  // The estimate from quick setup is not income.
+  const where: any = { userId, source: { not: ESTIMATE_SOURCE } };
 
   if (query.from || query.to) {
     where.receivedAt = {};
     if (query.from) where.receivedAt.gte = parseDateOnlyStart(query.from);
     if (query.to) where.receivedAt.lte = parseDateOnlyEnd(query.to);
   }
-  if (query.source) where.source = { contains: query.source, mode: 'insensitive' };
+  if (query.source) where.source = { contains: query.source, mode: 'insensitive', not: ESTIMATE_SOURCE };
   if (query.accountId) where.accountId = query.accountId;
 
   const page = query.page || 1;
@@ -97,20 +99,29 @@ export async function createIncome(userId: string, input: CreateIncomeInput) {
       (buckets.find((b) => b.kind === 'wants') ?? buckets.find((b) => b.kind === 'savings'))!.key;
   }
 
+  const status = inferTransactionStatus(receivedAt, input.status);
   try {
-    return await prisma.incomeEntry.create({
-      data: {
-        userId,
-        accountId,
-        bucketKey,
-        amount: input.amount,
-        source: input.source,
-        receivedAt,
-        status: inferTransactionStatus(receivedAt, input.status),
-        notes: input.notes,
-        clientMutationId: input.clientMutationId,
-      },
-      select: incomeSelect(),
+    return await prisma.$transaction(async (tx) => {
+      const created = await tx.incomeEntry.create({
+        data: {
+          userId,
+          accountId,
+          bucketKey,
+          amount: input.amount,
+          source: input.source,
+          receivedAt,
+          status,
+          notes: input.notes,
+          clientMutationId: input.clientMutationId,
+        },
+        select: incomeSelect(),
+      });
+      // The first real salary replaces the estimate from quick setup, so the
+      // same money is never counted twice. Only money that has arrived does.
+      if (input.replacesEstimate && status === 'posted' && bucketKey) {
+        await tx.incomeEntry.deleteMany({ where: { userId, source: ESTIMATE_SOURCE } });
+      }
+      return created;
     });
   } catch (error) {
     if (

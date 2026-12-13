@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { ESTIMATE_SOURCE } from '../../lib/estimate';
 import { prisma } from '../../config/database';
 import { pesos, toDecimalOrZero } from '../../lib/decimal';
 import { daysBetween } from '../../lib/dates';
@@ -128,7 +129,7 @@ export async function computeSnapshot(
   ] = await Promise.all([
     Promise.all([
       prisma.incomeEntry.aggregate({
-        where: { userId, status: 'posted', receivedAt: { gte: monthStart, lte: now } },
+        where: { userId, status: 'posted', source: { not: ESTIMATE_SOURCE }, receivedAt: { gte: monthStart, lte: now } },
         _sum: { amount: true },
       }),
       prisma.expenseEntry.aggregate({
@@ -162,7 +163,7 @@ export async function computeSnapshot(
     // The health score looks at the last 30 days.
     Promise.all([
       prisma.incomeEntry.aggregate({
-        where: { userId, status: 'posted', receivedAt: { gt: thirtyDaysAgo, lte: now } },
+        where: { userId, status: 'posted', source: { not: ESTIMATE_SOURCE }, receivedAt: { gt: thirtyDaysAgo, lte: now } },
         _sum: { amount: true },
       }),
       prisma.expenseEntry.aggregate({
@@ -197,7 +198,7 @@ export async function computeSnapshot(
       : Promise.all([
           prisma.incomeEntry.groupBy({
             by: ['accountId'],
-            where: { userId, accountId: { in: accountIds }, status: 'posted', receivedAt: { lte: now } },
+            where: { userId, accountId: { in: accountIds }, status: 'posted', source: { not: ESTIMATE_SOURCE }, receivedAt: { lte: now } },
             _sum: { amount: true },
           }),
           prisma.expenseEntry.groupBy({
@@ -248,10 +249,8 @@ export async function computeSnapshot(
   const plannedIncomeTotal = plannedIncome
     .filter((e) => !(hasPay && PAY_SOURCE_PATTERN.test(e.source)))
     .reduce((sum, e) => sum.plus(toDecimalOrZero(e.amount)), new Decimal(0));
-  const unpaidBillsTotal = unpaidBills.reduce(
-    (sum, b) => sum.plus(toDecimalOrZero(b.amount)),
-    new Decimal(0),
-  );
+  // Bills are reminders: they hold no money, so none is taken off the month.
+  const unpaidBillsTotal = new Decimal(0);
   const plannedExpensesTotal = toDecimalOrZero(plannedExpenseAgg._sum.amount);
 
   const goalSavings = goalSavingsForPaydays(
@@ -478,7 +477,6 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
 
       const billsInfo = unpaidBills.map((b) => ({
         name: b.name,
-        amount: toDecimalOrZero(b.amount).toFixed(2),
         dueDate: formatZonedDate(b.dueDate, timeZone),
       }));
 
@@ -489,7 +487,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
         type: 'low_balance',
         severity: projectedBalance.lt(0) ? 'critical' : 'warning',
         title: projectedBalance.lt(0) ? 'Month end is below zero' : 'Month end is below your minimum',
-        message: `By the end of the month you will have ${pesos(projectedBalance)} after your bills, goal savings and planned spending. Your minimum is ${pesos(minThreshold)}.`,
+        message: `By the end of the month you will have ${pesos(projectedBalance)} after your goal savings and planned spending. Your minimum is ${pesos(minThreshold)}.`,
         reasonData: {
           projectedBalance: projectedBalance.toNumber(),
           minThreshold: minThreshold.toNumber(),
@@ -512,7 +510,7 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
         type: 'month_end',
         severity: 'warning',
         title: 'Month end is short',
-        message: `Money now + pay coming + other income − bills − goal savings − planned spending comes to ${pesos(projectedBalance)} by the end of the month.`,
+        message: `Money now + pay coming + other income − goal savings − planned spending comes to ${pesos(projectedBalance)} by the end of the month.`,
         reasonData: { predictedMonthEndBalance: projectedBalance.toNumber() },
         effectiveDate: now,
         deduplicationKey: key,
@@ -630,7 +628,9 @@ export async function generateAlertsFromSnapshot(userId: string): Promise<void> 
       type: 'bill_due',
       severity: daysUntilDue <= 1 ? 'warning' : 'info',
       title: `Bill due ${daysUntilDue === 0 ? 'today' : `in ${daysUntilDue} days`}`,
-      message: `"${bill.name}" of ${pesos(billAmount)} is due on ${dueDateStr}.`,
+      message: billAmount.gt(0)
+        ? `"${bill.name}" of ${pesos(billAmount)} is due on ${dueDateStr}.`
+        : `"${bill.name}" is due on ${dueDateStr}.`,
       reasonData: {
         billName: bill.name,
         amount: billAmount,

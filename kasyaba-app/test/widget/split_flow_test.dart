@@ -29,50 +29,19 @@ List<Override> _data(Map<String, dynamic> split, {List<BillItem>? bills}) =>
 QaHttpResponse _ok(Object? data) =>
     QaHttpResponse.ok(<String, dynamic>{'data': data});
 
-Future<void> _addBill(
-  WidgetTester tester, {
-  required int row,
-  required String name,
-  required String amount,
-  required int day,
-}) async {
-  await tester.tap(find.byKey(const ValueKey('setup-add-bill')));
-  await qaSettle(tester);
-  await tester.enterText(find.byKey(ValueKey('setup-bill-name-$row')), name);
-  await tester.enterText(
-    find.byKey(ValueKey('setup-bill-amount-$row')),
-    amount,
-  );
-  await tester.pump();
-  await tester.tap(find.byKey(ValueKey('setup-bill-day-$row')));
-  await qaSettle(tester);
-  await tester.tap(find.byKey(ValueKey('due-day-$day')));
-  await qaSettle(tester);
-}
-
 void main() {
   testWidgets('Home lists what is left of each part this month', (tester) async {
     final json = qaSplitJson(wantsLeft: 1700);
-    // The ₱65,000 of bills is paid: nothing is in the part or held for it.
+    // The ₱65,000 for recurring bills was spent: none of it is left.
     final needs = (json['buckets'] as List).first as Map;
     needs['balance'] = 0;
-    needs['reserved'] = 0;
-    final now = DateTime.now();
+    needs['spent'] = 65000;
+    final wants = (json['buckets'] as List).last as Map;
+    wants['balance'] = 1700;
     await QaHarness().pumpScreen(
       tester,
       const DashboardScreen(),
-      overrides: qaDefaultDataOverrides(
-        split: SplitSummary.fromJson(json),
-        bills: [
-          BillItem(
-            id: 'rent',
-            name: 'Rent',
-            amount: 65000,
-            dueDate: DateTime(now.year, now.month, 1),
-            status: 'paid',
-          ),
-        ],
-      ),
+      overrides: qaDefaultDataOverrides(split: SplitSummary.fromJson(json)),
       viewport: const Size(390, 2000),
     );
     await qaSettle(tester);
@@ -80,14 +49,15 @@ void main() {
     String text(String key) =>
         tester.widget<Text>(find.byKey(ValueKey(key))).data!;
     expect(find.text('Your money this month'), findsOneWidget);
-    expect(find.byKey(const ValueKey('money-bills-paid')), findsOneWidget);
+    // Left is what the part holds; the total adds what was spent from it.
     expect(text('money-left-needs'), '₱0.00');
     expect(text('money-total-needs'), '₱65,000.00');
     expect(text('money-left-savings'), '₱25,000.00');
+    expect(text('money-total-savings'), '₱25,000.00');
     expect(text('money-left-wants'), '₱1,700.00');
-    // ₱0 + ₱25,000 + ₱1,700 of the ₱100,000 pay.
+    expect(text('money-total-wants'), '₱10,500.00');
     expect(text('money-left-total'), '₱26,700.00');
-    expect(text('money-total-total'), '₱100,000.00');
+    expect(text('money-total-total'), '₱100,500.00');
 
     // The eye hides these too.
     await tester.tap(find.byKey(const ValueKey('left-to-spend-visibility')));
@@ -176,15 +146,19 @@ void main() {
       expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
     });
 
-    group('adding the salary by hand', () {
-      Future<void> pumpIncome(WidgetTester tester, QaHarness harness) async {
+    group('adding income in Activity', () {
+      Future<void> pumpIncome(
+        WidgetTester tester,
+        QaHarness harness, {
+        bool estimate = false,
+      }) async {
         final database = AppDatabase(NativeDatabase.memory());
         addTearDown(database.close);
         await harness.pumpScreen(
           tester,
           const AddTransactionScreen(),
           overrides: [
-            ..._data(qaSplitJson()),
+            ..._data(qaSplitJson(estimate: estimate)),
             databaseProvider.overrideWithValue(database),
             cacheServiceProvider.overrideWithValue(CacheService(database)),
           ],
@@ -205,89 +179,219 @@ void main() {
         await qaSettle(tester);
       }
 
-      testWidgets('a salary is split like the monthly pay', (tester) async {
-        final harness = QaHarness();
-        await pumpIncome(tester, harness);
+      Future<void> amount(WidgetTester tester, String value) async {
         await tester.enterText(
           find.byKey(const ValueKey('transaction-amount')),
-          '60000',
+          value,
         );
         await tester.pump();
+      }
 
-        // Only the three parts are listed; there is no separate "split" choice
-        // and none of them is picked: a salary is split by the percentages.
+      Future<void> place(WidgetTester tester, String part, String value) async {
+        await tester.enterText(find.byKey(ValueKey('allocate-$part')), value);
+        await tester.pump();
+      }
+
+      PillButton save(WidgetTester tester) => tester.widget<PillButton>(
+        find.widgetWithText(PillButton, 'Save income'),
+      );
+
+      String status(WidgetTester tester) =>
+          tester.widget<Text>(find.byKey(const ValueKey('allocate-status'))).data!;
+
+      testWidgets('income is placed part by part, with no automatic split', (
+        tester,
+      ) async {
+        final harness = QaHarness();
+        await pumpIncome(tester, harness);
+        await amount(tester, '60000');
+
+        // One field for each part and nothing placed for you.
         expect(find.byKey(const ValueKey('destination-split')), findsNothing);
-        expect(find.text('Split it like my monthly pay'), findsNothing);
+        expect(find.byKey(const ValueKey('destination-pay-note')), findsNothing);
         for (final key in ['needs', 'savings', 'wants']) {
-          expect(find.byKey(ValueKey('destination-$key')), findsOneWidget);
+          expect(find.byKey(ValueKey('allocate-$key')), findsOneWidget);
+          expect(
+            tester
+                .widget<TextField>(find.byKey(ValueKey('allocate-$key')))
+                .controller!
+                .text,
+            isEmpty,
+            reason: key,
+          );
         }
-        expect(
-          find.byKey(const ValueKey('destination-pay-note')),
-          findsOneWidget,
-        );
+        expect(status(tester), '₱60,000.00 left to place.');
+        expect(save(tester).onPressed, isNull);
+
+        await place(tester, 'needs', '30000');
+        await place(tester, 'savings', '20000');
+        expect(status(tester), '₱10,000.00 left to place.');
+        expect(save(tester).onPressed, isNull);
+        await place(tester, 'wants', '10000');
+        expect(status(tester), 'Every peso has a place.');
+        expect(save(tester).onPressed, isNotNull);
+
         await tester.tap(find.widgetWithText(PillButton, 'Save income'));
         await tester.pumpAndSettle(const Duration(seconds: 5));
 
-        final sent = harness.adapter.calls('POST', '/allocation/pay').single;
-        expect(sent.jsonBody!['amount'], '60000.00');
+        // Each part gets its own entry; the total is the amount typed.
+        expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
+        final sent = harness.adapter
+            .calls('POST', '/income')
+            .map((call) => call.jsonBody!)
+            .toList();
+        expect({for (final body in sent) body['bucketKey']: body['amount']}, {
+          'needs': '30000.00',
+          'savings': '20000.00',
+          'wants': '10000.00',
+        });
+        // No estimate to replace, so none is asked for.
+        expect(sent.every((body) => !body.containsKey('replacesEstimate')), true);
+      });
+
+      testWidgets('Rest puts what is left in a part', (tester) async {
+        final harness = QaHarness();
+        await pumpIncome(tester, harness);
+        await amount(tester, '500');
+        await place(tester, 'needs', '100');
+        await tester.tap(find.byKey(const ValueKey('allocate-rest-wants')));
+        await tester.pump();
+
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const ValueKey('allocate-wants')))
+              .controller!
+              .text,
+          '400',
+        );
+        expect(status(tester), 'Every peso has a place.');
+        expect(save(tester).onPressed, isNotNull);
+        // Nothing is left to place, so there is no more Rest.
+        expect(find.byKey(const ValueKey('allocate-rest-wants')), findsNothing);
+      });
+
+      testWidgets('placing more than the income is refused', (tester) async {
+        final harness = QaHarness();
+        await pumpIncome(tester, harness);
+        await amount(tester, '100');
+        await place(tester, 'needs', '150');
+
+        expect(status(tester), 'Over by ₱50.00.');
+        expect(save(tester).onPressed, isNull);
         expect(harness.adapter.calls('POST', '/income'), isEmpty);
       });
 
-      testWidgets('a part tapped for a salary gets all of it, and can be undone', (
+      testWidgets('the first real salary replaces the estimate, once', (
         tester,
       ) async {
         final harness = QaHarness();
-        await pumpIncome(tester, harness);
-        await tester.enterText(
-          find.byKey(const ValueKey('transaction-amount')),
-          '500',
-        );
-        await tester.pump();
-        await tester.tap(find.byKey(const ValueKey('destination-savings')));
-        await tester.pump();
-        expect(
-          find.byKey(const ValueKey('destination-pay-note')),
-          findsNothing,
-        );
-        // Tapping it again takes the salary back to the split.
-        await tester.tap(find.byKey(const ValueKey('destination-savings')));
-        await tester.pump();
-        expect(
-          find.byKey(const ValueKey('destination-pay-note')),
-          findsOneWidget,
-        );
-        await tester.tap(find.byKey(const ValueKey('destination-savings')));
-        await tester.pump();
+        await pumpIncome(tester, harness, estimate: true);
+        await amount(tester, '100000');
+
+        final replace = find.byKey(const ValueKey('replace-estimate'));
+        expect(replace, findsOneWidget);
+        expect(tester.widget<Switch>(replace).value, isTrue);
+
+        await place(tester, 'needs', '65000');
+        await place(tester, 'savings', '25000');
+        await place(tester, 'wants', '10000');
         await tester.tap(find.widgetWithText(PillButton, 'Save income'));
         await tester.pumpAndSettle(const Duration(seconds: 5));
 
-        expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
-        final sent = harness.adapter.calls('POST', '/income').single.jsonBody!;
-        expect(sent['bucketKey'], 'savings');
+        final sent = harness.adapter
+            .calls('POST', '/income')
+            .map((call) => call.jsonBody!)
+            .toList();
+        expect(sent, hasLength(3));
+        // Only the first entry asks the server to drop the estimate.
+        expect(sent.where((b) => b['replacesEstimate'] == true), hasLength(1));
+        expect(sent.first['replacesEstimate'], true);
       });
 
-      testWidgets('other income goes to Personal spending unless a part is tapped', (
-        tester,
-      ) async {
+      testWidgets('the switch can be turned off for extra money', (tester) async {
         final harness = QaHarness();
-        await pumpIncome(tester, harness);
-        await tester.tap(find.text('Freelance'));
+        await pumpIncome(tester, harness, estimate: true);
+        await amount(tester, '800');
+        await tester.tap(find.byKey(const ValueKey('replace-estimate')));
         await tester.pump();
-        await tester.enterText(
-          find.byKey(const ValueKey('transaction-amount')),
-          '800',
-        );
-        await tester.pump();
-        expect(
-          find.byKey(const ValueKey('destination-pay-note')),
-          findsNothing,
-        );
+        await place(tester, 'wants', '800');
         await tester.tap(find.widgetWithText(PillButton, 'Save income'));
         await tester.pumpAndSettle(const Duration(seconds: 5));
 
-        expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
         final sent = harness.adapter.calls('POST', '/income').single.jsonBody!;
         expect(sent['bucketKey'], 'wants');
+        expect(sent.containsKey('replacesEstimate'), isFalse);
+      });
+
+      testWidgets('other income never replaces the estimate', (tester) async {
+        final harness = QaHarness();
+        await pumpIncome(tester, harness, estimate: true);
+        await tester.tap(find.text('Freelance'));
+        await tester.pump();
+        await amount(tester, '800');
+
+        expect(find.byKey(const ValueKey('replace-estimate')), findsNothing);
+        await place(tester, 'wants', '800');
+        await tester.tap(find.widgetWithText(PillButton, 'Save income'));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+        final sent = harness.adapter.calls('POST', '/income').single.jsonBody!;
+        expect(sent.containsKey('replacesEstimate'), isFalse);
+      });
+
+      testWidgets('a save that stops part-way does not add a part twice', (
+        tester,
+      ) async {
+        final harness = QaHarness();
+        await pumpIncome(tester, harness, estimate: true);
+        var incomeCalls = 0;
+        harness.adapter.responder = (request) {
+          if (request.path == '/auth/me') {
+            return _ok(harness.adapter.authProfile);
+          }
+          if (request.path == '/income' && request.isPost) {
+            incomeCalls++;
+            // The second part fails the first time round.
+            if (incomeCalls == 2) {
+              return const QaHttpResponse(
+                statusCode: 400,
+                payload: <String, dynamic>{
+                  'error': <String, dynamic>{
+                    'code': 'VALIDATION_ERROR',
+                    'message': 'No',
+                  },
+                },
+              );
+            }
+          }
+          return _ok(<String, dynamic>{});
+        };
+        await amount(tester, '1000');
+        await place(tester, 'needs', '600');
+        await place(tester, 'wants', '400');
+        await tester.tap(find.widgetWithText(PillButton, 'Save income'));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+        // The error message covers the button until it fades.
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+        expect(save(tester).onPressed, isNotNull);
+        await tester.tap(find.widgetWithText(PillButton, 'Save income'));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+
+        final sent = harness.adapter
+            .calls('POST', '/income')
+            .map((call) => call.jsonBody!)
+            .toList();
+        // needs once, wants twice (failed, then saved): never needs again.
+        expect(sent.where((b) => b['bucketKey'] == 'needs'), hasLength(1));
+        expect(sent.where((b) => b['bucketKey'] == 'wants'), hasLength(2));
+        expect(sent.where((b) => b['replacesEstimate'] == true), hasLength(1));
+      });
+
+      testWidgets('there is no switch once a real salary is in', (tester) async {
+        final harness = QaHarness();
+        await pumpIncome(tester, harness);
+        await amount(tester, '800');
+        expect(find.byKey(const ValueKey('replace-estimate')), findsNothing);
       });
     });
 
@@ -369,129 +473,6 @@ void main() {
   });
 
   group('Quick setup', () {
-    testWidgets('pay, bills, then percents that must reach 100', (
-      tester,
-    ) async {
-      final harness = QaHarness();
-      final router = GoRouter(
-        routes: [
-          GoRoute(path: '/', builder: (_, _) => const SetupScreen()),
-          GoRoute(path: '/dashboard', builder: (_, _) => const Text('home')),
-        ],
-      );
-      addTearDown(router.dispose);
-      await harness.pumpScreen(
-        tester,
-        MaterialApp.router(routerConfig: router),
-        overrides: _data(qaSplitJson()),
-        viewport: _tall,
-      );
-      harness.adapter.responder = (request) {
-        if (request.path == '/auth/me') return _ok(harness.adapter.authProfile);
-        if (request.path == '/bill-templates' && !request.isPost) {
-          return _ok(<dynamic>[]);
-        }
-        return _ok(<String, dynamic>{});
-      };
-
-      await tester.tap(find.text('Employee'));
-      await tester.pump();
-      await tester.tap(find.text('Continue'));
-      await qaSettle(tester);
-
-      await tester.enterText(
-        find.byKey(const ValueKey('setup-monthly-pay')),
-        '100000',
-      );
-      await tester.pump();
-      await tester.tap(find.text('Continue'));
-      await qaSettle(tester);
-
-      await _addBill(tester, row: 0, name: 'Rent', amount: '65000', day: 5);
-      expect(find.text('Every 5th'), findsOneWidget);
-      await tester.tap(find.text('Continue'));
-      await qaSettle(tester);
-
-      // Bills is worked out from the bill and cannot be typed in.
-      expect(find.text('QUESTION 4 OF 4'), findsOneWidget);
-      expect(find.text('Split what is left'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('setup-meaning-needs')),
-        findsOneWidget,
-      );
-      final bills = find.byKey(const ValueKey('setup-percent-needs'));
-      expect(tester.widget<Text>(bills).data, '65%');
-
-      Future<void> percent(String key, String value) async {
-        await tester.enterText(
-          find.byKey(ValueKey('setup-percent-$key')),
-          value,
-        );
-        await tester.pump();
-      }
-
-      await percent('savings', '25');
-      await tester.tap(find.text('Finish setup'));
-      await qaSettle(tester);
-      expect(find.text('Make the total 100% to continue.'), findsOneWidget);
-
-      await percent('wants', '11');
-      expect(find.text('OVER BY'), findsOneWidget);
-      expect(find.text('₱1,000.00 (1%)'), findsOneWidget);
-      expect(
-        find.text(
-          '₱101,000.00 out of ₱100,000.00. Lower Savings or Personal spending '
-          'by 1% so it adds up to 100%.',
-        ),
-        findsOneWidget,
-      );
-
-      await percent('wants', '10');
-      expect(find.text('ALL SET'), findsOneWidget);
-      expect(
-        find.text('₱100,000.00 out of ₱100,000.00. Every peso has a place.'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Finish setup'));
-      await qaSettle(tester);
-      expect(find.text('Open my dashboard'), findsOneWidget);
-      // Nothing is saved until the last page.
-      expect(harness.adapter.calls('PUT', '/allocation'), isEmpty);
-
-      // Nothing is asked here any more: whether the pay came is answered on
-      // Home, and bills due earlier stay unpaid until marked in Bills.
-      expect(find.textContaining('Did you get your'), findsNothing);
-      expect(find.textContaining('Due earlier this month'), findsNothing);
-      expect(find.byKey(const ValueKey('setup-got-paid')), findsNothing);
-
-      await tester.tap(find.text('Open my dashboard'));
-      await tester.pumpAndSettle(const Duration(seconds: 5));
-      expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
-
-      final plan = harness.adapter.calls('PUT', '/allocation').single.jsonBody!;
-      expect(plan['monthlyIncome'], '100000.00');
-      expect(
-        [for (final part in plan['buckets'] as List) part['percent']],
-        [65, 25, 10],
-      );
-      final bill = harness.adapter
-          .calls('POST', '/bill-templates')
-          .single
-          .jsonBody!;
-      expect(bill['name'], 'Rent');
-      expect(bill['dayOfMonth'], 5);
-      // A due day that already passed is done, not overdue: only the next due
-      // date is recorded, never one before today.
-      final startsOn = DateTime.parse(bill['startsOn'].toString());
-      final now = DateTime.now();
-      expect(startsOn.isBefore(DateTime(now.year, now.month, now.day)), isFalse);
-      expect(plan['payday'], 30);
-      expect(
-        [for (final part in plan['buckets'] as List) part['name']],
-        ['Recurring bills', 'Savings', 'Personal spending'],
-      );
-    });
-
     testWidgets('someone not working or studying cannot use the app', (
       tester,
     ) async {
@@ -522,96 +503,6 @@ void main() {
       await tester.tap(find.text('Go back'));
       await qaSettle(tester);
       expect(harness.storage.values['access_token'], isNull);
-    });
-
-    testWidgets('having no monthly bills goes on to the split', (
-      tester,
-    ) async {
-      final harness = QaHarness();
-      await harness.pumpScreen(
-        tester,
-        const SetupScreen(),
-        overrides: _data(qaSplitJson()),
-        viewport: _tall,
-      );
-      final none = find.byKey(const ValueKey('setup-no-bills'));
-
-      await tester.tap(find.text('Employee'));
-      await tester.pump();
-      await tester.tap(find.text('Continue'));
-      await qaSettle(tester);
-      await tester.enterText(
-        find.byKey(const ValueKey('setup-monthly-pay')),
-        '10000',
-      );
-      await tester.pump();
-      await tester.tap(find.text('Continue'));
-      await qaSettle(tester);
-      await tester.tap(none);
-      await qaSettle(tester);
-
-      expect(find.text('QUESTION 4 OF 4'), findsOneWidget);
-      expect(
-        find.textContaining('You have no monthly bills.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('a half-filled bill is not let through', (tester) async {
-      final harness = QaHarness();
-      await harness.pumpScreen(
-        tester,
-        const SetupScreen(),
-        overrides: _data(qaSplitJson()),
-        viewport: _tall,
-      );
-      harness.adapter.responder = (request) {
-        if (request.path == '/auth/me') return _ok(harness.adapter.authProfile);
-        return _ok(<dynamic>[]);
-      };
-
-      await tester.tap(find.text('Employee'));
-      await tester.pump();
-      await tester.tap(find.text('Continue'));
-      await qaSettle(tester);
-      // Pay day is no longer asked: it is the 30th.
-      expect(
-        find.text('Which day of the month do you get it?'),
-        findsNothing,
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('setup-monthly-pay')),
-        '10000',
-      );
-      await tester.pump();
-      await tester.tap(find.text('Continue'));
-      await qaSettle(tester);
-
-      await tester.tap(find.byKey(const ValueKey('setup-add-bill')));
-      await qaSettle(tester);
-      expect(find.text('Type a name'), findsOneWidget);
-      expect(find.text('Every 1st'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const ValueKey('setup-bill-amount-0')),
-        '500',
-      );
-      await tester.pump();
-      expect(
-        find.text('Give each bill a name and an amount.'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Continue'));
-      await qaSettle(tester);
-      expect(find.text('What are your monthly bills?'), findsOneWidget);
-
-      // Removed from the due day sheet.
-      await tester.tap(find.byKey(const ValueKey('setup-bill-day-0')));
-      await qaSettle(tester);
-      await tester.tap(find.byKey(const ValueKey('setup-bill-remove')));
-      await qaSettle(tester);
-      expect(find.text('Type a name'), findsNothing);
-      expect(find.text('Give each bill a name and an amount.'), findsNothing);
-      expect(tester.takeException(), isNull);
     });
   });
 
@@ -711,7 +602,7 @@ void main() {
       expect(sent.containsKey('coverFrom'), isFalse);
     });
 
-    testWidgets('the split page explains each part and can add one', (
+    testWidgets('the split page explains each part and has no Add Part', (
       tester,
     ) async {
       final harness = QaHarness();
@@ -740,24 +631,26 @@ void main() {
       );
       await tester.pump();
       await next();
-      await next();
 
-      expect(
-        find.text(
-          'You have no monthly bills. Split your pay between Savings and '
-          'Personal spending so the total is 100%.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Split your pay'), findsOneWidget);
       for (final gone in [
         'Set from your bills',
         'Set aside',
         'Free to spend',
-        'Choose where each category comes from',
         'Where do you keep your savings?',
         'Tap a part to rename it.',
       ]) {
         expect(find.text(gone), findsNothing, reason: gone);
+      }
+      // The three parts are fixed: none can be added or removed.
+      expect(find.byKey(const ValueKey('setup-add-part')), findsNothing);
+      expect(find.byTooltip('Remove Family'), findsNothing);
+      for (final name in [
+        'Recurring bills',
+        'Savings',
+        'Personal spending',
+      ]) {
+        expect(find.text(name), findsWidgets, reason: name);
       }
       await tester.tap(find.byKey(const ValueKey('setup-meaning-savings')));
       await qaSettle(tester);
@@ -767,23 +660,10 @@ void main() {
       );
       await tester.tap(find.text('Got it'));
       await qaSettle(tester);
-
-      await tester.tap(find.byKey(const ValueKey('setup-add-part')));
-      await qaSettle(tester);
-      await tester.enterText(
-        find.byKey(const ValueKey('setup-part-name')),
-        'Family',
-      );
-      await tester.tap(find.text('Add'));
-      await qaSettle(tester);
-      expect(find.text('Family'), findsOneWidget);
-      await tester.tap(find.byTooltip('Remove Family'));
-      await qaSettle(tester);
-      expect(find.text('Family'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a new monthly pay replaces the one filled in', (
+    testWidgets('editing after a real salary: the new split waits for payday', (
       tester,
     ) async {
       final harness = QaHarness();
@@ -800,7 +680,6 @@ void main() {
       addTearDown(router.dispose);
       harness.adapter.responder = (request) {
         if (request.path == '/auth/me') return _ok(harness.adapter.authProfile);
-        if (request.path == '/bill-templates') return _ok(<dynamic>[]);
         return _ok(<String, dynamic>{});
       };
       await harness.pumpScreen(
@@ -811,6 +690,8 @@ void main() {
       );
       await qaSettle(tester);
 
+      expect(find.text('EDIT MY SETUP'), findsOneWidget);
+      expect(find.text('What is your monthly income?'), findsOneWidget);
       final field = find.byKey(const ValueKey('setup-monthly-pay'));
       String text() => tester.widget<TextField>(field).controller!.text;
       expect(text(), '100,000.00');
@@ -823,88 +704,99 @@ void main() {
 
       await tester.tap(find.text('Continue'));
       await qaSettle(tester);
-      await tester.tap(find.text('Continue'));
-      await qaSettle(tester);
+      expect(find.text('STEP 2 OF 2'), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey('setup-percent-savings')),
-        '90',
+        '30',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-percent-wants')),
+        '5',
       );
       await tester.pump();
       await tester.tap(find.text('Review changes'));
       await qaSettle(tester);
-      expect(
-        find.textContaining('This month’s pay becomes ₱120,000.00'),
-        findsOneWidget,
-      );
+
+      expect(find.text('Check your changes'), findsOneWidget);
+      expect(find.byKey(const ValueKey('setup-review-note')), findsOneWidget);
+      expect(find.textContaining('starts on your next payday'), findsOneWidget);
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle(const Duration(seconds: 5));
 
       final plan = harness.adapter.calls('PUT', '/allocation').single.jsonBody!;
       expect(plan['monthlyIncome'], '120000.00');
-      expect(plan['startNow'], true);
-      // The pay already in follows, so Home shows the new figure.
-      final pay = harness.adapter
-          .calls('POST', '/allocation/pay')
-          .single
-          .jsonBody!;
-      expect(pay['amount'], '120000.00');
+      // Setup never writes a salary: income is added in Activity.
+      expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
+      expect(harness.adapter.calls('POST', '/income'), isEmpty);
     });
 
-    testWidgets(
-      'editing the setup in a period with no pay in does not make one up',
-      (tester) async {
-        final harness = QaHarness();
-        final router = GoRouter(
-          initialLocation: '/edit',
-          routes: [
-            GoRoute(path: '/', builder: (_, _) => const Text('home')),
-            GoRoute(
-              path: '/edit',
-              builder: (_, _) => const SetupScreen(editing: true),
-            ),
-          ],
-        );
-        addTearDown(router.dispose);
-        harness.adapter.responder = (request) {
-          if (request.path == '/auth/me') {
-            return _ok(harness.adapter.authProfile);
-          }
-          if (request.path == '/bill-templates') return _ok(<dynamic>[]);
-          return _ok(<String, dynamic>{});
-        };
-        await harness.pumpScreen(
-          tester,
-          MaterialApp.router(routerConfig: router),
-          // A new pay period: the salary has not been added yet.
-          overrides: _data(qaSplitJson(paid: false)),
-          viewport: _tall,
-        );
-        await qaSettle(tester);
+    testWidgets('editing with only an estimate asks for the actual salary', (
+      tester,
+    ) async {
+      final harness = QaHarness();
+      final router = GoRouter(
+        initialLocation: '/edit',
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const Text('home')),
+          GoRoute(
+            path: '/edit',
+            builder: (_, _) => const SetupScreen(editing: true),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      harness.adapter.responder = (request) {
+        if (request.path == '/auth/me') return _ok(harness.adapter.authProfile);
+        return _ok(<String, dynamic>{});
+      };
+      await harness.pumpScreen(
+        tester,
+        MaterialApp.router(routerConfig: router),
+        overrides: _data(qaSplitJson(estimate: true)),
+        viewport: _tall,
+      );
+      await qaSettle(tester);
 
-        await tester.enterText(
-          find.byKey(const ValueKey('setup-monthly-pay')),
-          '120,000',
-        );
-        await tester.pump();
-        await tester.tap(find.text('Continue'));
-        await qaSettle(tester);
-        await tester.tap(find.text('Continue'));
-        await qaSettle(tester);
-        await tester.enterText(
-          find.byKey(const ValueKey('setup-percent-savings')),
-          '90',
-        );
-        await tester.pump();
-        await tester.tap(find.text('Review changes'));
-        await qaSettle(tester);
-        expect(find.textContaining('This month’s pay becomes'), findsNothing);
-        await tester.tap(find.text('Save changes'));
-        await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(find.text('What salary did you actually receive?'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-monthly-pay')),
+        '18,000',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await qaSettle(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-percent-needs')),
+        '50',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-percent-savings')),
+        '30',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-percent-wants')),
+        '20',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Review changes'));
+      await qaSettle(tester);
 
-        expect(harness.adapter.calls('PUT', '/allocation'), hasLength(1));
-        expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
-      },
-    );
+      expect(find.text('Check your actual salary'), findsOneWidget);
+      expect(find.textContaining('replaced by this actual salary'), findsOneWidget);
+      expect(find.text('50% · no change'), findsNothing);
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+
+      final plan = harness.adapter.calls('PUT', '/allocation').single.jsonBody!;
+      expect(plan['monthlyIncome'], '18000.00');
+      final percents = {
+        for (final part in plan['buckets'] as List) part['kind']: part['percent'],
+      };
+      expect(percents, {'needs': 50, 'savings': 30, 'wants': 20});
+      // The server turns the estimate into the salary: nothing else is sent.
+      expect(harness.adapter.calls('POST', '/allocation/pay'), isEmpty);
+      expect(harness.adapter.calls('POST', '/income'), isEmpty);
+    });
 
     testWidgets('money is moved by hand from Activity\'s add sheet', (
       tester,
@@ -944,160 +836,9 @@ void main() {
       expect(sent['toKey'], 'savings');
       expect(sent['amount'], '200.00');
     });
-
-    testWidgets('Edit my setup reads like the pictures', (tester) async {
-      final harness = QaHarness();
-      final router = GoRouter(
-        initialLocation: '/edit',
-        routes: [
-          GoRoute(path: '/', builder: (_, _) => const Text('home')),
-          GoRoute(
-            path: '/edit',
-            builder: (_, _) => const SetupScreen(editing: true),
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
-      harness.adapter.responder = (request) {
-        if (request.path == '/auth/me') return _ok(harness.adapter.authProfile);
-        if (request.path == '/bill-templates' && !request.isPost) {
-          return _ok(<dynamic>[
-            {
-              'id': 't1',
-              'name': 'Rent',
-              'defaultAmount': '65000.00',
-              'recurrence': 'monthly',
-              'dayOfMonth': 5,
-            },
-          ]);
-        }
-        return _ok(<String, dynamic>{});
-      };
-      await harness.pumpScreen(
-        tester,
-        MaterialApp.router(routerConfig: router),
-        overrides: _data(qaSplitJson()),
-        viewport: _tall,
-      );
-      await qaSettle(tester);
-
-      Future<void> next(String label) async {
-        await tester.tap(find.text(label));
-        await qaSettle(tester);
-      }
-
-      expect(find.text('EDIT MY SETUP'), findsOneWidget);
-      await next('Continue');
-      await _addBill(tester, row: 1, name: 'Phone plan', amount: '1000', day: 5);
-      await next('Continue');
-
-      expect(find.text('STEP 3 OF 3'), findsOneWidget);
-      expect(
-        find.text(
-          'Your Recurring bills went up to 66%. Fix Savings or Personal '
-          'spending so the total is 100%.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('OVER BY'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const ValueKey('setup-percent-wants')),
-        '9',
-      );
-      await tester.pump();
-      await next('Review changes');
-
-      for (final text in [
-        'Check your changes',
-        'Here is your new split. Monthly pay stays ₱100,000.00.',
-        '65% → 66% · added Phone plan',
-        '25% · no change',
-        '10% → 9%',
-        '✓ 100% · ₱100,000.00',
-        'WHEN SHOULD THIS START?',
-        'This month stays the same. Best if you already spent from your '
-            'Personal spending.',
-        'Your Personal spending left changes today: ₱1,200.00 → ₱200.00.',
-        'Save changes',
-        'Calculated on your device. Your numbers stay yours.',
-      ]) {
-        expect(find.text(text), findsOneWidget, reason: text);
-      }
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('a saved bill is changed in its own row', (tester) async {
-      final harness = QaHarness();
-      final router = GoRouter(
-        initialLocation: '/edit',
-        routes: [
-          GoRoute(path: '/', builder: (_, _) => const Text('home')),
-          GoRoute(
-            path: '/edit',
-            builder: (_, _) => const SetupScreen(editing: true),
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
-      harness.adapter.responder = (request) {
-        if (request.path == '/auth/me') return _ok(harness.adapter.authProfile);
-        if (request.path == '/bill-templates' && !request.isPost) {
-          return _ok(<dynamic>[
-            {
-              'id': 't1',
-              'name': 'Rent',
-              'defaultAmount': '17000.00',
-              'recurrence': 'monthly',
-              'dayOfMonth': 5,
-            },
-          ]);
-        }
-        return _ok(<String, dynamic>{});
-      };
-      await harness.pumpScreen(
-        tester,
-        MaterialApp.router(routerConfig: router),
-        overrides: _data(qaSplitJson()),
-        viewport: _tall,
-      );
-      await qaSettle(tester);
-      await tester.tap(find.text('Continue'));
-      await qaSettle(tester);
-
-      expect(find.text('17,000.00'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const ValueKey('setup-bill-amount-0')),
-        '18000',
-      );
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('setup-bill-day-0')));
-      await qaSettle(tester);
-      await tester.tap(find.byKey(const ValueKey('due-day-20')));
-      await qaSettle(tester);
-      expect(find.text('Every 20th'), findsOneWidget);
-
-      await tester.tap(find.text('Continue'));
-      await qaSettle(tester);
-      await tester.enterText(
-        find.byKey(const ValueKey('setup-percent-wants')),
-        '57',
-      );
-      await tester.pump();
-      await tester.tap(find.text('Review changes'));
-      await qaSettle(tester);
-      await tester.tap(find.text('Save changes'));
-      await tester.pumpAndSettle(const Duration(seconds: 5));
-
-      final sent = harness.adapter
-          .calls('PATCH', '/bill-templates/t1')
-          .single
-          .jsonBody!;
-      expect(sent['defaultAmount'], '18000.00');
-      expect(sent['dayOfMonth'], 20);
-    });
   });
 
-  testWidgets('My setup shows the pay, the split and the monthly bills', (
+  testWidgets('My setup shows the pay and the split, with no bills', (
     tester,
   ) async {
     await QaHarness().pumpScreen(
@@ -1113,32 +854,35 @@ void main() {
             dueDate: DateTime(2027, 1, 5),
             recurrence: 'monthly',
           ),
-          BillItem(
-            id: 'b2',
-            name: 'Phone installment',
-            amount: 1500,
-            dueDate: DateTime(2027, 1, 6),
-            recurrence: 'monthly',
-            bucketKey: 'savings',
-          ),
         ],
       ),
       viewport: _tall,
     );
 
     expect(find.byKey(const ValueKey('my-setup-pay')), findsOneWidget);
-    for (final name in [
-      'Recurring bills',
-      'Savings',
-      'Personal spending',
-      'Rent',
-    ]) {
+    for (final name in ['Recurring bills', 'Savings', 'Personal spending']) {
       expect(find.text(name), findsWidgets, reason: name);
     }
-    expect(find.text('YOUR BILLS · 1'), findsOneWidget);
-    // A plan paid from Savings is not one of the bills.
-    expect(find.text('Phone installment'), findsNothing);
+    expect(find.text('Monthly pay'), findsOneWidget);
+    // Bills are reminders now: they are not part of the setup.
+    expect(find.text('Rent'), findsNothing);
+    expect(find.textContaining('YOUR BILLS'), findsNothing);
     expect(find.text('Edit my setup'), findsOneWidget);
+  });
+
+  testWidgets('My setup calls the pay an estimate until the salary is in', (
+    tester,
+  ) async {
+    await QaHarness().pumpScreen(
+      tester,
+      const MySetupScreen(),
+      overrides: _data(qaSplitJson(estimate: true)),
+      viewport: _tall,
+    );
+
+    expect(find.text('Estimated monthly pay'), findsOneWidget);
+    expect(find.text('Enter my actual salary'), findsOneWidget);
+    expect(find.text('Edit my setup'), findsNothing);
   });
 
   test('an Activity line names the part it came from', () {

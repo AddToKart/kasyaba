@@ -176,13 +176,13 @@ describe('splitPay when the pay is not the planned pay (bills first)', () => {
     }
   });
 
-  it('a bigger pay lifts only Savings and Personal spending in the ledger', () => {
+  it('a pay of any size is cut by the percents, with no amount fixed for bills', () => {
     const ledger = computeLedger(
       input({ incomes: [{ amount: money(120000), payPeriod: day('2026-11-30'), bucketKey: null }] }),
     );
-    expect(part(ledger, 'needs').balance.toFixed(2)).toBe('65000.00');
-    expect(part(ledger, 'savings').balance.toFixed(2)).toBe('39285.72');
-    expect(part(ledger, 'wants').balance.toFixed(2)).toBe('15714.28');
+    expect(part(ledger, 'needs').balance.toFixed(2)).toBe('78000.00');
+    expect(part(ledger, 'savings').balance.toFixed(2)).toBe('30000.00');
+    expect(part(ledger, 'wants').balance.toFixed(2)).toBe('12000.00');
     // The plan's own figures are still those of the planned pay.
     expect(part(ledger, 'needs').amount.toFixed(2)).toBe('65000.00');
   });
@@ -511,5 +511,155 @@ describe('computeLedger, a pay that setup counted (installed Dec 29, payday the 
     expect(part(ledger, 'wants').balance.toFixed(2)).toBe('0.00');
     expect(ledger.spendable.toFixed(2)).toBe('0.00');
     expect(ledger.perDay.toFixed(2)).toBe('0.00');
+  });
+});
+
+describe('the manual tracker flow: estimate, then income placed by hand', () => {
+  const planned: Plan = {
+    effectiveFrom: day('2026-12-01'),
+    monthlyIncome: money(20000),
+    payday: 30,
+    buckets: [
+      { key: 'needs', name: 'Recurring bills', kind: 'needs', percent: 50, categoryIds: [] },
+      { key: 'savings', name: 'Savings', kind: 'savings', percent: 30, categoryIds: [] },
+      { key: 'wants', name: 'Personal spending', kind: 'wants', percent: 20, categoryIds: [] },
+    ],
+  };
+  const estimate = { amount: money(20000), payPeriod: day('2026-12-01'), bucketKey: null };
+  const today = day('2026-12-14');
+  const run = (incomes: LedgerInput['incomes'], spends: LedgerInput['spends'] = []) =>
+    computeLedger({
+      today,
+      plans: [planned],
+      trackingStart: day('2026-12-01'),
+      incomes,
+      spends,
+      moves: [],
+      unpaidBills: [],
+    });
+  const balances = (l: ReturnType<typeof computeLedger>) =>
+    Object.fromEntries(l.buckets.map((b) => [b.key, b.balance.toFixed(2)]));
+
+  it('the estimate is shown split by the percents', () => {
+    expect(balances(run([estimate]))).toEqual({
+      needs: '10000.00',
+      savings: '6000.00',
+      wants: '4000.00',
+    });
+  });
+
+  it('nothing is held back for bills: they only remind', () => {
+    const ledger = run([estimate]);
+    for (const b of ledger.buckets) expect(b.reserved.toFixed(2)).toBe('0.00');
+    expect(part(ledger, 'needs').left.toFixed(2)).toBe('10000.00');
+  });
+
+  it('an actual salary placed by hand replaces the estimate exactly', () => {
+    // The estimate is gone; ₱18,000 was placed as 9,500 / 3,500 / 5,000.
+    const ledger = run([
+      { amount: money(9500), payPeriod: null, bucketKey: 'needs' },
+      { amount: money(3500), payPeriod: null, bucketKey: 'savings' },
+      { amount: money(5000), payPeriod: null, bucketKey: 'wants' },
+    ]);
+    expect(balances(ledger)).toEqual({
+      needs: '9500.00',
+      savings: '3500.00',
+      wants: '5000.00',
+    });
+    const total = ledger.buckets.reduce((a, b) => a.plus(b.balance), money(0));
+    expect(total.toFixed(2)).toBe('18000.00');
+  });
+
+  it('keeping the estimate as well counts both, which is why it is replaced', () => {
+    const ledger = run([estimate, { amount: money(1000), payPeriod: null, bucketKey: 'wants' }]);
+    const total = ledger.buckets.reduce((a, b) => a.plus(b.balance), money(0));
+    expect(total.toFixed(2)).toBe('21000.00');
+  });
+
+  it('an expense comes out of its part and nowhere else', () => {
+    const ledger = run([estimate], [spend(1500, '2026-12-10', { bucketKey: 'needs' })]);
+    expect(balances(ledger)).toEqual({
+      needs: '8500.00',
+      savings: '6000.00',
+      wants: '4000.00',
+    });
+    expect(part(ledger, 'needs').spent.toFixed(2)).toBe('1500.00');
+  });
+
+  it('Home total for a part (balance + spent) is what was put in', () => {
+    const ledger = run(
+      [{ amount: money(9500), payPeriod: null, bucketKey: 'needs' }],
+      [spend(1500, '2026-12-10', { bucketKey: 'needs' })],
+    );
+    const needs = part(ledger, 'needs');
+    expect(needs.balance.plus(needs.spent).toFixed(2)).toBe('9500.00');
+  });
+
+  it('centavos placed by hand add up exactly', () => {
+    const entered = ['0.10', '0.20', '1234.56', '19.99', '33.33'];
+    const keys = ['needs', 'savings', 'wants', 'needs', 'savings'];
+    const ledger = run(
+      entered.map((amount, i) => ({ amount: money(amount), payPeriod: null, bucketKey: keys[i] })),
+    );
+    const total = ledger.buckets.reduce((a, b) => a.plus(b.balance), money(0));
+    expect(total.toFixed(2)).toBe(entered.reduce((a, n) => a.plus(n), money(0)).toFixed(2));
+  });
+});
+
+describe('the example in the flow document', () => {
+  const buckets40: Bucket[] = [
+    { key: 'needs', name: 'Recurring bills', kind: 'needs', percent: 40, categoryIds: [] },
+    { key: 'savings', name: 'Savings', kind: 'savings', percent: 30, categoryIds: [] },
+    { key: 'wants', name: 'Personal spending', kind: 'wants', percent: 30, categoryIds: [] },
+  ];
+  const buckets50: Bucket[] = [
+    { key: 'needs', name: 'Recurring bills', kind: 'needs', percent: 50, categoryIds: [] },
+    { key: 'savings', name: 'Savings', kind: 'savings', percent: 30, categoryIds: [] },
+    { key: 'wants', name: 'Personal spending', kind: 'wants', percent: 20, categoryIds: [] },
+  ];
+  const run = (plan: Plan, incomes: LedgerInput['incomes']) =>
+    computeLedger({
+      today: day('2026-12-14'),
+      plans: [plan],
+      trackingStart: day('2026-12-01'),
+      incomes,
+      spends: [],
+      moves: [],
+      unpaidBills: [],
+    });
+  const balances = (l: ReturnType<typeof computeLedger>) =>
+    Object.fromEntries(l.buckets.map((b) => [b.key, b.balance.toFixed(2)]));
+
+  it('estimate of 15,000, then the actual 18,000 replaces it', () => {
+    const estimate = run(
+      { effectiveFrom: day('2026-12-01'), monthlyIncome: money(15000), payday: 30, buckets: buckets40 },
+      [{ amount: money(15000), payPeriod: day('2026-12-01'), bucketKey: null }],
+    );
+    expect(balances(estimate)).toEqual({ needs: '6000.00', savings: '4500.00', wants: '4500.00' });
+
+    // Edit setup: the same entry now holds 18,000 under the new percents.
+    const actual = run(
+      { effectiveFrom: day('2026-12-01'), monthlyIncome: money(18000), payday: 30, buckets: buckets50 },
+      [{ amount: money(18000), payPeriod: day('2026-12-01'), bucketKey: null }],
+    );
+    expect(balances(actual)).toEqual({ needs: '9000.00', savings: '5400.00', wants: '3600.00' });
+    const total = actual.buckets.reduce((a, b) => a.plus(b.balance), money(0));
+    // Counted once: 18,000, not 15,000 + 18,000.
+    expect(total.toFixed(2)).toBe('18000.00');
+  });
+
+  it('then another 15,000 placed 5,000 / 6,000 / 4,000, not by the old percents', () => {
+    const ledger = run(
+      { effectiveFrom: day('2026-12-01'), monthlyIncome: money(18000), payday: 30, buckets: buckets50 },
+      [
+        { amount: money(18000), payPeriod: day('2026-12-01'), bucketKey: null },
+        { amount: money(5000), payPeriod: null, bucketKey: 'needs' },
+        { amount: money(6000), payPeriod: null, bucketKey: 'savings' },
+        { amount: money(4000), payPeriod: null, bucketKey: 'wants' },
+      ],
+    );
+    expect(balances(ledger)).toEqual({ needs: '14000.00', savings: '11400.00', wants: '7600.00' });
+    const total = ledger.buckets.reduce((a, b) => a.plus(b.balance), money(0));
+    expect(total.toFixed(2)).toBe('33000.00');
   });
 });
