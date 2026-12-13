@@ -41,3 +41,31 @@ describe('savePlanSchema savings rule', () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe('savePlanSchema with an exact bills percent', () => {
+  // ₱12,345.67 of a ₱50,000 pay is 24.69134%.
+  const split = (others: number) =>
+    plan([part('needs', 'needs', 24.69134), part('savings', 'savings', others), part('wants', 'wants', 0)]);
+
+  it('takes the bills part exact to 6 decimals, with the others typed to 2', () => {
+    expect(savePlanSchema.safeParse(split(75.3)).success).toBe(true);
+  });
+
+  it('refuses a split that comes to more than 100%', () => {
+    expect(savePlanSchema.safeParse(split(75.31)).success).toBe(false);
+  });
+
+  it('refuses a split more than 0.01% short of 100%', () => {
+    expect(savePlanSchema.safeParse(split(75.29)).success).toBe(false);
+  });
+
+  it('keeps the other parts to 2 decimals and the bills part to 6', () => {
+    expect(savePlanSchema.safeParse(split(75.301)).success).toBe(false);
+    const tooFine = plan([
+      part('needs', 'needs', 24.6913401),
+      part('savings', 'savings', 75.3),
+      part('wants', 'wants', 0),
+    ]);
+    expect(savePlanSchema.safeParse(tooFine).success).toBe(false);
+  });
+});

@@ -76,6 +76,19 @@ describe('splitPay', () => {
     expect([...parts.values()].reduce((a, b) => a.plus(b)).toFixed(2)).toBe('100.01');
     expect(parts.get('needs')!.toFixed(2)).toBe('33.33');
   });
+
+  it('gives bills exactly what they cost: 24.69134% of 50,000 is 12,345.67', () => {
+    const split: Bucket[] = [
+      { ...buckets[0], percent: 24.69134 },
+      { ...buckets[1], percent: 75.3 },
+      { ...buckets[2], percent: 0 },
+    ];
+    const parts = splitPay(money('50000.00'), split);
+    expect(parts.get('needs')!.toFixed(2)).toBe('12345.67');
+    // The 0.00866% not placed (4.33) goes to Savings; the parts add up to the pay.
+    expect(parts.get('savings')!.toFixed(2)).toBe('37654.33');
+    expect([...parts.values()].reduce((a, b) => a.plus(b)).toFixed(2)).toBe('50000.00');
+  });
 });
 
 describe('splitPay on many pays and percents', () => {

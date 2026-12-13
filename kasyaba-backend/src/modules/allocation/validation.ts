@@ -16,7 +16,9 @@ const bucket = z.object({
     .number()
     .min(0)
     .max(100)
-    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Use at most 2 decimals'),
+    // The part for bills is worked out from the bill list, so it may be exact to
+    // 6 decimals; the others are typed in and keep to 2.
+    .refine((v) => Math.abs(v * 1e6 - Math.round(v * 1e6)) < 1e-3, 'Use at most 6 decimals'),
   categoryIds: z.array(z.string().uuid()).max(100).default([]),
   note: z.string().trim().max(40).optional(),
 });
@@ -32,8 +34,16 @@ export const savePlanSchema = z
   .superRefine((value, ctx) => {
     const fail = (message: string) =>
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['buckets'], message });
-    const total = value.buckets.reduce((sum, b) => sum + Math.round(b.percent * 100), 0);
-    if (total !== 10_000) fail('The parts must add up to 100%.');
+    for (const b of value.buckets) {
+      if (b.kind !== 'needs' && Math.abs(b.percent * 100 - Math.round(b.percent * 100)) > 1e-6) {
+        fail('Use at most 2 decimals.');
+      }
+    }
+    // In millionths of a percent. The part for bills is not a round figure, so
+    // the others cannot always add up to exactly 100: anything left under 0.01%
+    // goes to Savings, as rounding always has. Never over 100.
+    const total = value.buckets.reduce((sum, b) => sum + Math.round(b.percent * 1e6), 0);
+    if (total > 100_000_000 || total <= 100_000_000 - 10_000) fail('The parts must add up to 100%.');
     for (const kind of ['needs', 'savings'] as const) {
       if (value.buckets.filter((b) => b.kind === kind).length !== 1) {
         fail(kind === 'needs' ? 'Keep one part for your bills.' : 'Savings is required.');

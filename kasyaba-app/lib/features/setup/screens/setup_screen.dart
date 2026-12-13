@@ -326,7 +326,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   /// may stay at 0% then; setup can still be finished.
   bool get _nothingToSplit => _pay > 0 && _needs.value >= 100;
 
-  bool get _splitReady => _total == 100;
+  bool get _splitReady => isWholeSplit(_total);
 
   _Page get _page => _pages[_index];
 
@@ -1629,7 +1629,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   Widget _partRow(int index) {
     final colors = context.kColors;
     final part = _parts[index];
-    final over = _total > 100;
+    final over = percentOver(_total) > 0;
     OutlineInputBorder pill(Color color) => OutlineInputBorder(
       borderRadius: BorderRadius.circular(24),
       borderSide: BorderSide(color: color),
@@ -1682,15 +1682,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   Widget _splitStatus() {
     final colors = context.kColors;
     final total = _total;
-    final over = total > 100;
-    final done = total == 100;
+    final over = percentOver(total) > 0;
+    final done = isWholeSplit(total);
     final allotted = _splitParts.fold<double>(0, (sum, p) => sum + p.amount);
     final tone = over
         ? colors.danger
         : done
         ? colors.success
         : colors.textPrimary;
-    final gap = '${percentText((100 - total).abs())}%';
+    // Rounded the way that cannot overshoot: what is left rounds down, what is
+    // over rounds up.
+    final gap =
+        '${percentText(over ? percentOver(total) : percentToPlace(total))}%';
     final where = '${_savings.name} or $_otherNames';
     return SetupCard(
       borderColor: over || done ? tone : null,

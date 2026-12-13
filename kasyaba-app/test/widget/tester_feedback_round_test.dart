@@ -257,6 +257,56 @@ void main() {
       });
     });
 
+    testWidgets('the bills part is exactly the bills, not rounded up', (
+      tester,
+    ) async {
+      await _openSetup(tester);
+      await _toIncomeStep(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-monthly-pay')),
+        '50000',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await qaSettle(tester);
+      await _addBill(tester, row: 0, name: 'Rent', amount: '12,345.67');
+      expect(
+        find.text('That is 24.69134% of your ₱50,000.00 pay.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Continue'));
+      await qaSettle(tester);
+
+      // Rounded up to 24.70% it was ₱12,350.00: ₱4.33 more than the bills.
+      expect(find.text('24.69134%'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('setup-amount-needs')))
+            .data,
+        '₱12,345.67',
+      );
+
+      // The rest is typed to 2 decimals and still adds up.
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-percent-savings')),
+        '75.3',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-percent-wants')),
+        '0',
+      );
+      await tester.pump();
+      expect(find.text('✓ 100%'), findsOneWidget);
+      // 75.31 would be over 100%: the screen says by how much.
+      await tester.enterText(
+        find.byKey(const ValueKey('setup-percent-savings')),
+        '75.31',
+      );
+      await tester.pump();
+      expect(find.text('OVER BY'), findsOneWidget);
+      expect(find.textContaining('Lower'), findsWidgets);
+    });
+
     testWidgets('Savings can stay at 0% and setup still finishes', (
       tester,
     ) async {

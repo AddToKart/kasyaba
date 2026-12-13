@@ -5,6 +5,7 @@ import '../../core/utils/deterministic_math.dart';
 import '../../core/utils/kasya_verdict.dart';
 import '../../core/utils/percent.dart';
 import '../../core/utils/savings_check.dart';
+import '../../core/utils/split_math.dart' show percentText;
 import 'formula_help.dart';
 
 /// The formulas worked out with the user's own numbers.
@@ -71,9 +72,15 @@ abstract final class FormulaExamples {
       '${part.name}: ${_m(pay)} \u00d7 ${_p(part.percent)}% = ${_m(part.amount)}',
   ]);
 
-  static String _p(double percent) => percent == percent.roundToDouble()
-      ? '${percent.round()}'
-      : percent.toStringAsFixed(2);
+  /// 65, 12.50, or all the decimals when the percent was worked out to the
+  /// centavo (24.69134).
+  static String _p(double percent) {
+    if (percent == percent.roundToDouble()) return '${percent.round()}';
+    final cents = percent * 100;
+    return (cents - cents.roundToDouble()).abs() < 1e-6
+        ? percent.toStringAsFixed(2)
+        : percentText(percent);
+  }
 
   /// [amounts] added up, or only the total when there is nothing to add.
   static FormulaHelp _sum(

@@ -45,7 +45,53 @@ void main() {
 
   test('2. bills of 18,500 need 18.5 percent; the percent rounds up', () {
     expect(percentNeeded(100000, 18500), 18.5);
-    expect(percentNeeded(30000, 10000), 33.34);
+    // A third, rounded up at the sixth decimal, never below the bills.
+    expect(percentNeeded(30000, 10000), 33.333334);
+    expect(shareOf(30000, 33.333334), 10000);
+  });
+
+  test('2b. the bills part is exactly the bills, not up to ₱5 more', () {
+    // 12,345.67 of 50,000 is 24.69134%. Rounded up to 0.01% it was 24.70%,
+    // which is 12,350.00: ₱4.33 more than the bills.
+    final percent = percentNeeded(50000, 12345.67);
+    expect(percent, 24.69134);
+    expect(shareOf(50000, percent), 12345.67);
+    expect(percentText(percent), '24.69134');
+  });
+
+  test('2c. the bills part is exact for any bills under a ₱1,000,000 pay', () {
+    for (final pay in [1000.0, 7777.77, 15000.0, 28450.55, 50000.0, 123456.78]) {
+      for (var bills = 0.01; bills <= pay; bills += pay / 37 + 0.01) {
+        final owed = (bills * 100).round() / 100;
+        final percent = percentNeeded(pay, owed);
+        expect(shareOf(pay, percent), owed, reason: '$owed of $pay');
+      }
+    }
+  });
+
+  test('2d. the split counts as whole at 100%, or up to 0.01% under', () {
+    final bills = percentNeeded(50000, 12345.67); // 24.69134
+    expect(isWholeSplit(totalPercent([bills, 75.3])), isTrue); // 99.99134
+    expect(isWholeSplit(totalPercent([bills, 75.31])), isFalse); // over 100
+    expect(isWholeSplit(totalPercent([bills, 75.29])), isFalse); // 99.98134
+    expect(isWholeSplit(totalPercent([65, 25, 10])), isTrue);
+    expect(isWholeSplit(totalPercent([65, 25, 9.99])), isFalse);
+    // What to add or take off never overshoots.
+    expect(percentToPlace(totalPercent([bills, 35])), 40.3);
+    expect(percentOver(totalPercent([bills, 75.31])), 0.01);
+    expect(percentToPlace(totalPercent([bills, 75.3])), 0);
+  });
+
+  test('2e. the spare under 0.01% goes to Savings, so the parts add up', () {
+    final bills = percentNeeded(50000, 12345.67);
+    final amounts = splitPay(50000, [
+      (kind: kNeeds, percent: bills),
+      (kind: kSavings, percent: 75.3),
+      (kind: kWants, percent: 0.0),
+    ]);
+    expect(amounts[0], 12345.67);
+    expect(amounts[1], 37654.33); // 37,650.00 and the 4.33 not placed
+    expect(amounts.fold<double>(0, (a, b) => a + b), closeTo(50000, 1e-9));
   });
 
   test('6. goal: (6,000 − 1,500) ÷ 3 pays, and 10,000 ÷ 3 rounds up', () {

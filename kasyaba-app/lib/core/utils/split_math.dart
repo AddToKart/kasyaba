@@ -35,9 +35,15 @@ String partPurpose(String kind) => switch (kind) {
 
 int _centavos(double pesos) => (pesos * 100).round();
 
+/// Percents are kept in millionths of a percent (6 decimals), so the part for
+/// bills can match the bills to the centavo. Typed parts keep to 2 decimals.
+const int _micro = 1000000;
+const int _wholeMicros = 100 * _micro;
+int _micros(double percent) => (percent * _micro).round();
+
 /// [percent] of [income], rounded down to the centavo.
 double shareOf(double income, double percent) =>
-    (_centavos(income) * (percent * 100).round() ~/ 10000) / 100;
+    (_centavos(income) * _micros(percent) ~/ _wholeMicros) / 100;
 
 /// The pay cut into its parts, the way the server does it: each is rounded
 /// down, and the centavos left over go to Savings so the parts add up to the
@@ -48,7 +54,7 @@ List<double> splitPay(
 ) {
   final amounts = [for (final p in parts) shareOf(income, p.percent)];
   final savings = parts.indexWhere((p) => p.kind == kSavings);
-  if (savings >= 0 && totalPercent(parts.map((p) => p.percent)) == 100) {
+  if (savings >= 0 && isWholeSplit(totalPercent(parts.map((p) => p.percent)))) {
     final spare =
         _centavos(income) -
         amounts.fold<int>(0, (sum, a) => sum + _centavos(a));
@@ -57,22 +63,48 @@ List<double> splitPay(
   return amounts;
 }
 
-/// What percent of [income] covers [bills], rounded up to 2 decimals so the
-/// part is never too small for them.
+/// What percent of [income] covers [bills], rounded up to 6 decimals so the
+/// part is never too small for them and, up to a ₱1,000,000 pay, never even a
+/// centavo too big: 12,345.67 of 50,000 is exactly 24.69134%.
 double percentNeeded(double income, double bills) {
   final pay = _centavos(income);
   if (pay <= 0) return 0;
-  final owed = _centavos(bills);
-  return ((owed * 10000 + pay - 1) ~/ pay) / 100;
+  final owed = BigInt.from(_centavos(bills));
+  final micros =
+      (owed * BigInt.from(_wholeMicros) + BigInt.from(pay) - BigInt.one) ~/
+      BigInt.from(pay);
+  return micros.toInt() / _micro;
 }
 
 /// The sum of [percents] without floating-point drift.
 double totalPercent(Iterable<double> percents) =>
-    percents.fold<int>(0, (sum, p) => sum + (p * 100).round()) / 100;
+    percents.fold<int>(0, (sum, p) => sum + _micros(p)) / _micro;
 
-/// "65", "12.5" or "33.33".
+/// Whether [total] places the whole pay: 100%, or up to 0.01% short of it.
+/// The part for bills is not a round figure, so the others, typed to 2
+/// decimals, cannot always add up to exactly 100; what is left under 0.01% goes
+/// to Savings, as rounding always has. Never over 100.
+bool isWholeSplit(double total) {
+  final micros = _micros(total);
+  return micros <= _wholeMicros && micros > _wholeMicros - 10000;
+}
+
+/// How much is still to place, rounded down to 0.01% so adding it never goes
+/// over 100.
+double percentToPlace(double total) {
+  final left = _wholeMicros - _micros(total);
+  return left <= 0 ? 0 : (left ~/ 10000) / 100;
+}
+
+/// How much is over 100, rounded up to 0.01% so taking it off is enough.
+double percentOver(double total) {
+  final over = _micros(total) - _wholeMicros;
+  return over <= 0 ? 0 : ((over + 9999) ~/ 10000) / 100;
+}
+
+/// "65", "12.5", "33.33" or, for bills worked out to the centavo, "24.69134".
 String percentText(double percent) {
-  final text = percent.toStringAsFixed(2);
+  final text = percent.toStringAsFixed(6);
   return text.replaceFirst(RegExp(r'\.?0+$'), '');
 }
 
