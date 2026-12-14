@@ -669,6 +669,21 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the first question is headed "Pick the one that fits you."', (
+      tester,
+    ) async {
+      final harness = QaHarness();
+      await harness.pumpScreen(
+        tester,
+        const SetupScreen(),
+        overrides: _data(qaSplitJson()),
+        viewport: _tall,
+      );
+      expect(find.text('Pick the one that fits you.'), findsOneWidget);
+      expect(find.text('How does your money come in?'), findsNothing);
+      expect(find.text('Employee'), findsOneWidget);
+    });
+
     testWidgets(
       'quick setup says income for a student, salary for an employee',
       (tester) async {

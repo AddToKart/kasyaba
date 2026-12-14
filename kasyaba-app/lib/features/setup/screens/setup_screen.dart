@@ -432,15 +432,17 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       const SizedBox(height: 8),
     ],
     Text(title, style: setupDisplay(context, 30)),
-    const SizedBox(height: 8),
-    Text(subtitle, style: setupMuted(context, 15)),
+    if (subtitle.isNotEmpty) ...[
+      const SizedBox(height: 8),
+      Text(subtitle, style: setupMuted(context, 15)),
+    ],
     const SizedBox(height: 22),
   ];
 
   // ── Who ──────────────────────────────────────────────────────────
 
   List<Widget> _whoPage() => [
-    ..._title('How does your money come in?', 'Pick the one that fits you.'),
+    ..._title('Pick the one that fits you.', ''),
     _who(IncomeType.salary, Icons.work_outline_rounded, 'Employee'),
     _who(IncomeType.allowance, Icons.school_outlined, 'Student'),
     _who(IncomeType.other, Icons.autorenew_rounded, 'Prefer not to say'),
