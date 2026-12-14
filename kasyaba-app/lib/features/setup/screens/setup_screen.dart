@@ -795,8 +795,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final meaning = switch (part.kind) {
       kNeeds =>
         'The money set aside for your recurring bills, such as rent and '
-            'electricity. Bills only remind you of due dates: you record what '
-            'you paid in Activity.',
+            'electricity. Bills only remind you of due dates. When you mark one '
+            'as paid, you say how much and which part it came from.',
       kSavings => 'The money you set aside. Your goals are paid from it.',
       _ =>
         'The money you are free to spend, such as on food, fare and wants.',

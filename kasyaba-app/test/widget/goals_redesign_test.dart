@@ -107,7 +107,11 @@ void main() {
       find.byKey(const ValueKey('goal-reached-note-g3')),
       findsOneWidget,
     );
-    expect(find.textContaining('recorded as an expense'), findsOneWidget);
+    expect(
+      find.textContaining('Nothing is recorded in Activity'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('recorded as an expense'), findsNothing);
   });
 
   testWidgets('GoalDetailScreen renders hero card and details', (tester) async {

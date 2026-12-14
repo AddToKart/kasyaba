@@ -4,39 +4,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
-import '../../../core/utils/currency_formatter.dart';
 import '../../../shared/widgets/kasyaba_toast.dart';
-import '../../dashboard/widgets/split_cards.dart' show askAmount;
 
-/// "Goal achieved": asks what it really cost, then records it as an expense
-/// from Savings, where the goal's money has been all along.
+/// "Goal achieved": only marks the goal as done. It asks for no price, adds
+/// nothing to Activity and does not change Savings or any other part.
 Future<void> markGoalAchieved(
   BuildContext context,
   WidgetRef ref,
   SavingsGoal goal,
 ) async {
-  final price = await askAmount(
-    context,
-    title: 'How much did it cost?',
-    initial: goal.targetAmount,
-  );
-  if (price == null || !context.mounted) return;
   try {
-    await ref
-        .read(splitActionsProvider)
-        .buyGoal(goalId: goal.id, amount: price);
+    await ref.read(splitActionsProvider).buyGoal(goalId: goal.id);
     if (context.mounted) {
       KasyabaToast.showSuccess(
         context,
         'Enjoy your ${goal.name}!',
-        subtitle: '${CurrencyFormatter.format(price)} taken from Savings.',
+        subtitle: 'Your Savings did not change.',
       );
     }
   } catch (e) {
     if (context.mounted) {
       KasyabaToast.showError(
         context,
-        friendlyErrorMessage(e, fallback: 'Could not save the purchase.'),
+        friendlyErrorMessage(e, fallback: 'Could not mark the goal as done.'),
       );
     }
   }

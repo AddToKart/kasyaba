@@ -44,7 +44,11 @@ export function registerRoutes(app: import('express').Router) {
 
   app.post('/api/v1/bills/:id/mark-paid', authenticate, validate(markPaidSchema), async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const bill = await billService.markBillPaid(req.userId!, req.params.id, req.body.accountId);
+      const bill = await billService.markBillPaid(req.userId!, req.params.id, {
+        amount: req.body.amount,
+        fromKey: req.body.fromKey,
+        accountId: req.body.accountId,
+      });
       sendSuccess(res, bill);
     } catch (err) { next(err); }
   });

@@ -73,10 +73,9 @@ export const moveSchema = z
 
 export const payBackSchema = z.object({ enabled: z.boolean() });
 
-// What the goal really cost.
-export const buyGoalSchema = z.object({ amount });
+// Goal achieved sends nothing. An older app may still send what the goal cost; it is ignored.
+export const buyGoalSchema = z.object({});
 
 export type SavePlanInput = z.infer<typeof savePlanSchema>;
 export type ConfirmPayInput = z.infer<typeof confirmPaySchema>;
 export type MoveInput = z.infer<typeof moveSchema>;
-export type BuyGoalInput = z.infer<typeof buyGoalSchema>;

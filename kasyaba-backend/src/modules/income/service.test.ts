@@ -14,11 +14,11 @@ vi.mock('../../config/database', () => ({
 vi.mock('../accounts/default-account', () => ({
   defaultAccountId: vi.fn(async () => 'account-1'),
 }));
-vi.mock('../allocation/service', () => ({ loadLedger: vi.fn() }));
+vi.mock('../allocation/service', () => ({ loadLedger: vi.fn(), settleCovers: vi.fn() }));
 
 import { prisma } from '../../config/database';
 import { ESTIMATE_SOURCE } from '../../lib/estimate';
-import { loadLedger } from '../allocation/service';
+import { loadLedger, settleCovers } from '../allocation/service';
 import { createIncomeSchema } from './validation';
 import { createIncome, listIncome } from './service';
 
@@ -118,5 +118,29 @@ describe('the estimate is not income', () => {
     const where = (vi.mocked(prisma.incomeEntry.findMany).mock.calls[0][0] as any).where;
     expect(where.source.not).toBe(ESTIMATE_SOURCE);
     expect(where.source.contains).toBe('pay');
+  });
+});
+
+describe('income placed into Savings makes up for what was taken from it', () => {
+  it('settles what parts owe Savings, by the amount placed', async () => {
+    await createIncome(userId, parse({ amount: '700.00', bucketKey: 'savings' }));
+
+    expect(settleCovers).toHaveBeenCalledTimes(1);
+    const call = vi.mocked(settleCovers).mock.calls[0];
+    expect(call[1]).toBe(userId);
+    expect(call[2]).toBe('savings');
+    expect(call[3]).toBeNull();
+    expect(call[4].toFixed(2)).toBe('700.00');
+  });
+
+  it('does nothing for income placed in another part', async () => {
+    await createIncome(userId, parse({ bucketKey: 'needs' }));
+    await createIncome(userId, parse({ bucketKey: 'wants' }));
+    expect(settleCovers).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for income that has not arrived yet', async () => {
+    await createIncome(userId, parse({ bucketKey: 'savings', receivedAt: '2999-01-01' }));
+    expect(settleCovers).not.toHaveBeenCalled();
   });
 });

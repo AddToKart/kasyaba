@@ -1,7 +1,9 @@
 import type { BillTemplate } from '@prisma/client';
 import { prisma } from '../../config/database';
-import { ConflictError, NotFoundError } from '../../lib/errors';
+import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
+import { ledgerDay } from '../../lib/ledger-time';
 import { endOfZonedDay, startOfZonedDay, zonedDateAnchorUtc } from '../../lib/zoned-dates';
+import { defaultAccountId } from '../accounts/default-account';
 import type { CreateBillTemplateInput, UpdateBillTemplateInput } from './validation';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -209,13 +211,89 @@ export async function listBills(userId: string, query: Record<string, any>) {
   return { rows, page, limit, total };
 }
 
+/** What the user typed when marking a reminder paid. */
+export interface BillPaymentInput {
+  /** What was paid. */
+  amount?: string;
+  /** The part it was paid from. */
+  fromKey?: string;
+  accountId?: string;
+}
+
 /**
- * Marks a reminder paid. Only its status changes: no expense is recorded and no
- * money moves, whatever an older app asks for. The payment is logged in
- * Activity by the user.
+ * Marks a reminder paid. With what was paid and the part it came out of, that
+ * amount is also recorded as an expense from that part, so Home drops by it.
+ * With neither (an older app), only the status changes and no money moves.
  */
-export async function markBillPaid(userId: string, billId: string, _accountId?: string) {
-  return markReminderPaid(userId, billId);
+export async function markBillPaid(userId: string, billId: string, input: BillPaymentInput = {}) {
+  if (!input.amount || !input.fromKey) return markReminderPaid(userId, billId);
+  const { amount, fromKey } = input;
+
+  return prisma.$transaction(async (tx) => {
+    const account = input.accountId
+      ? await tx.financialAccount.findFirst({
+          where: { id: input.accountId, userId, isArchived: false },
+          select: { id: true },
+        })
+      : { id: await defaultAccountId(tx, userId) };
+    if (!account) throw new NotFoundError('Account not found');
+
+    // The split in use today, not one still waiting for payday.
+    const plan = await tx.allocationPlan.findFirst({
+      where: { userId, effectiveFrom: { lte: ledgerDay() } },
+      orderBy: { effectiveFrom: 'desc' },
+      select: { buckets: true },
+    });
+    const parts = (plan?.buckets ?? []) as unknown as { key: string }[];
+    if (!parts.some((p) => p.key === fromKey)) throw new ValidationError('That part is not in your split.');
+
+    const bill = await tx.billInstance.findFirst({ where: { id: billId, userId } });
+    if (!bill) throw new NotFoundError('Bill not found');
+    if (bill.status === 'paid') throw new ConflictError('Bill is already paid');
+    if (bill.status === 'cancelled') throw new ConflictError('Cancelled bills cannot be paid');
+
+    // Two taps cannot both win: the second waits, then finds it already paid.
+    const claimed = await tx.billInstance.updateMany({
+      where: { id: billId, userId, status: { notIn: ['paid', 'cancelled'] } },
+      data: { status: 'paid', paidAt: new Date() },
+    });
+    if (claimed.count !== 1) throw new ConflictError('Bill is already paid');
+
+    let categoryId: string | null = null;
+    if (bill.templateId) {
+      const template = await tx.billTemplate.findFirst({
+        where: { id: bill.templateId, userId },
+        select: { categoryId: true },
+      });
+      categoryId = template?.categoryId ?? null;
+    }
+    if (categoryId) {
+      const category = await tx.expenseCategory.findFirst({
+        where: { id: categoryId, isArchived: false, OR: [{ userId }, { userId: null }] },
+        select: { id: true },
+      });
+      categoryId = category?.id ?? null;
+    }
+    categoryId ??=
+      (await tx.expenseCategory.findFirst({
+        where: { userId: null, name: 'Other', isArchived: false },
+        select: { id: true },
+      }))?.id ?? null;
+    if (!categoryId) throw new NotFoundError('Default expense category not found');
+
+    const expense = await tx.expenseEntry.create({
+      data: {
+        userId,
+        accountId: account.id,
+        bucketKey: fromKey,
+        categoryId,
+        amount,
+        description: `${bill.name} (paid bill)`,
+        spentAt: ledgerDay(),
+      },
+    });
+    return tx.billInstance.update({ where: { id: billId }, data: { expenseEntryId: expense.id } });
+  });
 }
 
 async function markReminderPaid(userId: string, billId: string) {

@@ -513,9 +513,10 @@ class GoalsScreen extends ConsumerWidget {
                                           splitConfigured) ...[
                                         const SizedBox(height: 8),
                                         Text(
-                                          'You have saved enough. Bought it? '
-                                          'Tap Goal achieved so it is recorded '
-                                          'as an expense from your Savings.',
+                                          'You have saved enough. Got it? Tap '
+                                          'Goal achieved to mark it done. '
+                                          'Nothing is recorded in Activity and '
+                                          'your Savings do not change.',
                                           key: ValueKey(
                                             'goal-reached-note-${goal.id}',
                                           ),

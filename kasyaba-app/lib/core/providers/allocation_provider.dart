@@ -480,13 +480,10 @@ class SplitActions {
     _changed();
   }
 
-  /// "I bought it": the goal's money is released and the price is spent from
-  /// Savings.
-  Future<void> buyGoal({required String goalId, required double amount}) async {
-    await _dio.post(
-      '/allocation/goals/$goalId/bought',
-      data: {'amount': amount.toStringAsFixed(2)},
-    );
+  /// "Goal achieved": the goal is marked done. No expense is recorded and no
+  /// part changes.
+  Future<void> buyGoal({required String goalId}) async {
+    await _dio.post('/allocation/goals/$goalId/bought', data: <String, dynamic>{});
     _changed();
     _ref.invalidate(goalDetailProvider(goalId));
   }

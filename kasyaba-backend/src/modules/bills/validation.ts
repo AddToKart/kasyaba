@@ -70,12 +70,20 @@ export const billQuerySchema = z
     message: 'The end date must be on or after the start date',
   });
 
-export const markPaidSchema = z.object({
-  accountId: z.string().uuid('Account ID must be a valid UUID').optional(),
-  // Older apps expect paying a bill to record the expense. A reminder being
-  // marked paid moves no money: Activity is where payments are recorded.
-  recordExpense: z.boolean().default(true),
-});
+export const markPaidSchema = z
+  .object({
+    accountId: z.string().uuid('Account ID must be a valid UUID').optional(),
+    // What was paid and the part it came out of. Both or neither: an older app
+    // sends neither and only the status changes.
+    amount: amountSchema.optional(),
+    fromKey: z.string().min(1).max(40).optional(),
+    // Kept so older apps' requests still validate. It changes nothing.
+    recordExpense: z.boolean().default(true),
+  })
+  .refine((value) => (value.amount === undefined) === (value.fromKey === undefined), {
+    path: ['fromKey'],
+    message: 'Say how much was paid and which part it came from',
+  });
 
 export type CreateBillTemplateInput = z.infer<typeof createBillTemplateSchema>;
 export type UpdateBillTemplateInput = z.infer<typeof updateBillTemplateSchema>;

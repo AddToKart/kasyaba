@@ -340,7 +340,9 @@ void main() {
         viewport: const Size(420, 2200),
       );
 
-      expect(find.text('my pay schedule'), findsOneWidget);
+      // No day is assumed for the person: not the 30th, not a pay schedule.
+      expect(find.text('no day yet. Tap to choose'), findsOneWidget);
+      expect(find.textContaining('30th'), findsNothing);
       await tester.ensureVisible(find.byKey(const ValueKey('payday-days-row')));
       await tester.tap(find.byKey(const ValueKey('payday-days-row')));
       await qaSettle(tester);
@@ -359,6 +361,7 @@ void main() {
       await qaSettle(tester);
 
       expect(find.text('the 15th and 30th'), findsOneWidget);
+      expect(find.text('no day yet. Tap to choose'), findsNothing);
       expect(harness.storage.values['notif_payday_reminder_days'], '15,30');
     });
 

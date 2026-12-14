@@ -32,9 +32,8 @@ class PartNote extends ConsumerWidget {
           Expanded(
             child: Text(
               _kind == kNeeds
-                  ? 'Bills only remind you of due dates. Marking one as paid '
-                        'does not take money from your ${part.name}: record '
-                        'the payment as an expense in Activity.'
+                  ? 'Bills only remind you of due dates. When you mark one as '
+                        'paid, you type how much and which part it came from.'
                   : 'Goals are paid from your ${part.name}. Nothing is taken '
                         'until you tap Deposit.',
               key: ValueKey('part-note-$_kind'),

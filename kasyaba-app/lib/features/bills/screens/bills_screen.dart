@@ -12,6 +12,7 @@ import '../../../core/errors/error_messages.dart';
 import '../../../core/offline/offline_capabilities.dart';
 import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/deterministic_math.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/app_state_widgets.dart';
@@ -24,6 +25,7 @@ import '../../../core/utils/category_icon_helper.dart';
 import '../../../shared/widgets/motion_components.dart';
 import '../../../shared/widgets/week_strip.dart';
 import '../../transactions/widgets/category_picker_sheet.dart';
+import '../widgets/bill_paid_form.dart';
 
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -297,9 +299,9 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                       ),
                     ] else if (!isPaid) ...[
                       Text(
-                        'This only moves the reminder to Paid. It does not '
-                        'take money from your budget. Record what you paid as '
-                        'an expense in Activity.',
+                        'Tap Mark as Paid, then type how much you paid and '
+                        'which part you paid it from. That amount is taken '
+                        'from the part.',
                         key: const ValueKey('bill-reminder-note'),
                         style: GoogleFonts.dmSans(
                           fontSize: 13,
@@ -307,69 +309,52 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                         ),
                       ),
                       const SizedBox(height: 20),
-
-                      Opacity(
-                        opacity: canMarkPaid ? 1 : 0.5,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: !canMarkPaid || isSubmitting
-                              ? null
-                              : () async {
-                                  setSheetState(() => isSubmitting = true);
-                                  try {
-                                    AppHaptics.mediumImpact();
-                                    await ref
-                                        .read(transactionMutatorProvider)
-                                        .markBillPaid(billId: bill.id);
-                                    if (!mounted) return;
-                                    if (sheetContext.mounted) {
-                                      Navigator.of(sheetContext).pop();
-                                    }
-                                    KasyabaToast.showSuccess(
-                                      context,
-                                      '${bill.name} marked as paid!',
-                                      subtitle:
-                                          'Record the payment in Activity.',
-                                    );
-                                  } catch (e) {
-                                    if (mounted) {
-                                      setSheetState(() => isSubmitting = false);
-                                      KasyabaToast.showError(
-                                        context,
-                                        friendlyErrorMessage(
-                                          e,
-                                          fallback:
-                                              'Failed to mark bill as paid.',
-                                        ),
-                                      );
-                                    }
-                                  }
-                                },
-                          child: Container(
-                            height: 52,
-                            decoration: BoxDecoration(
-                              color: colors.primaryButton,
-                              borderRadius: BorderRadius.circular(26),
-                            ),
-                            alignment: Alignment.center,
-                            child: isSubmitting
-                                ? SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: colors.onPrimaryButton,
-                                    ),
-                                  )
-                                : Text(
-                                    'Mark as Paid',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                      color: colors.onPrimaryButton,
-                                    ),
+                      Padding(
+                        padding: EdgeInsets.only(
+                          bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+                        ),
+                        child: BillPaidForm(
+                          parts:
+                              ref.read(allocationProvider).valueOrNull?.parts ??
+                              const [],
+                          enabled: canMarkPaid,
+                          onSave: (amount, from) async {
+                            try {
+                              AppHaptics.mediumImpact();
+                              await ref
+                                  .read(transactionMutatorProvider)
+                                  .markBillPaid(
+                                    billId: bill.id,
+                                    amount: amount,
+                                    fromKey: from?.key,
+                                  );
+                              if (sheetContext.mounted) {
+                                Navigator.of(sheetContext).pop();
+                              }
+                              if (mounted) {
+                                KasyabaToast.showSuccess(
+                                  context,
+                                  '${bill.name} marked as paid!',
+                                  subtitle: amount != null && from != null
+                                      ? '${CurrencyFormatter.format(amount)} '
+                                            'taken from ${from.name}.'
+                                      : null,
+                                );
+                              }
+                              return true;
+                            } catch (e) {
+                              if (mounted) {
+                                KasyabaToast.showError(
+                                  context,
+                                  friendlyErrorMessage(
+                                    e,
+                                    fallback: 'Failed to mark bill as paid.',
                                   ),
-                          ),
+                                );
+                              }
+                              return false;
+                            }
+                          },
                         ),
                       ),
                     ] else ...[

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('../accounts/default-account', () => ({ defaultAccountId: vi.fn().mockResolvedValue('acc1') }));
+
 vi.mock('../../config/database', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
@@ -20,6 +22,8 @@ vi.mock('../../config/database', () => ({
     },
     expenseEntry: { create: vi.fn() },
     expenseCategory: { findFirst: vi.fn() },
+    allocationPlan: { findFirst: vi.fn() },
+    financialAccount: { findFirst: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
@@ -387,7 +391,7 @@ describe('bills are reminders', () => {
     expect(input.defaultAmount).toBe('5000.00');
   });
 
-  it('marking paid without recordExpense only changes the status', async () => {
+  it('marking paid with no payment details only changes the status (older app)', async () => {
     vi.mocked(prisma.billInstance.findFirst).mockResolvedValue({
       id: 'bill-1',
       userId,
@@ -402,10 +406,6 @@ describe('bills are reminders', () => {
     const paid = await markBillPaid(userId, 'bill-1');
 
     expect(paid).toMatchObject({ status: 'paid' });
-    const update = vi.mocked(prisma.billInstance.updateMany).mock.calls[0][0] as any;
-    expect(update.data.status).toBe('paid');
-    expect(update.data.paidAt).toBeInstanceOf(Date);
-    // No money moves: no transaction, no expense.
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.expenseEntry.create).not.toHaveBeenCalled();
   });
@@ -416,9 +416,7 @@ describe('bills are reminders', () => {
       userId,
       status: 'paid',
     } as never);
-    await expect(markBillPaid(userId, 'bill-1')).rejects.toThrow(
-      'already paid',
-    );
+    await expect(markBillPaid(userId, 'bill-1')).rejects.toThrow('already paid');
     expect(prisma.billInstance.updateMany).not.toHaveBeenCalled();
   });
 
@@ -428,13 +426,89 @@ describe('bills are reminders', () => {
       userId,
       status: 'cancelled',
     } as never);
-    await expect(markBillPaid(userId, 'bill-1')).rejects.toThrow(
-      'Cancelled',
-    );
+    await expect(markBillPaid(userId, 'bill-1')).rejects.toThrow('Cancelled');
   });
 
-  it('an older app that sends nothing still records the expense', () => {
-    expect(markPaidSchema.parse({}).recordExpense).toBe(true);
-    expect(markPaidSchema.parse({ recordExpense: false }).recordExpense).toBe(false);
+  it('what was paid and the part are both needed, or neither', () => {
+    expect(markPaidSchema.safeParse({}).success).toBe(true);
+    expect(markPaidSchema.safeParse({ amount: '1500.00', fromKey: 'savings' }).success).toBe(true);
+    expect(markPaidSchema.safeParse({ amount: '1500.00' }).success).toBe(false);
+    expect(markPaidSchema.safeParse({ fromKey: 'savings' }).success).toBe(false);
+    expect(markPaidSchema.safeParse({ amount: '0', fromKey: 'savings' }).success).toBe(false);
+  });
+});
+
+describe('mark as paid takes what was paid out of the part chosen', () => {
+  const tx = {
+    financialAccount: { findFirst: vi.fn() },
+    allocationPlan: { findFirst: vi.fn() },
+    billInstance: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
+    billTemplate: { findFirst: vi.fn() },
+    expenseCategory: { findFirst: vi.fn() },
+    expenseEntry: { create: vi.fn() },
+  };
+
+  beforeEach(() => {
+    vi.mocked(prisma.$transaction).mockImplementation((async (fn: any) => fn(tx)) as never);
+    tx.allocationPlan.findFirst.mockResolvedValue({
+      buckets: [{ key: 'needs' }, { key: 'savings' }, { key: 'wants' }],
+    });
+    tx.billInstance.findFirst.mockResolvedValue({
+      id: 'bill-1',
+      userId,
+      name: 'Electricity',
+      status: 'upcoming',
+      templateId: null,
+    });
+    tx.billInstance.updateMany.mockResolvedValue({ count: 1 });
+    tx.expenseCategory.findFirst.mockResolvedValue({ id: 'cat-other' });
+    tx.expenseEntry.create.mockResolvedValue({ id: 'exp-1' });
+    tx.billInstance.update.mockResolvedValue({ id: 'bill-1', status: 'paid', expenseEntryId: 'exp-1' });
+  });
+
+  it.each(['needs', 'savings', 'wants'])('records the payment from %s', async (fromKey) => {
+    const result = await markBillPaid(userId, 'bill-1', { amount: '1850.50', fromKey });
+
+    expect(tx.expenseEntry.create.mock.calls[0][0].data).toMatchObject({
+      userId,
+      bucketKey: fromKey,
+      amount: '1850.50',
+      categoryId: 'cat-other',
+    });
+    // The reminder is linked to the expense, so marking it unpaid removes it.
+    expect(tx.billInstance.update).toHaveBeenCalledWith({
+      where: { id: 'bill-1' },
+      data: { expenseEntryId: 'exp-1' },
+    });
+    expect(result).toMatchObject({ status: 'paid' });
+  });
+
+  it('uses the amount typed, not the reminder (it has none)', async () => {
+    await markBillPaid(userId, 'bill-1', { amount: '99.99', fromKey: 'wants' });
+    expect(tx.expenseEntry.create.mock.calls[0][0].data.amount).toBe('99.99');
+  });
+
+  it('refuses a part that is not in the split, and records nothing', async () => {
+    await expect(markBillPaid(userId, 'bill-1', { amount: '10.00', fromKey: 'nope' })).rejects.toThrow(
+      'not in your split',
+    );
+    expect(tx.expenseEntry.create).not.toHaveBeenCalled();
+    expect(tx.billInstance.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('a second tap cannot record a second expense', async () => {
+    tx.billInstance.updateMany.mockResolvedValue({ count: 0 });
+    await expect(markBillPaid(userId, 'bill-1', { amount: '10.00', fromKey: 'needs' })).rejects.toThrow(
+      'already paid',
+    );
+    expect(tx.expenseEntry.create).not.toHaveBeenCalled();
+  });
+
+  it('an already paid reminder records nothing', async () => {
+    tx.billInstance.findFirst.mockResolvedValue({ id: 'bill-1', userId, status: 'paid' });
+    await expect(markBillPaid(userId, 'bill-1', { amount: '10.00', fromKey: 'needs' })).rejects.toThrow(
+      'already paid',
+    );
+    expect(tx.expenseEntry.create).not.toHaveBeenCalled();
   });
 });

@@ -72,7 +72,12 @@ void main() {
         // Budgets and the balance forecast are gone, and so are their alerts.
         expect(find.text('Budget alerts'), findsNothing);
         expect(find.text('Pay reminder'), findsOneWidget);
-        expect(find.text('On the 15th & 30th'), findsOneWidget);
+        // The profile's pay schedule is not used: only the days the person picks.
+        expect(
+          find.text('Pick the days you want to be asked'),
+          findsOneWidget,
+        );
+        expect(find.text('On the 15th & 30th'), findsNothing);
 
         // Group 2
         expect(find.text('Goal milestones'), findsOneWidget);

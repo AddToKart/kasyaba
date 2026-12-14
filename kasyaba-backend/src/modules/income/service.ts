@@ -3,10 +3,11 @@ import { ledgerDay } from '../../lib/ledger-time';
 import { ESTIMATE_SOURCE } from '../../lib/estimate';
 import { ConflictError, NotFoundError } from '../../lib/errors';
 import { Prisma } from '@prisma/client';
+import Decimal from 'decimal.js';
 import { parseDateOnlyEnd, parseDateOnlyStart, parseTransactionDate } from '../../lib/transaction-dates';
 import { inferTransactionStatus } from '../../lib/transaction-status';
 import { defaultAccountId } from '../accounts/default-account';
-import { loadLedger } from '../allocation/service';
+import { loadLedger, settleCovers } from '../allocation/service';
 import type { CreateIncomeInput, UpdateIncomeInput } from './validation';
 
 function incomeSelect() {
@@ -120,6 +121,12 @@ export async function createIncome(userId: string, input: CreateIncomeInput) {
       // same money is never counted twice. Only money that has arrived does.
       if (input.replacesEstimate && status === 'posted' && bucketKey) {
         await tx.incomeEntry.deleteMany({ where: { userId, source: ESTIMATE_SOURCE } });
+      }
+      // Income placed straight into Savings makes up for what was taken from
+      // it, so the "you used your savings" warning goes away by itself.
+      if (status === 'posted' && bucketKey && split) {
+        const target = split.ledger.buckets.find((b) => b.key === bucketKey);
+        if (target?.kind === 'savings') await settleCovers(tx, userId, bucketKey, null, new Decimal(input.amount));
       }
       return created;
     });

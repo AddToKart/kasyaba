@@ -457,7 +457,7 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
 
         if (goal.status == GoalStatus.completed) ...[
           Text(
-            'Goal achieved. What it cost was taken from your Savings.',
+            'Goal achieved. Your Savings were not changed.',
             key: const ValueKey('goal-bought-note'),
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
@@ -492,8 +492,9 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
           ],
           if (splitConfigured && remaining <= 0) ...[
             Text(
-              'You have saved enough. Bought it? Tap Goal Achieved and enter '
-              'what it cost. It is recorded as an expense from your Savings.',
+              'You have saved enough. Got it? Tap Goal Achieved to mark it '
+              'done. Nothing is recorded in Activity and your Savings do not '
+              'change.',
               key: const ValueKey('goal-reached-note'),
               textAlign: TextAlign.center,
               style: GoogleFonts.dmSans(

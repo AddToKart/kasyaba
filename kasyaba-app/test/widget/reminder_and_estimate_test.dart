@@ -109,7 +109,7 @@ void main() {
         );
       });
 
-      testWidgets('Mark as Paid moves the reminder and takes no money', (
+      testWidgets('Mark as Paid asks how much and which part, then deducts', (
         tester,
       ) async {
         final harness = QaHarness();
@@ -123,18 +123,71 @@ void main() {
 
         await tester.tap(find.text('Rent'));
         await qaSettle(tester);
-        expect(find.byKey(const ValueKey('bill-reminder-note')), findsOneWidget);
         expect(find.textContaining('777'), findsNothing);
+        // Step 1: Mark as Paid. Nothing is sent yet.
         await tester.tap(find.text('Mark as Paid'));
+        await qaSettle(tester);
+        expect(harness.adapter.calls('POST', '/bills/b1/mark-paid'), isEmpty);
+
+        // Step 2: how much was paid. Step 3: from which part.
+        expect(find.text('How much did you pay?'), findsOneWidget);
+        expect(find.byKey(const ValueKey('bill-paid-amount')), findsOneWidget);
+        for (final key in ['needs', 'savings', 'wants']) {
+          expect(find.byKey(ValueKey('bill-from-$key')), findsOneWidget);
+        }
+        // Save waits for an amount.
+        expect(
+          tester
+              .widget<PillButton>(find.byKey(const ValueKey('bill-paid-save')))
+              .onPressed,
+          isNull,
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('bill-paid-amount')),
+          '1850.50',
+        );
+        await tester.tap(find.byKey(const ValueKey('bill-from-savings')));
+        await tester.pump();
+        expect(find.text('This is taken from Savings.'), findsOneWidget);
+
+        // Step 4: Save.
+        await tester.tap(find.byKey(const ValueKey('bill-paid-save')));
         await tester.pumpAndSettle(const Duration(seconds: 5));
 
         final sent = harness.adapter
             .calls('POST', '/bills/b1/mark-paid')
             .single
             .jsonBody!;
-        expect(sent['recordExpense'], false);
-        // No expense is made: the payment is recorded in Activity.
-        expect(harness.adapter.calls('POST', '/expenses'), isEmpty);
+        expect(sent['amount'], '1850.50');
+        expect(sent['fromKey'], 'savings');
+      });
+
+      testWidgets('the part defaults to Recurring bills', (tester) async {
+        final harness = QaHarness();
+        await harness.pumpScreen(
+          tester,
+          const BillsScreen(),
+          overrides: qaDefaultDataOverrides(bills: [bill('b1', 'Rent', 3)]),
+          viewport: _tall,
+        );
+        harness.adapter.responder = (request) => _ok(<String, dynamic>{});
+        await tester.tap(find.text('Rent'));
+        await qaSettle(tester);
+        await tester.tap(find.text('Mark as Paid'));
+        await qaSettle(tester);
+        await tester.enterText(
+          find.byKey(const ValueKey('bill-paid-amount')),
+          '500',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('bill-paid-save')));
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+        final sent = harness.adapter
+            .calls('POST', '/bills/b1/mark-paid')
+            .single
+            .jsonBody!;
+        expect(sent['amount'], '500.00');
+        expect(sent['fromKey'], 'needs');
       });
     });
   });

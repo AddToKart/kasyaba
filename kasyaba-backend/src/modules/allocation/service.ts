@@ -15,9 +15,8 @@ import {
   planOn,
 } from '../../lib/allocation';
 import { defaultAccountId } from '../accounts/default-account';
-import { GOAL_CATEGORY } from '../categories/service';
 import { generateBillInstances } from '../bills/service';
-import type { BuyGoalInput, ConfirmPayInput, MoveInput, SavePlanInput } from './validation';
+import type { ConfirmPayInput, MoveInput, SavePlanInput } from './validation';
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -392,12 +391,14 @@ async function recordPay(
     });
   }
 
+  // Nothing moves by itself. Only an older app's payday card, which asks
+  // "pay it back?" and sends the answer, gives money back to Savings here.
+  // Otherwise the warning stays until the user makes up for it.
+  if (input.payBack === undefined) return;
   const covers = await tx.bucketMove.findMany({
     where: { userId, reason: 'cover', fromKey: savings, settledAt: null },
   });
-  // Asked on the payday card, the answer covers everything. From anywhere
-  // else, each follows its own "pay it back" switch.
-  const returning = covers.filter((c) => input.payBack ?? c.payBack);
+  const returning = covers.filter(() => input.payBack === true);
   if (returning.length > 0) {
     // Paid back into Savings out of the part that ran short.
     const owed = new Map<string, Decimal>();
@@ -433,39 +434,15 @@ export async function confirmPay(userId: string, input: ConfirmPayInput) {
 }
 
 /**
- * "I bought it": the goal is marked done and what it really cost is spent from
- * Savings, where the money was all along. It is filed under Goal, not Shopping.
+ * "Goal achieved": the goal is marked done and nothing else. No expense is
+ * recorded and no part changes, so Activity and the Savings summary stay as
+ * they were. The money in Savings is the user's to spend as they choose.
  */
-export async function buyGoal(userId: string, goalId: string, input: BuyGoalInput) {
-  await prisma.$transaction(
-    async (tx) => {
-      const goal = await tx.savingsGoal.findFirst({ where: { id: goalId, userId } });
-      if (!goal) throw new NotFoundError('Goal not found');
-      if (goal.status === 'completed') throw new ConflictError('That goal is already bought.');
-
-      await tx.savingsGoal.update({ where: { id: goal.id }, data: { status: 'completed', skipUntil: null } });
-      const state = await loadLedger(tx, userId);
-      if (!state) throw new ValidationError('Finish your setup first.');
-      const savings = state.ledger.buckets.find((b) => b.kind === 'savings')!;
-      if (savings.left.lt(input.amount)) throw new ValidationError(`${savings.name} does not have that much.`);
-
-      const category =
-        (await tx.expenseCategory.findFirst({ where: { userId: null, name: GOAL_CATEGORY } })) ??
-        (await tx.expenseCategory.create({ data: { name: GOAL_CATEGORY, iconKey: 'flag' } }));
-      await tx.expenseEntry.create({
-        data: {
-          userId,
-          accountId: await defaultAccountId(tx, userId),
-          categoryId: category.id,
-          amount: input.amount,
-          description: goal.name,
-          spentAt: state.today,
-          bucketKey: savings.key,
-        },
-      });
-    },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-  );
+export async function buyGoal(userId: string, goalId: string) {
+  const goal = await prisma.savingsGoal.findFirst({ where: { id: goalId, userId } });
+  if (!goal) throw new NotFoundError('Goal not found');
+  if (goal.status === 'completed') throw new ConflictError('That goal is already done.');
+  await prisma.savingsGoal.update({ where: { id: goal.id }, data: { status: 'completed', skipUntil: null } });
   return getSummary(userId);
 }
 
@@ -541,16 +518,20 @@ export async function trimGoalsToSavings(tx: Prisma.TransactionClient, userId: s
   }
 }
 
-/** Marks up to `amount` of what `toKey` still owes `savingsKey` as given back. */
-async function settleCovers(
+/**
+ * Marks up to `amount` of what `toKey` still owes `savingsKey` as given back.
+ * With no `toKey` it is whatever any part owes, oldest first: money placed
+ * straight into Savings from Activity makes up for what was taken.
+ */
+export async function settleCovers(
   tx: Prisma.TransactionClient,
   userId: string,
   savingsKey: string,
-  toKey: string,
+  toKey: string | null,
   amount: Decimal,
 ) {
   const covers = await tx.bucketMove.findMany({
-    where: { userId, reason: 'cover', fromKey: savingsKey, toKey, settledAt: null },
+    where: { userId, reason: 'cover', fromKey: savingsKey, ...(toKey ? { toKey } : {}), settledAt: null },
     orderBy: { createdAt: 'asc' },
   });
   let remaining = amount;

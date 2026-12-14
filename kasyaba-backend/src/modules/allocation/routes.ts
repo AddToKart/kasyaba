@@ -39,7 +39,7 @@ export function registerRoutes(app: import('express').Router) {
     '/api/v1/allocation/goals/:id/bought',
     authenticate,
     validate(buyGoalSchema),
-    handle((req) => allocation.buyGoal(req.userId!, req.params.id as string, req.body)),
+    handle((req) => allocation.buyGoal(req.userId!, req.params.id as string)),
   );
   app.put(
     '/api/v1/allocation/payback',

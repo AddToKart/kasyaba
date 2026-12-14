@@ -126,10 +126,11 @@ class _MoveMoneySheetState extends State<_MoveMoneySheet> {
                     : null,
               ),
             ),
-            if (_from.isSavings) ...[
+            if (_from.isSavings || _from.isNeeds) ...[
               const SizedBox(height: 8),
               Text(
-                'You will be asked to pay it back on payday.',
+                touchWarning(_from),
+                key: const ValueKey('move-warning'),
                 style: setupMuted(context, 13).copyWith(color: colors.warning),
               ),
             ],
@@ -147,6 +148,13 @@ class _MoveMoneySheetState extends State<_MoveMoneySheet> {
     );
   }
 }
+
+/// What the user is told when they take money out of Savings or Recurring
+/// bills. It is a warning only. Moving the money is always their choice.
+String touchWarning(SplitPart from) => from.isSavings
+    ? 'You are using your ${from.name}. You can, but Home will warn you until '
+          'you add income to ${from.name} or move the money back.'
+    : '${from.name} is money you set aside. You can still move it.';
 
 /// A labelled row of parts to pick one from.
 class PartChoices extends StatelessWidget {

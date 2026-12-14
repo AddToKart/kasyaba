@@ -395,7 +395,7 @@ void main() {
       });
     });
 
-    testWidgets('Savings that was used can be paid back or not', (
+    testWidgets('Savings that was used is a warning in words, with no switch', (
       tester,
     ) async {
       await QaHarness().pumpScreen(
@@ -406,7 +406,12 @@ void main() {
       );
 
       expect(find.byKey(const ValueKey('savings-used-card')), findsOneWidget);
-      expect(find.byKey(const ValueKey('pay-back-switch')), findsOneWidget);
+      expect(find.byKey(const ValueKey('savings-used-note')), findsOneWidget);
+      // No toggle, and no promise to pay it back on payday.
+      expect(find.byKey(const ValueKey('pay-back-switch')), findsNothing);
+      expect(find.byType(Switch), findsNothing);
+      expect(find.textContaining('Pay it back on'), findsNothing);
+      expect(find.textContaining('on payday'), findsNothing);
     });
   });
 
@@ -835,6 +840,48 @@ void main() {
       expect(sent['fromKey'], 'wants');
       expect(sent['toKey'], 'savings');
       expect(sent['amount'], '200.00');
+    });
+
+    testWidgets('taking from Savings or Recurring bills only warns', (
+      tester,
+    ) async {
+      final harness = QaHarness();
+      await harness.pumpScreen(
+        tester,
+        const AddTransactionScreen(),
+        overrides: _data(qaSplitJson(needsLeft: 5000)),
+        viewport: _tall,
+      );
+      await tester.tap(find.text('Transfer'));
+      await qaSettle(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('transaction-amount')),
+        '100',
+      );
+      await tester.pump();
+      // Recurring bills is the first source: a warning, not a block.
+      expect(find.textContaining('is money you set aside'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('transfer-from-wants')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('transfer-warning')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('transfer-from-savings')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('transfer-warning')), findsOneWidget);
+      expect(find.textContaining('You are using your Savings'), findsOneWidget);
+      expect(find.textContaining('on payday'), findsNothing);
+      // Not forbidden: the move button is still there.
+      expect(
+        tester
+            .widget<PillButton>(find.widgetWithText(PillButton, 'Move money'))
+            .onPressed,
+        isNotNull,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('transfer-from-needs')));
+      await tester.pump();
+      expect(find.textContaining('is money you set aside'), findsOneWidget);
     });
   });
 

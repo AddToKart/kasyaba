@@ -969,10 +969,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           style: note(colors.danger),
         ),
       ],
-      if (move.from.isSavings) ...[
+      if (move.from.isSavings || move.from.isNeeds) ...[
         const SizedBox(height: 8),
         Text(
-          'You will be asked to pay it back on payday.',
+          touchWarning(move.from),
+          key: const ValueKey('transfer-warning'),
           style: note(colors.warning),
         ),
       ],

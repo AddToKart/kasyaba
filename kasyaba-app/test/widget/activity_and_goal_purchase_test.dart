@@ -1,5 +1,5 @@
 // Activity adds up every entry of the month and lists money moved between
-// parts; a goal item bought comes out of Savings once.
+// parts; Goal achieved only marks the goal done.
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -126,7 +126,7 @@ void main() {
     status: GoalStatus.flexible,
   );
 
-  testWidgets('"Goal Achieved" sends what it cost, to be paid from Savings', (
+  testWidgets('"Goal Achieved" asks no price and records nothing', (
     tester,
   ) async {
     final harness = QaHarness();
@@ -141,19 +141,18 @@ void main() {
     );
 
     await tester.tap(find.byKey(const ValueKey('goal-bought')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('amount-dialog-field')),
-      '11500.50',
-    );
-    await tester.tap(find.text('Save'));
     await qaSettle(tester);
 
+    // No "How much did it cost?" box, no price sent, no expense created.
+    expect(find.text('How much did it cost?'), findsNothing);
+    expect(find.byKey(const ValueKey('amount-dialog-field')), findsNothing);
     final sent = harness.adapter
         .calls('POST', '/allocation/goals/g1/bought')
         .single
         .jsonBody!;
-    expect(sent['amount'], '11500.50');
+    expect(sent, isEmpty);
+    expect(harness.adapter.calls('POST', '/transactions'), isEmpty);
+    expect(harness.adapter.calls('POST', '/allocation/moves'), isEmpty);
     await tester.pump(const Duration(seconds: 6));
   });
 

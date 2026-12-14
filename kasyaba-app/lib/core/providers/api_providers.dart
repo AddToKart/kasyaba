@@ -2131,15 +2131,23 @@ class TransactionMutator {
     _ref.invalidate(alertsProvider);
   }
 
+  /// Marks a reminder paid. With [amount] and [fromKey] (what was paid and the
+  /// part it came from) that amount is also taken from the part.
   Future<void> markBillPaid({
     required String billId,
     String? accountId,
+    double? amount,
+    String? fromKey,
   }) async {
-    // Bills only remind: marking one paid moves no money. The payment is
-    // recorded in Activity.
     await _dio.post(
       '/bills/$billId/mark-paid',
-      data: {'accountId': ?accountId, 'recordExpense': false},
+      data: {
+        'accountId': ?accountId,
+        if (amount != null && fromKey != null) ...{
+          'amount': amount.toStringAsFixed(2),
+          'fromKey': fromKey,
+        },
+      },
     );
     _ref.invalidate(allocationProvider);
     _ref.invalidate(billsProvider);

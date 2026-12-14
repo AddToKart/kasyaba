@@ -1,36 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const db = vi.hoisted(() => {
-  const now = new Date('2026-12-13T04:00:00Z');
-  const buckets = [
-    { key: 'needs', name: 'Recurring bills', kind: 'needs', percent: 65, categoryIds: [], note: '' },
-    { key: 'savings', name: 'Savings', kind: 'savings', percent: 25, categoryIds: [], note: '' },
-    { key: 'wants', name: 'Personal spending', kind: 'wants', percent: 10, categoryIds: [], note: '' },
-  ];
   const tx = {
-    allocationPlan: {
-      findMany: vi.fn().mockResolvedValue([
-        {
-          effectiveFrom: new Date('2026-11-28T00:00:00Z'),
-          monthlyIncome: '100000.00',
-          payday: 28,
-          buckets,
-          createdAt: new Date('2026-11-20T00:00:00Z'),
-        },
-      ]),
-    },
-    incomeEntry: {
-      findMany: vi.fn().mockResolvedValue([
-        { id: 'i1', amount: '100000.00', payPeriod: new Date('2026-11-28T00:00:00Z'), bucketKey: null },
-      ]),
-    },
+    allocationPlan: { findMany: vi.fn().mockResolvedValue([]) },
+    incomeEntry: { findMany: vi.fn().mockResolvedValue([]) },
     expenseEntry: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn() },
-    bucketMove: { findMany: vi.fn().mockResolvedValue([]) },
+    bucketMove: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn() },
     billInstance: { findMany: vi.fn().mockResolvedValue([]) },
     savingsGoal: { findFirst: vi.fn(), update: vi.fn() },
     expenseCategory: { findFirst: vi.fn(), create: vi.fn() },
   };
-  return { now, tx };
+  return { tx };
 });
 
 vi.mock('../../config/database', () => ({
@@ -39,39 +19,43 @@ vi.mock('../../config/database', () => ({
 vi.mock('../accounts/default-account', () => ({ defaultAccountId: vi.fn().mockResolvedValue('acc1') }));
 vi.mock('../bills/service', () => ({ generateBillInstances: vi.fn() }));
 
-import { ConflictError, ValidationError } from '../../lib/errors';
+import { ConflictError, NotFoundError } from '../../lib/errors';
+import { buyGoalSchema } from './validation';
 import { buyGoal } from './service';
 
 describe('Goal achieved', () => {
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(db.now);
     db.tx.expenseEntry.create.mockReset();
+    db.tx.bucketMove.create.mockReset();
+    db.tx.savingsGoal.update.mockReset();
+    db.tx.expenseCategory.create.mockReset();
     db.tx.savingsGoal.findFirst.mockResolvedValue({ id: 'g1', name: 'New phone', status: 'active' });
-    db.tx.expenseCategory.findFirst.mockResolvedValue({ id: 'cat-goal' });
   });
-  afterEach(() => vi.useRealTimers());
 
-  it('is an expense from Savings under the Goal category, not Shopping', async () => {
-    await buyGoal('u1', 'g1', { amount: 5000 } as never);
-    expect(db.tx.expenseCategory.findFirst).toHaveBeenCalledWith({ where: { userId: null, name: 'Goal' } });
-    expect(db.tx.expenseEntry.create.mock.calls[0][0].data).toMatchObject({
-      categoryId: 'cat-goal',
-      description: 'New phone',
-      bucketKey: 'savings',
-      amount: 5000,
+  it('only marks the goal done: no expense, no move, no category', async () => {
+    await buyGoal('u1', 'g1');
+    expect(db.tx.savingsGoal.update).toHaveBeenCalledWith({
+      where: { id: 'g1' },
+      data: { status: 'completed', skipUntil: null },
     });
+    expect(db.tx.expenseEntry.create).not.toHaveBeenCalled();
+    expect(db.tx.bucketMove.create).not.toHaveBeenCalled();
+    expect(db.tx.expenseCategory.create).not.toHaveBeenCalled();
   });
 
-  it('refuses a price Savings cannot pay (25,000.00 is all it has)', async () => {
-    await buyGoal('u1', 'g1', { amount: 25000 } as never);
-    expect(db.tx.expenseEntry.create).toHaveBeenCalledTimes(1);
-    await expect(buyGoal('u1', 'g1', { amount: 25000.01 } as never)).rejects.toBeInstanceOf(ValidationError);
-    expect(db.tx.expenseEntry.create).toHaveBeenCalledTimes(1);
-  });
-
-  it('refuses a goal that was already bought', async () => {
+  it('refuses a goal that is already done', async () => {
     db.tx.savingsGoal.findFirst.mockResolvedValue({ id: 'g1', name: 'New phone', status: 'completed' });
-    await expect(buyGoal('u1', 'g1', { amount: 100 } as never)).rejects.toBeInstanceOf(ConflictError);
+    await expect(buyGoal('u1', 'g1')).rejects.toBeInstanceOf(ConflictError);
+    expect(db.tx.savingsGoal.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a goal that is not the user\'s', async () => {
+    db.tx.savingsGoal.findFirst.mockResolvedValue(null);
+    await expect(buyGoal('u1', 'nope')).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('accepts the old app\'s body, with a price, and ignores it', () => {
+    expect(buyGoalSchema.parse({ amount: '11500.50' })).toEqual({});
+    expect(buyGoalSchema.parse({})).toEqual({});
   });
 });

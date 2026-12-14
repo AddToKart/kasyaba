@@ -181,8 +181,8 @@ class _AddBillScreenState extends ConsumerState<AddBillScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Text(
-            'A reminder does not take money from your budget. When you pay, '
-            'record it as an expense in Activity.',
+            'A reminder does not take money by itself. When you mark it as '
+            'paid, you type how much you paid and which part it came from.',
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
               fontSize: 13,

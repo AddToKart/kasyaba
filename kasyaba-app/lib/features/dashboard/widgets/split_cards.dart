@@ -261,7 +261,9 @@ class LeftToSpendCard extends StatelessWidget {
   }
 }
 
-/// Shown while money taken from Savings has not been given back.
+/// A warning, shown while money taken from Savings has not been made up. There
+/// is nothing to switch on: the user chooses what to do, and the warning goes
+/// away when income is added to Savings in Activity (or money is moved back).
 class SavingsUsedCard extends ConsumerWidget {
   const SavingsUsedCard({super.key, required this.summary});
 
@@ -296,22 +298,12 @@ class SavingsUsedCard extends ConsumerWidget {
             '${savings.name}: ${_short(savings.left)} left',
             style: setupMuted(context, 13),
           ),
-          SwitchListTile(
-            key: const ValueKey('pay-back-switch'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Pay it back on ${_day(summary.periodEnd)}',
-              style: setupStrong(context, 14),
-            ),
-            subtitle: Text(
-              'We will put $owed back into ${savings.name} on payday.',
-              style: setupMuted(context, 12),
-            ),
-            value: summary.payBackOn,
-            onChanged: (on) => _attempt(
-              context,
-              () => ref.read(splitActionsProvider).setPayBack(on),
-            ),
+          const SizedBox(height: 8),
+          Text(
+            'This is only a warning. It goes away when you add income to '
+            '${savings.name} in Activity, or move the money back.',
+            key: const ValueKey('savings-used-note'),
+            style: setupMuted(context, 12),
           ),
         ],
       ),

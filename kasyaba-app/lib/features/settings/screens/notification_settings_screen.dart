@@ -6,7 +6,6 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../app/theme/kasyaba_tokens.dart';
 import '../../../core/notifications/notification_preferences.dart';
-import '../../../core/providers/api_providers.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/figma_toggle_switch.dart';
 import '../../../shared/widgets/pill_button.dart';
@@ -95,8 +94,6 @@ class NotificationSettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final preferences = ref.watch(notificationPreferencesProvider);
-    final profileAsync = ref.watch(userProfileProvider);
-    final paydaySchedule = profileAsync.valueOrNull?.paydaySchedule;
     final notifier = ref.read(notificationPreferencesProvider.notifier);
 
     return Scaffold(
@@ -210,9 +207,9 @@ class NotificationSettingsScreen extends ConsumerWidget {
                       Container(height: 1, color: context.kColors.divider),
                       _ToggleRow(
                         title: 'Pay reminder',
-                        subtitle: paydaySchedule == null
-                            ? 'On the days you get paid'
-                            : 'On the $paydaySchedule',
+                        subtitle: preferences.paydayReminderDays.isEmpty
+                            ? 'Pick the days you want to be asked'
+                            : 'On ${_daysOfMonthLabel(preferences.paydayReminderDays)}',
                         value: preferences.paydayReminder,
                         onChanged: notifier.setPaydayReminder,
                       ),
@@ -236,7 +233,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
                                 Flexible(
                                   child: Text(
                                     preferences.paydayReminderDays.isEmpty
-                                        ? 'my pay schedule'
+                                        ? 'no day yet. Tap to choose'
                                         : _daysOfMonthLabel(
                                             preferences.paydayReminderDays,
                                           ),
@@ -467,7 +464,7 @@ class _PaydayDaysSheetState extends State<_PaydayDaysSheet> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Pick every day of the month you want to be asked, like the 15th and 30th. A short month uses its last day.',
+            'Pick every day of the month you want to be asked, like the 15th and 30th. We only ask on the days you pick. A short month uses its last day.',
             style: GoogleFonts.dmSans(
               fontSize: 14,
               height: 1.4,
@@ -501,7 +498,7 @@ class _PaydayDaysSheetState extends State<_PaydayDaysSheet> {
           TextButton(
             key: const ValueKey('payday-days-reset'),
             onPressed: () => Navigator.of(context).pop(<int>[]),
-            child: const Text('Use my pay schedule'),
+            child: const Text('Do not ask me'),
           ),
         ],
       ),

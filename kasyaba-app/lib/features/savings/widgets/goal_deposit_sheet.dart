@@ -301,8 +301,8 @@ class _GoalDepositModalState extends ConsumerState<_GoalDepositModal> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 spending != null && savings != null
-                    ? 'This money moves from ${spending.name} into ${savings.name}. It stays in ${savings.name} until you tap Goal achieved.'
-                    : 'This money stays in your Savings. It counts toward the goal until you tap Goal achieved.',
+                    ? 'This money moves from ${spending.name} into ${savings.name}. It stays in ${savings.name}.'
+                    : 'This money stays in your Savings. It counts toward the goal.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dmSans(
                   color: context.kColors.textSecondary,

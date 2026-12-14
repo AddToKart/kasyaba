@@ -18,8 +18,10 @@ const String _goalBucketsKey = 'notif_goal_buckets';
 const int _maxTrackedGoalBuckets = 200;
 const List<int> _goalMilestoneBuckets = <int>[25, 50, 75, 100];
 
-/// Schedules the next payday reminder whenever auth, profile, or notification
-/// preferences change.
+/// Schedules the next "Did you get paid?" reminder whenever auth, profile, or
+/// notification preferences change. It is asked only on the days the person
+/// chose under "Ask me on". No payday is assumed for them (not the 30th, not a
+/// pay schedule), so with no days chosen nothing is scheduled.
 final paydayReminderSyncProvider = Provider<void>((ref) {
   final isAuthenticated = ref.watch(
     authProvider.select((state) => state.isAuthenticated),
@@ -27,7 +29,7 @@ final paydayReminderSyncProvider = Provider<void>((ref) {
   if (!isAuthenticated) return;
 
   final preferences = ref.watch(notificationPreferencesProvider);
-  if (!preferences.paydayReminder) {
+  if (!preferences.paydayReminder || preferences.paydayReminderDays.isEmpty) {
     unawaited(
       NotificationService.instance.syncPaydayReminder(
         enabled: false,
@@ -44,16 +46,13 @@ final paydayReminderSyncProvider = Provider<void>((ref) {
   final incomeType =
       profile.incomeType ?? ref.watch(incomeTypeProvider).valueOrNull;
 
-  // Days the person picked win over their pay schedule.
   final chosenDays = preferences.paydayReminderDays;
   unawaited(
     NotificationService.instance.syncPaydayReminder(
       enabled: true,
       isAllowance: incomeType == 'allowance',
-      frequency: chosenDays.isEmpty ? profile.paydayFrequency : 'monthly',
-      schedule: chosenDays.isEmpty
-          ? profile.paydaySchedule
-          : chosenDays.join(' & '),
+      frequency: 'monthly',
+      schedule: chosenDays.join(' & '),
       timeOfDay: preferences.reminderTime,
     ),
   );
