@@ -42,6 +42,7 @@ BoxDecoration _decorationOf(Widget widget) {
 }
 
 void main() {
+  _snackBarSitsOnTheDock();
   for (final entry in _palettes.entries) {
     final mode = entry.key;
     final colors = entry.value;
@@ -475,6 +476,37 @@ void main() {
 
       final subtitle = tester.widget<Text>(find.text('Synced'));
       expect(subtitle.style?.color, colors.textSecondary);
+    });
+  }
+}
+
+void _snackBarSitsOnTheDock() {
+  for (final mode in [ThemeMode.dark, ThemeMode.light]) {
+    testWidgets('a snackbar floats just above the bottom dock ($mode)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme().light,
+          darkTheme: AppTheme().dark,
+          themeMode: mode,
+          home: const Scaffold(
+            body: SizedBox.expand(),
+            bottomNavigationBar: SizedBox(height: 80),
+          ),
+        ),
+      );
+      final context = tester.element(find.byType(Scaffold));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Taken from Savings')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      final screen = tester.getSize(find.byType(Scaffold));
+      final bar = tester.getRect(find.byType(SnackBar));
+      // 80 for the dock plus a small gap, not a hundred pixels more.
+      expect(screen.height - bar.bottom, lessThan(80 + 30));
     });
   }
 }

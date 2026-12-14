@@ -351,7 +351,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(KasyabaTokens.radiusDialog),
           side: const BorderSide(color: KasyabaTokens.poloBlue22),
         ),
-        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 105),
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         contentTextStyle: GoogleFonts.dmSans(
           fontWeight: FontWeight.bold,
           fontSize: 14,
@@ -726,7 +726,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(KasyabaTokens.radiusDialog),
           side: BorderSide(color: colors.cardBorder),
         ),
-        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 105),
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         contentTextStyle: GoogleFonts.dmSans(
           fontWeight: FontWeight.bold,
           fontSize: 14,

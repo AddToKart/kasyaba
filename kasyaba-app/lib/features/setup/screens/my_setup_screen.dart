@@ -6,6 +6,7 @@ import '../../../app/theme/kasyaba_color_scheme.dart';
 import '../../../core/errors/error_messages.dart';
 import '../../../core/providers/allocation_provider.dart';
 import '../../../core/providers/api_providers.dart';
+import '../../../core/providers/onboarding_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/onboarding_answers.dart';
 import '../../../core/utils/split_math.dart';
@@ -23,6 +24,10 @@ class MySetupScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.kColors;
     final split = ref.watch(allocationProvider);
+    final salary =
+        ref.watch(incomeTypeProvider).valueOrNull == 'allowance'
+        ? 'income'
+        : 'salary';
 
     return Scaffold(
       backgroundColor: colors.canvas,
@@ -74,6 +79,7 @@ class MySetupScreen extends ConsumerWidget {
                         context,
                         summary,
                         ref.watch(categoriesProvider).valueOrNull ?? const [],
+                        salary,
                       ),
               ),
             ],
@@ -87,6 +93,7 @@ class MySetupScreen extends ConsumerWidget {
     BuildContext context,
     SplitSummary summary,
     List<Category> categories,
+    String salary,
   ) {
     final colors = context.kColors;
     // A change waiting for the next payday shows as typed, not the old one.
@@ -160,14 +167,14 @@ class MySetupScreen extends ConsumerWidget {
       const SizedBox(height: 16),
       PillButton(
         key: const ValueKey('my-setup-edit'),
-        label: summary.isEstimate ? 'Enter my actual salary' : 'Edit my setup',
+        label: summary.isEstimate ? 'Enter my actual $salary' : 'Edit my setup',
         onPressed: () => context.push('/settings/setup/edit'),
       ),
       const SizedBox(height: 8),
       Text(
         summary.isEstimate
-            ? 'This is only an estimate. When you get your first real salary, '
-                  'enter it here once. After that, add each salary in Activity.'
+            ? 'This is only an estimate. When you get your first real $salary, '
+                  'enter it here once. After that, add each $salary in Activity.'
             : 'Editing goes step by step, so it always adds up to 100%.',
         key: const ValueKey('my-setup-note'),
         textAlign: TextAlign.center,

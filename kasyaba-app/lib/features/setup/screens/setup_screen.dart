@@ -94,6 +94,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   // What was saved before, when editing.
   SplitSummary? _before;
 
+  /// A student gets "income", not "salary".
+  bool get _student =>
+      (_incomeType?.name ?? ref.watch(incomeTypeProvider).valueOrNull) ==
+      IncomeType.allowance.name;
+
+  /// What the money is called on screen.
+  String get _salary => _student ? 'income' : 'salary';
+
   /// The first real salary is being entered: it replaces the estimate.
   bool get _replacingEstimate => widget.editing && (_before?.isEstimate ?? false);
 
@@ -275,7 +283,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     KasyabaToast.showSuccess(
       context,
       replacing
-          ? 'Your actual salary is saved.'
+          ? 'Your actual $_salary is saved.'
           : 'Your setup is saved.',
     );
     context.pop();
@@ -638,13 +646,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     return [
       ..._title(
         replacing
-            ? 'What salary did you actually receive?'
+            ? 'What $_salary did you actually receive?'
             : widget.editing
             ? 'What is your monthly income?'
             : 'What is your estimated monthly income?',
         replacing
-            ? 'Enter the actual salary or income you received. It replaces '
-                  'your estimate.'
+            ? 'Enter the actual ${_student ? 'income' : 'salary or income'} '
+                  'you received. It replaces your estimate.'
             : widget.editing
             ? 'Used to plan your split. It does not change money you already '
                   'recorded.'
@@ -703,7 +711,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           widget.editing
               ? 'No change? Just tap Continue.'
               : 'This is only an estimate. You can replace it with your real '
-                    'salary later.',
+                    '$_salary later.',
           textAlign: TextAlign.center,
           style: setupMuted(context, 14),
         ),
@@ -719,14 +727,17 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   ];
 
   String get _splitIntro => _replacingEstimate
-      ? 'Split your actual salary between the three parts. The total must be '
+      ? 'Split your actual $_salary between the three parts. The total must be '
             '100%.'
-      : 'Choose how much of your pay goes to each part. The total must be '
-            '100%.';
+      : 'Choose how much of your ${_student ? 'income' : 'pay'} goes to each '
+            'part. The total must be 100%.';
 
   List<Widget> _splitPage() {
     return [
-      ..._title('Split your pay', _splitIntro),
+      ..._title(
+        _student ? 'Split your income' : 'Split your pay',
+        _splitIntro,
+      ),
       SplitBar(shares: _shares),
       const SizedBox(height: 14),
       SetupCard(
@@ -974,7 +985,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       ..._title(
         firstName.isEmpty ? "You're all set." : "You're all set, $firstName.",
         'Here is how your estimated ${CurrencyFormatter.format(_pay)} is '
-            'split. It is only a plan until you receive your real salary.',
+            'split. It is only a plan until you receive your real $_salary.',
       ),
       SetupCard(
         child: Column(
@@ -1071,7 +1082,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final parts = _splitParts;
     return [
       ..._title(
-        estimate != null ? 'Check your actual salary' : 'Check your changes',
+        estimate != null ? 'Check your actual $_salary' : 'Check your changes',
         'Here is your new split of ${CurrencyFormatter.format(_pay)}.',
       ),
       SetupCard(
@@ -1118,9 +1129,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               child: Text(
                 estimate != null
                     ? 'Your estimate of ${CurrencyFormatter.format(estimate)} '
-                          'is replaced by this actual salary. It shows in '
+                          'is replaced by this actual $_salary. It shows in '
                           'Activity as income and Home updates now. You only '
-                          'do this once: add every later salary in Activity.'
+                          'do this once: add every later $_salary in Activity.'
                     : 'Money you already recorded does not change. A new '
                           'split starts on your next payday, '
                           '${DateFormat('MMM d').format(next)}. Add new '

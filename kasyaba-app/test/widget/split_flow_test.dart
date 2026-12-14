@@ -637,7 +637,8 @@ void main() {
       await tester.pump();
       await next();
 
-      expect(find.text('Split your pay'), findsOneWidget);
+      // A student sees "income", never "pay" or "salary".
+      expect(find.text('Split your income'), findsOneWidget);
       for (final gone in [
         'Set from your bills',
         'Set aside',
@@ -667,6 +668,78 @@ void main() {
       await qaSettle(tester);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'quick setup says income for a student, salary for an employee',
+      (tester) async {
+        Future<void> through(WidgetTester tester, String who) async {
+          final harness = QaHarness();
+          await harness.pumpScreen(
+            tester,
+            const SetupScreen(),
+            overrides: _data(qaSplitJson()),
+            viewport: _tall,
+          );
+          harness.adapter.responder = (request) {
+            if (request.path == '/auth/me') {
+              return _ok(harness.adapter.authProfile);
+            }
+            return _ok(<dynamic>[]);
+          };
+          await tester.tap(find.text(who));
+          await tester.pump();
+          await tester.tap(find.text('Continue'));
+          await qaSettle(tester);
+        }
+
+        await through(tester, 'Student');
+        expect(
+          find.textContaining('replace it with your real income later'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('salary'), findsNothing);
+        await tester.enterText(
+          find.byKey(const ValueKey('setup-monthly-pay')),
+          '10000',
+        );
+        await tester.pump();
+        await tester.tap(find.text('Continue'));
+        await qaSettle(tester);
+        expect(find.text('Split your income'), findsOneWidget);
+        expect(find.textContaining('salary'), findsNothing);
+        for (final entry in {
+          'needs': '50',
+          'savings': '20',
+          'wants': '30',
+        }.entries) {
+          await tester.enterText(
+            find.byKey(ValueKey('setup-percent-${entry.key}')),
+            entry.value,
+          );
+        }
+        await tester.pump();
+        await tester.tap(find.text('Finish setup'));
+        await qaSettle(tester);
+        expect(find.textContaining('real income'), findsOneWidget);
+        expect(find.textContaining('salary'), findsNothing);
+
+        // An employee keeps the salary words.
+        await tester.pumpWidget(const SizedBox());
+        await through(tester, 'Employee');
+        expect(
+          find.textContaining('replace it with your real salary later'),
+          findsOneWidget,
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('setup-monthly-pay')),
+          '10000',
+        );
+        await tester.pump();
+        await tester.tap(find.text('Continue'));
+        await qaSettle(tester);
+        expect(find.text('Split your pay'), findsOneWidget);
+      },
+    );
 
     testWidgets('editing after a real salary: the new split waits for payday', (
       tester,
